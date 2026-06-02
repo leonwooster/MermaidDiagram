@@ -65,7 +65,7 @@ public class WebView2MermaidImageRenderer : IMermaidImageRenderer
 
             // Render the Mermaid diagram in WebView2
             var renderScript = GenerateRenderScript(mermaidCode);
-            _logger.LogDebug($"Generated render script: {renderScript.Substring(0, Math.Min(200, renderScript.Length))}...");
+            _logger.LogDebug($"Generated render script: {renderScript.Substring(0, System.Math.Min(200, renderScript.Length))}...");
             
             try
             {
@@ -329,8 +329,8 @@ public class WebView2MermaidImageRenderer : IMermaidImageRenderer
 
             // Calculate dimensions with transparent background
             var dimensions = new SKSizeI(
-                (int)Math.Ceiling(picture.CullRect.Width),
-                (int)Math.Ceiling(picture.CullRect.Height)
+                (int)System.Math.Ceiling(picture.CullRect.Width),
+                (int)System.Math.Ceiling(picture.CullRect.Height)
             );
 
             // Validate dimensions

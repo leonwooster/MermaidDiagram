@@ -121,7 +121,7 @@ namespace MermaidDiagramApp.Services
                          !trimmedLine.StartsWith("---") &&
                          !trimmedLine.StartsWith("==="))
                 {
-                    var paraText = trimmedLine.Substring(0, Math.Min(100, trimmedLine.Length));
+                    var paraText = trimmedLine.Substring(0, System.Math.Min(100, trimmedLine.Length));
                     elements.Add(new MermaidElement
                     {
                         Id = $"para-{lineNumber}",

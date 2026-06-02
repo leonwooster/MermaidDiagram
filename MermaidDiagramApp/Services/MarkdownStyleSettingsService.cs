@@ -16,12 +16,42 @@ public class MarkdownStyleSettingsService
     private const string CodeFontFamilyKey = "MarkdownCodeFontFamily";
     private const string CodeFontSizeKey = "MarkdownCodeFontSize";
 
-    private readonly ApplicationDataContainer _localSettings;
+    private readonly ApplicationDataContainer? _localSettings;
+    private readonly PortableKeyValueStore? _portableStore;
     private MarkdownStyleSettings? _cachedSettings;
 
     public MarkdownStyleSettingsService()
     {
-        _localSettings = ApplicationData.Current.LocalSettings;
+        if (AppEnvironment.IsPackaged)
+        {
+            _localSettings = ApplicationData.Current.LocalSettings;
+        }
+        else
+        {
+            _portableStore = PortableKeyValueStore.Instance;
+        }
+    }
+
+    private bool TryGetSetting(string key, out object? value)
+    {
+        if (_localSettings != null)
+        {
+            return _localSettings.Values.TryGetValue(key, out value);
+        }
+
+        return _portableStore!.TryGetValue(key, out value);
+    }
+
+    private void SetSetting(string key, object value)
+    {
+        if (_localSettings != null)
+        {
+            _localSettings.Values[key] = value;
+        }
+        else
+        {
+            _portableStore!.Set(key, value);
+        }
     }
 
     /// <summary>
@@ -38,32 +68,32 @@ public class MarkdownStyleSettingsService
 
         try
         {
-            if (_localSettings.Values.TryGetValue(FontSizeKey, out var fontSize))
+            if (TryGetSetting(FontSizeKey, out var fontSize) && fontSize != null)
             {
                 settings.FontSize = Convert.ToInt32(fontSize);
             }
 
-            if (_localSettings.Values.TryGetValue(FontFamilyKey, out var fontFamily))
+            if (TryGetSetting(FontFamilyKey, out var fontFamily) && fontFamily != null)
             {
                 settings.FontFamily = fontFamily.ToString() ?? settings.FontFamily;
             }
 
-            if (_localSettings.Values.TryGetValue(LineHeightKey, out var lineHeight))
+            if (TryGetSetting(LineHeightKey, out var lineHeight) && lineHeight != null)
             {
                 settings.LineHeight = Convert.ToDouble(lineHeight);
             }
 
-            if (_localSettings.Values.TryGetValue(MaxContentWidthKey, out var maxWidth))
+            if (TryGetSetting(MaxContentWidthKey, out var maxWidth) && maxWidth != null)
             {
                 settings.MaxContentWidth = Convert.ToInt32(maxWidth);
             }
 
-            if (_localSettings.Values.TryGetValue(CodeFontFamilyKey, out var codeFontFamily))
+            if (TryGetSetting(CodeFontFamilyKey, out var codeFontFamily) && codeFontFamily != null)
             {
                 settings.CodeFontFamily = codeFontFamily.ToString() ?? settings.CodeFontFamily;
             }
 
-            if (_localSettings.Values.TryGetValue(CodeFontSizeKey, out var codeFontSize))
+            if (TryGetSetting(CodeFontSizeKey, out var codeFontSize) && codeFontSize != null)
             {
                 settings.CodeFontSize = Convert.ToInt32(codeFontSize);
             }
@@ -93,12 +123,12 @@ public class MarkdownStyleSettingsService
         {
             var validated = settings.Validate();
 
-            _localSettings.Values[FontSizeKey] = validated.FontSize;
-            _localSettings.Values[FontFamilyKey] = validated.FontFamily;
-            _localSettings.Values[LineHeightKey] = validated.LineHeight;
-            _localSettings.Values[MaxContentWidthKey] = validated.MaxContentWidth;
-            _localSettings.Values[CodeFontFamilyKey] = validated.CodeFontFamily;
-            _localSettings.Values[CodeFontSizeKey] = validated.CodeFontSize;
+            SetSetting(FontSizeKey, validated.FontSize);
+            SetSetting(FontFamilyKey, validated.FontFamily);
+            SetSetting(LineHeightKey, validated.LineHeight);
+            SetSetting(MaxContentWidthKey, validated.MaxContentWidth);
+            SetSetting(CodeFontFamilyKey, validated.CodeFontFamily);
+            SetSetting(CodeFontSizeKey, validated.CodeFontSize);
 
             _cachedSettings = validated;
         }

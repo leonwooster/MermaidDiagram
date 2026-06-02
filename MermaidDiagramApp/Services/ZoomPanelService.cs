@@ -38,7 +38,7 @@ public class ZoomPanelService : IZoomPanelService
     public void ZoomIn()
     {
         var newLevel = Clamp(ZoomLevel + ZoomIncrement);
-        if (Math.Abs(newLevel - ZoomLevel) < 0.001)
+        if (System.Math.Abs(newLevel - ZoomLevel) < 0.001)
             return;
         ZoomLevel = newLevel;
         RaiseStateChanged();
@@ -47,7 +47,7 @@ public class ZoomPanelService : IZoomPanelService
     public void ZoomOut()
     {
         var newLevel = Clamp(ZoomLevel - ZoomIncrement);
-        if (Math.Abs(newLevel - ZoomLevel) < 0.001)
+        if (System.Math.Abs(newLevel - ZoomLevel) < 0.001)
             return;
         ZoomLevel = newLevel;
         RaiseStateChanged();
@@ -71,7 +71,7 @@ public class ZoomPanelService : IZoomPanelService
     {
         if (double.IsNaN(value) || double.IsInfinity(value))
             return MinZoom;
-        return Math.Max(MinZoom, Math.Min(MaxZoom, value));
+        return System.Math.Max(MinZoom, System.Math.Min(MaxZoom, value));
     }
 
     private void RaiseStateChanged()

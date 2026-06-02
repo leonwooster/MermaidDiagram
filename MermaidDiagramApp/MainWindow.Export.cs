@@ -309,25 +309,52 @@ namespace MermaidDiagramApp
 
         private async void About_Click(object sender, RoutedEventArgs e)
         {
-            var package = Windows.ApplicationModel.Package.Current;
-            var version = package.Id.Version;
-            var versionString = $"App Version: {version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
+            string versionString;
+            string installDateString;
 
-            var installDate = package.InstalledDate;
-            var installDateString = $"Installed: {installDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
+            if (MermaidDiagramApp.Services.AppEnvironment.IsPackaged)
+            {
+                var package = Windows.ApplicationModel.Package.Current;
+                var version = package.Id.Version;
+                versionString = $"App Version: {version.Major}.{version.Minor}.{version.Build}.{version.Revision}";
+                installDateString = $"Installed: {package.InstalledDate.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
+            }
+            else
+            {
+                // Portable mode: derive the version from the assembly and the install date
+                // from the executable's last-write time.
+                var asmVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version
+                                 ?? new Version(1, 0, 0, 0);
+                versionString = $"App Version: {asmVersion.Major}.{asmVersion.Minor}.{asmVersion.Build}.{asmVersion.Revision}";
+                try
+                {
+                    var exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName
+                                  ?? System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    var installDate = System.IO.File.GetLastWriteTime(exePath);
+                    installDateString = $"Installed: {installDate:yyyy-MM-dd HH:mm:ss}";
+                }
+                catch
+                {
+                    installDateString = "Installed: (portable)";
+                }
+            }
 
             string mermaidVersionString = "Mermaid.js Version: Checking...";
             string versionContent = string.Empty;
 
             try
             {
-                var localFolder = ApplicationData.Current.LocalFolder;
-                var mermaidFolder = await localFolder.CreateFolderAsync("Mermaid", CreationCollisionOption.OpenIfExists);
-                var versionFile = await mermaidFolder.CreateFileAsync("mermaid-version.txt", CreationCollisionOption.OpenIfExists);
-                
+                var mermaidFolderPath = System.IO.Path.Combine(
+                    MermaidDiagramApp.Services.AppEnvironment.LocalDataPath, "Mermaid");
+                System.IO.Directory.CreateDirectory(mermaidFolderPath);
+                var versionFilePath = System.IO.Path.Combine(mermaidFolderPath, "mermaid-version.txt");
+
                 try
                 {
-                    versionContent = await FileIO.ReadTextAsync(versionFile);
+                    if (System.IO.File.Exists(versionFilePath))
+                    {
+                        versionContent = await System.IO.File.ReadAllTextAsync(versionFilePath);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -339,7 +366,7 @@ namespace MermaidDiagramApp
                     versionContent = "10.9.0";
                     try
                     {
-                        await FileIO.WriteTextAsync(versionFile, versionContent);
+                        await System.IO.File.WriteAllTextAsync(versionFilePath, versionContent);
                     }
                     catch (Exception ex)
                     {
@@ -385,10 +412,48 @@ namespace MermaidDiagramApp
                 markdownVersionString = "markdown-it Version: 13.0.1";
             }
 
+            string katexVersionString = "KaTeX Version: Checking...";
+            try
+            {
+                string katexVersion = string.Empty;
+
+                if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+                {
+                    var katexVersionJson = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(
+                        "window.katex && window.katex.version ? window.katex.version : 'Unknown'");
+                    var runtimeVersion = System.Text.Json.JsonSerializer.Deserialize<string>(katexVersionJson);
+
+                    if (!string.IsNullOrEmpty(runtimeVersion) && runtimeVersion != "Unknown")
+                    {
+                        katexVersion = runtimeVersion;
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(katexVersion))
+                {
+                    // Fall back to the bundled katex-version.txt shipped in the package Assets.
+                    var assetsPath = MermaidDiagramApp.Services.AppEnvironment.AssetsPath;
+                    var katexVersionFile = await StorageFile.GetFileFromPathAsync(Path.Combine(assetsPath, "katex-version.txt"));
+                    var fileContents = await FileIO.ReadTextAsync(katexVersionFile);
+                    katexVersion = fileContents?.Trim() ?? string.Empty;
+                }
+
+                katexVersionString = string.IsNullOrWhiteSpace(katexVersion)
+                    ? "KaTeX Version: 0.16.9"
+                    : $"KaTeX Version: {katexVersion}";
+                _logger.LogInformation($"KaTeX version: {katexVersion}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error determining KaTeX version: {ex.Message}", ex);
+                katexVersionString = "KaTeX Version: 0.16.9";
+            }
+
             VersionTextBlock.Text = versionString;
             InstallDateTextBlock.Text = installDateString;
             MermaidVersionTextBlock.Text = mermaidVersionString;
             MarkdownVersionTextBlock.Text = markdownVersionString;
+            KatexVersionTextBlock.Text = katexVersionString;
 
             AboutDialog.XamlRoot = this.Content.XamlRoot;
             await AboutDialog.ShowAsync();

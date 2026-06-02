@@ -4,6 +4,7 @@ using FsCheck.Xunit;
 using MermaidDiagramApp.ViewModels;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
+using MermaidDiagramApp.Services.Math;
 using Moq;
 using System;
 using System.IO;
@@ -20,6 +21,19 @@ namespace MermaidDiagramApp.Tests.ViewModels;
 /// </summary>
 public class MarkdownToWordViewModelPropertyTests
 {
+    private static IMathExpressionExtractor CreateMockedMathExtractor()
+    {
+        var mock = new Mock<IMathExpressionExtractor>();
+        mock.Setup(m => m.Extract(It.IsAny<string>()))
+            .Returns(new List<MathExpression>());
+        return mock.Object;
+    }
+
+    private static IMathImageRenderer CreateMockedMathRenderer()
+    {
+        return new Mock<IMathImageRenderer>().Object;
+    }
+
     /// <summary>
     /// Property 3: Command state reflects file loading
     /// For any application state, the "Export to Word" command should be enabled
@@ -51,6 +65,8 @@ public class MarkdownToWordViewModelPropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var viewModel = new MarkdownToWordViewModel(exportService, mockLogger.Object);
@@ -124,6 +140,8 @@ public class MarkdownToWordViewModelPropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var viewModel = new MarkdownToWordViewModel(exportService, mockLogger.Object);
@@ -170,6 +188,8 @@ public class MarkdownToWordViewModelPropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var viewModel = new MarkdownToWordViewModel(exportService, mockLogger.Object);
@@ -211,6 +231,8 @@ public class MarkdownToWordViewModelPropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var viewModel = new MarkdownToWordViewModel(exportService, mockLogger.Object);

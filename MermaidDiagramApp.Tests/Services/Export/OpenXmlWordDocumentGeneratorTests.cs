@@ -868,7 +868,7 @@ public class OpenXmlWordDocumentGeneratorTests : IDisposable
         var embeddedAspectRatio = (double)embeddedWidth / embeddedHeight;
         
         // Allow small tolerance for rounding
-        Assert.True(Math.Abs(originalAspectRatio - embeddedAspectRatio) < 0.01);
+        Assert.True(System.Math.Abs(originalAspectRatio - embeddedAspectRatio) < 0.01);
     }
 
     #endregion
@@ -958,6 +958,109 @@ public class OpenXmlWordDocumentGeneratorTests : IDisposable
         // Assert - Should be able to open the file (not locked)
         using var doc = WordprocessingDocument.Open(outputPath, false);
         Assert.NotNull(doc);
+    }
+
+    #endregion
+
+    #region Inline Image Paragraph Tests
+
+    [Fact]
+    public void AddParagraphWithInlineImages_WithInterleavedSegments_PreservesRunOrder()
+    {
+        // Arrange
+        var outputPath = GetTempDocxPath();
+        var imagePath = Path.Combine(Path.GetTempPath(), $"test_{Guid.NewGuid()}.png");
+        _tempFiles.Add(imagePath);
+
+        // Create a real test image so it embeds as a Drawing.
+        using (var bitmap = new System.Drawing.Bitmap(50, 20))
+        {
+            bitmap.Save(imagePath, System.Drawing.Imaging.ImageFormat.Png);
+        }
+
+        var segments = new List<ParagraphSegment>
+        {
+            new TextSegment("before "),
+            new InlineImageSegment(imagePath),
+            new TextSegment(" after")
+        };
+        using var generator = new OpenXmlWordDocumentGenerator();
+        generator.CreateDocument(outputPath);
+
+        // Act
+        generator.AddParagraphWithInlineImages(segments, new ParagraphStyle());
+        generator.Save();
+        generator.Dispose();
+
+        // Assert
+        using var doc = WordprocessingDocument.Open(outputPath, false);
+        var paragraph = doc.MainDocumentPart!.Document.Body!.Elements<Paragraph>().First();
+        var runs = paragraph.Elements<Run>().ToList();
+
+        // Expect three runs in order: text, drawing (image), text.
+        Assert.Equal(3, runs.Count);
+
+        // First run: literal text "before ".
+        Assert.Empty(runs[0].Descendants<Drawing>());
+        Assert.Equal("before ", string.Join("", runs[0].Descendants<Text>().Select(t => t.Text)));
+
+        // Second run: the inline image (Drawing element present).
+        Assert.Single(runs[1].Descendants<Drawing>());
+
+        // Third run: literal text " after".
+        Assert.Empty(runs[2].Descendants<Drawing>());
+        Assert.Equal(" after", string.Join("", runs[2].Descendants<Text>().Select(t => t.Text)));
+
+        // A single Drawing element is present in the paragraph and the image was embedded.
+        Assert.Single(paragraph.Descendants<Drawing>());
+        Assert.Single(doc.MainDocumentPart.ImageParts);
+    }
+
+    [Fact]
+    public void AddParagraphWithInlineImages_WithMissingImagePath_FallsBackToText()
+    {
+        // Arrange
+        var outputPath = GetTempDocxPath();
+        // A path that does not exist on disk; the implementation should fall back to literal text.
+        var missingImagePath = Path.Combine(Path.GetTempPath(), $"missing_{Guid.NewGuid()}.png");
+
+        var segments = new List<ParagraphSegment>
+        {
+            new TextSegment("x = "),
+            new InlineImageSegment(missingImagePath)
+        };
+        using var generator = new OpenXmlWordDocumentGenerator();
+        generator.CreateDocument(outputPath);
+
+        // Act
+        generator.AddParagraphWithInlineImages(segments, new ParagraphStyle());
+        generator.Save();
+        generator.Dispose();
+
+        // Assert
+        using var doc = WordprocessingDocument.Open(outputPath, false);
+        var paragraph = doc.MainDocumentPart!.Document.Body!.Elements<Paragraph>().First();
+
+        // No image was embedded and no Drawing element was produced.
+        Assert.Empty(paragraph.Descendants<Drawing>());
+        Assert.Empty(doc.MainDocumentPart.ImageParts);
+
+        // The missing image path falls back to a literal text run alongside the leading text.
+        var paragraphText = string.Join("", paragraph.Descendants<Text>().Select(t => t.Text));
+        Assert.Contains("x = ", paragraphText);
+        Assert.Contains(missingImagePath, paragraphText);
+    }
+
+    [Fact]
+    public void AddParagraphWithInlineImages_WithoutCreatingDocument_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        using var generator = new OpenXmlWordDocumentGenerator();
+        var segments = new List<ParagraphSegment> { new TextSegment("x") };
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(
+            () => generator.AddParagraphWithInlineImages(segments, new ParagraphStyle()));
     }
 
     #endregion

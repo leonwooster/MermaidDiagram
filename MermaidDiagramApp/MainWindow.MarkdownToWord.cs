@@ -58,11 +58,18 @@ namespace MermaidDiagramApp
                 // Create a wrapper for the WebView2 control
                 var webViewWrapper = new CoreWebView2Wrapper(PreviewBrowser.CoreWebView2);
                 var mermaidRenderer = new WebView2MermaidImageRenderer(webViewWrapper, _logger);
-                
+
+                // Math export dependencies (task 9.3 will refine the wiring as needed).
+                // Share the same WebView2 wrapper used by the Mermaid renderer.
+                var mathExtractor = new MermaidDiagramApp.Services.Math.MathExpressionExtractor();
+                var mathImageRenderer = new WebView2MathImageRenderer(webViewWrapper, _logger);
+
                 var exportService = new MarkdownToWordExportService(
                     markdownParser,
                     wordGenerator,
                     mermaidRenderer,
+                    mathExtractor,
+                    mathImageRenderer,
                     _logger);
 
                 // Create the ViewModel
@@ -390,15 +397,34 @@ namespace MermaidDiagramApp
                     // Hide dialog
                     ExportProgressDialog.Hide();
 
-                    // Show success notification
+                    // Show success notification with an "Open File" button
+                    var outputPath = _markdownToWordViewModel.OutputPath;
                     var successDialog = new ContentDialog
                     {
                         Title = "Export Successful",
-                        Content = $"Document exported successfully to:\n{_markdownToWordViewModel.OutputPath}",
+                        Content = $"Document exported successfully to:\n{outputPath}",
+                        PrimaryButtonText = "Open File",
                         CloseButtonText = "OK",
+                        DefaultButton = ContentDialogButton.Primary,
                         XamlRoot = this.Content.XamlRoot
                     };
-                    await successDialog.ShowAsync();
+                    var dialogResult = await successDialog.ShowAsync();
+
+                    if (dialogResult == ContentDialogResult.Primary && !string.IsNullOrEmpty(outputPath))
+                    {
+                        try
+                        {
+                            var psi = new System.Diagnostics.ProcessStartInfo(outputPath)
+                            {
+                                UseShellExecute = true
+                            };
+                            System.Diagnostics.Process.Start(psi);
+                        }
+                        catch (Exception openEx)
+                        {
+                            _logger.LogError($"Failed to open exported file: {openEx.Message}", openEx);
+                        }
+                    }
                 }
                 catch (OperationCanceledException)
                 {

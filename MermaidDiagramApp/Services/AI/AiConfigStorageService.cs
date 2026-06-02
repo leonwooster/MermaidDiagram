@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace MermaidDiagramApp.Services.AI
 {
@@ -10,21 +9,26 @@ namespace MermaidDiagramApp.Services.AI
     {
         private const string FileName = "ai-config.json";
 
+        private static string FilePath =>
+            Path.Combine(AppEnvironment.LocalDataPath, FileName);
+
         public static async Task SaveAsync(AiConfiguration config)
         {
-            var folder = ApplicationData.Current.LocalFolder;
-            var file = await folder.CreateFileAsync(FileName, CreationCollisionOption.ReplaceExisting);
             var json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
-            await FileIO.WriteTextAsync(file, json);
+            await File.WriteAllTextAsync(FilePath, json);
         }
 
         public static async Task<AiConfiguration?> LoadAsync()
         {
             try
             {
-                var folder = ApplicationData.Current.LocalFolder;
-                var file = await folder.GetFileAsync(FileName);
-                var json = await FileIO.ReadTextAsync(file);
+                var path = FilePath;
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                var json = await File.ReadAllTextAsync(path);
                 return JsonSerializer.Deserialize<AiConfiguration>(json);
             }
             catch

@@ -66,7 +66,7 @@ public class ExportService : IExportService
             return Task.FromResult(Array.Empty<byte>());
         }
 
-        if (Math.Abs(scale - 1.0f) < 0.01f)
+        if (System.Math.Abs(scale - 1.0f) < 0.01f)
         {
             // No scaling needed
             return Task.FromResult(pngData);

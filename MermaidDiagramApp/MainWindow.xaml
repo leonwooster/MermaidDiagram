@@ -56,6 +56,7 @@
                 <TextBlock x:Name="InstallDateTextBlock"/>
                 <TextBlock x:Name="MermaidVersionTextBlock"/>
                 <TextBlock x:Name="MarkdownVersionTextBlock"/>
+                <TextBlock x:Name="KatexVersionTextBlock"/>
             </StackPanel>
         </ContentDialog>
 

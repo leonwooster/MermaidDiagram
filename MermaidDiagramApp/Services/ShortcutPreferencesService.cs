@@ -12,13 +12,21 @@ public class ShortcutPreferencesService
     private const bool DefaultShowTips = true;
 
     private readonly ApplicationDataContainer? _localSettings;
+    private readonly PortableKeyValueStore? _portableStore;
     private bool? _cachedShowTips;
 
     public ShortcutPreferencesService()
     {
         try
         {
-            _localSettings = ApplicationData.Current.LocalSettings;
+            if (AppEnvironment.IsPackaged)
+            {
+                _localSettings = ApplicationData.Current.LocalSettings;
+            }
+            else
+            {
+                _portableStore = PortableKeyValueStore.Instance;
+            }
         }
         catch (InvalidOperationException)
         {
@@ -46,7 +54,7 @@ public class ShortcutPreferencesService
             return _cachedShowTips.Value;
         }
 
-        if (_localSettings == null)
+        if (_localSettings == null && _portableStore == null)
         {
             // No settings available (test context), return default
             _cachedShowTips = DefaultShowTips;
@@ -55,7 +63,15 @@ public class ShortcutPreferencesService
 
         try
         {
-            if (_localSettings.Values.TryGetValue(ShowTipsKey, out var value))
+            if (_localSettings != null)
+            {
+                if (_localSettings.Values.TryGetValue(ShowTipsKey, out var value))
+                {
+                    _cachedShowTips = Convert.ToBoolean(value);
+                    return _cachedShowTips.Value;
+                }
+            }
+            else if (_portableStore!.TryGetValue(ShowTipsKey, out var value) && value != null)
             {
                 _cachedShowTips = Convert.ToBoolean(value);
                 return _cachedShowTips.Value;
@@ -78,7 +94,7 @@ public class ShortcutPreferencesService
     {
         _cachedShowTips = show;
 
-        if (_localSettings == null)
+        if (_localSettings == null && _portableStore == null)
         {
             // No settings available (test context), only update cache
             return;
@@ -86,7 +102,14 @@ public class ShortcutPreferencesService
 
         try
         {
-            _localSettings.Values[ShowTipsKey] = show;
+            if (_localSettings != null)
+            {
+                _localSettings.Values[ShowTipsKey] = show;
+            }
+            else
+            {
+                _portableStore!.Set(ShowTipsKey, show);
+            }
         }
         catch (Exception ex)
         {

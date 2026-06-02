@@ -123,6 +123,10 @@ namespace MermaidDiagramApp
             // Export
             services.AddSingleton<IExportService, ExportService>();
 
+            // Math expression extraction (fully qualified to avoid importing the
+            // MermaidDiagramApp.Services.Math namespace, which would shadow System.Math)
+            services.AddSingleton<MermaidDiagramApp.Services.Math.IMathExpressionExtractor, MermaidDiagramApp.Services.Math.MathExpressionExtractor>();
+
             // Clipboard
             services.AddSingleton<IClipboardService, ClipboardService>();
 
@@ -145,7 +149,7 @@ namespace MermaidDiagramApp
             var config = new LoggingConfiguration
             {
                 MinimumLevel = LogLevel.Debug,
-                CustomLogDirectory = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, "Logs"),
+                CustomLogDirectory = System.IO.Path.Combine(MermaidDiagramApp.Services.AppEnvironment.LocalDataPath, "Logs"),
                 LogFileName = "app.log",
                 FileSizeLimitBytes = 2 * 1024 * 1024,
                 MaxRetainedFiles = 5

@@ -45,8 +45,7 @@ public class MermaidUpdateService : IMermaidUpdateService
     {
         try
         {
-            var localFolder = ApplicationData.Current.LocalFolder;
-            var versionFilePath = Path.Combine(localFolder.Path, MermaidFolderName, VersionFileName);
+            var versionFilePath = Path.Combine(AppEnvironment.LocalDataPath, MermaidFolderName, VersionFileName);
 
             if (File.Exists(versionFilePath))
             {
@@ -141,26 +140,25 @@ public class MermaidUpdateService : IMermaidUpdateService
             var downloadUrl = string.Format(CdnUrlTemplate, version);
             var newMermaidJsContent = await _httpClient.GetStringAsync(downloadUrl);
 
-            var localFolder = ApplicationData.Current.LocalFolder;
-            var mermaidFolder = await localFolder.CreateFolderAsync(MermaidFolderName, CreationCollisionOption.OpenIfExists);
+            var mermaidFolderPath = Path.Combine(AppEnvironment.LocalDataPath, MermaidFolderName);
+            Directory.CreateDirectory(mermaidFolderPath);
 
             // Save the mermaid.min.js file
-            var localFile = await mermaidFolder.CreateFileAsync(MermaidJsFileName, CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(localFile, newMermaidJsContent);
-            _logger.LogInformation($"Successfully saved mermaid.min.js to {localFile.Path}");
+            var localFilePath = Path.Combine(mermaidFolderPath, MermaidJsFileName);
+            await File.WriteAllTextAsync(localFilePath, newMermaidJsContent);
+            _logger.LogInformation($"Successfully saved mermaid.min.js to {localFilePath}");
 
             // Save the version file
-            var versionFile = await mermaidFolder.CreateFileAsync(VersionFileName, CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(versionFile, version);
-            _logger.LogInformation($"Successfully saved version {version} to {versionFile.Path}");
+            var versionFilePath = Path.Combine(mermaidFolderPath, VersionFileName);
+            await File.WriteAllTextAsync(versionFilePath, version);
+            _logger.LogInformation($"Successfully saved version {version} to {versionFilePath}");
 
             // Write to temporary folder for immediate use
             try
             {
-                var tempFolder = ApplicationData.Current.TemporaryFolder;
-                var tempMermaidFile = await tempFolder.CreateFileAsync(MermaidJsFileName, CreationCollisionOption.ReplaceExisting);
-                await FileIO.WriteTextAsync(tempMermaidFile, newMermaidJsContent);
-                _logger.LogInformation($"Saved updated Mermaid.js to temporary folder: {tempMermaidFile.Path}");
+                var tempMermaidPath = Path.Combine(Path.GetTempPath(), MermaidJsFileName);
+                await File.WriteAllTextAsync(tempMermaidPath, newMermaidJsContent);
+                _logger.LogInformation($"Saved updated Mermaid.js to temporary folder: {tempMermaidPath}");
             }
             catch (Exception ex)
             {

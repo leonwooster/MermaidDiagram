@@ -523,7 +523,7 @@ public class OpenXmlWordDocumentGeneratorPropertyTests : IDisposable
         var embeddedAspectRatio = (double)embeddedWidth / embeddedHeight;
         
         // Allow small tolerance for rounding errors
-        Assert.True(Math.Abs(originalAspectRatio - embeddedAspectRatio) < 0.01,
+        Assert.True(System.Math.Abs(originalAspectRatio - embeddedAspectRatio) < 0.01,
             $"Aspect ratio changed: original={originalAspectRatio:F3}, embedded={embeddedAspectRatio:F3}");
     }
 

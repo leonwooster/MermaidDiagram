@@ -19,7 +19,7 @@ namespace MermaidDiagramApp.Services
 
         public RecentFilesService()
         {
-            var localFolder = ApplicationData.Current.LocalFolder.Path;
+            var localFolder = AppEnvironment.LocalDataPath;
             _settingsFilePath = Path.Combine(localFolder, RecentFilesFileName);
             LoadRecentFiles();
         }

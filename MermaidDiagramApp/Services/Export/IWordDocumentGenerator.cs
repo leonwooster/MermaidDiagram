@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace MermaidDiagramApp.Services.Export;
 
@@ -35,6 +36,13 @@ public interface IWordDocumentGenerator : IDisposable
     void AddImage(string imagePath, ImageOptions options);
 
     /// <summary>
+    /// Adds a paragraph composed of ordered text and inline image segments.
+    /// </summary>
+    /// <param name="segments">The ordered text and inline image segments that make up the paragraph.</param>
+    /// <param name="style">The paragraph style to apply to text segments.</param>
+    void AddParagraphWithInlineImages(IReadOnlyList<ParagraphSegment> segments, ParagraphStyle style);
+
+    /// <summary>
     /// Adds a table to the document.
     /// </summary>
     /// <param name="tableData">The table data to add.</param>
@@ -59,6 +67,13 @@ public interface IWordDocumentGenerator : IDisposable
     /// </summary>
     /// <param name="text">The blockquote text.</param>
     void AddBlockquote(string text);
+
+    /// <summary>
+    /// Adds a native Office Math equation to the document.
+    /// </summary>
+    /// <param name="ommlXml">The OMML XML string representing the equation.</param>
+    /// <param name="displayMode">True for block (centered) equation, false for inline.</param>
+    void AddMathEquation(string ommlXml, bool displayMode);
 
     /// <summary>
     /// Saves the document to disk.

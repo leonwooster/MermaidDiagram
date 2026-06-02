@@ -37,9 +37,8 @@ namespace MermaidDiagramApp.Services
                 };
 
                 var json = JsonSerializer.Serialize(windowState, new JsonSerializerOptions { WriteIndented = true });
-                var localFolder = ApplicationData.Current.LocalFolder;
-                var file = await localFolder.CreateFileAsync(SettingsFileName, CreationCollisionOption.ReplaceExisting);
-                await FileIO.WriteTextAsync(file, json);
+                var filePath = Path.Combine(AppEnvironment.LocalDataPath, SettingsFileName);
+                await File.WriteAllTextAsync(filePath, json);
             }
             catch (Exception ex)
             {
@@ -51,9 +50,13 @@ namespace MermaidDiagramApp.Services
         {
             try
             {
-                var localFolder = ApplicationData.Current.LocalFolder;
-                var file = await localFolder.GetFileAsync(SettingsFileName);
-                var json = await FileIO.ReadTextAsync(file);
+                var filePath = Path.Combine(AppEnvironment.LocalDataPath, SettingsFileName);
+                if (!File.Exists(filePath))
+                {
+                    return null;
+                }
+
+                var json = await File.ReadAllTextAsync(filePath);
                 return JsonSerializer.Deserialize<WindowState>(json);
             }
             catch (Exception ex)

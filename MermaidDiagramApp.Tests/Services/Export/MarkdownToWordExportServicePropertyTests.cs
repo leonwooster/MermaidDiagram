@@ -3,6 +3,7 @@ using FsCheck;
 using FsCheck.Xunit;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
+using MermaidDiagramApp.Services.Math;
 using Moq;
 using System;
 using System.IO;
@@ -19,6 +20,19 @@ namespace MermaidDiagramApp.Tests.Services.Export;
 /// </summary>
 public class MarkdownToWordExportServicePropertyTests
 {
+    private static IMathExpressionExtractor CreateMockedMathExtractor()
+    {
+        var mock = new Mock<IMathExpressionExtractor>();
+        mock.Setup(m => m.Extract(It.IsAny<string>()))
+            .Returns(new List<MathExpression>());
+        return mock.Object;
+    }
+
+    private static IMathImageRenderer CreateMockedMathRenderer()
+    {
+        return new Mock<IMathImageRenderer>().Object;
+    }
+
     /// <summary>
     /// Property 1: Markdown file loading preserves content
     /// For any valid Markdown file, loading the file into memory should result in
@@ -51,6 +65,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var tempOutputPath = Path.GetTempFileName();
@@ -128,6 +144,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         try
@@ -190,6 +208,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var outputPath = Path.GetTempFileName();
@@ -271,6 +291,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var outputPath = Path.GetTempFileName();
@@ -342,6 +364,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var outputPath = Path.GetTempFileName();
@@ -431,6 +455,8 @@ public class MarkdownToWordExportServicePropertyTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             mockLogger.Object);
 
         var outputPath = Path.GetTempFileName();

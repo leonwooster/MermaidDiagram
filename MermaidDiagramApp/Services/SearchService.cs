@@ -69,7 +69,7 @@ public class SearchService : ISearchService
         }
 
         // Search backwards from just before the current position
-        int searchFrom = Math.Max(0, _currentPosition - text.Length);
+        int searchFrom = System.Math.Max(0, _currentPosition - text.Length);
         int index = editorContent.LastIndexOf(text, searchFrom, StringComparison.OrdinalIgnoreCase);
 
         // Wrap around if not found before current position

@@ -50,8 +50,7 @@ public sealed partial class ZoomPanel : UserControl
         if (_isWebViewInitialized)
             return;
 
-        var assetsPath = Path.Combine(
-            Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets");
+        var assetsPath = MermaidDiagramApp.Services.AppEnvironment.AssetsPath;
 
         var env = await CoreWebView2Environment.CreateAsync();
         await ZoomBrowser.EnsureCoreWebView2Async(env);

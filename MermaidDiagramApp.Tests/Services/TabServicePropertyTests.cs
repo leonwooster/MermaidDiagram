@@ -161,8 +161,8 @@ public class TabServicePropertyTests
     [Property(MaxTest = 100)]
     public void ScrollPosition_PreservedAcrossSwitch(NormalFloat scrollTop, NormalFloat scrollLeft)
     {
-        var st = Math.Abs(scrollTop.Get);
-        var sl = Math.Abs(scrollLeft.Get);
+        var st = System.Math.Abs(scrollTop.Get);
+        var sl = System.Math.Abs(scrollLeft.Get);
 
         var service = new TabService();
         var tabA = service.AddTab("a.mmd", "contentA", ContentType.Mermaid);
@@ -193,7 +193,7 @@ public class TabServicePropertyTests
     public void RemoveTab_RemovesExactlyTargetTab(PositiveInt extraTabCount)
     {
         var service = new TabService();
-        var numExtra = Math.Min(extraTabCount.Get, 10);
+        var numExtra = System.Math.Min(extraTabCount.Get, 10);
 
         // Create multiple tabs
         for (int i = 0; i < numExtra; i++)

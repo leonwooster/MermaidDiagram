@@ -40,7 +40,7 @@ public class ZoomPanelServicePropertyTests
         var service = new ZoomPanelService();
         service.Open("<svg></svg>");
 
-        var iterations = Math.Min(count.Get, 200);
+        var iterations = System.Math.Min(count.Get, 200);
         for (int i = 0; i < iterations; i++)
             service.ZoomIn();
 
@@ -53,7 +53,7 @@ public class ZoomPanelServicePropertyTests
         var service = new ZoomPanelService();
         service.Open("<svg></svg>");
 
-        var iterations = Math.Min(count.Get, 200);
+        var iterations = System.Math.Min(count.Get, 200);
         for (int i = 0; i < iterations; i++)
             service.ZoomOut();
 

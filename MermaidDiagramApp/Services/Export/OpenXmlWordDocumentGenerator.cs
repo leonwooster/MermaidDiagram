@@ -2,6 +2,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using A = DocumentFormat.OpenXml.Drawing;
@@ -177,7 +178,7 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
             // Scale image if needed
             if (options.MaintainAspectRatio)
             {
-                var scale = Math.Min(
+                var scale = System.Math.Min(
                     (double)options.MaxWidth / width,
                     (double)options.MaxHeight / height
                 );
@@ -190,8 +191,8 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
             }
             else
             {
-                width = Math.Min(width, options.MaxWidth);
-                height = Math.Min(height, options.MaxHeight);
+                width = System.Math.Min(width, options.MaxWidth);
+                height = System.Math.Min(height, options.MaxHeight);
             }
 
             // Convert pixels to EMUs (English Metric Units)
@@ -241,6 +242,44 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
         {
             throw new InvalidOperationException($"Failed to add image to document: {imagePath}. {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// Adds a paragraph composed of ordered text and inline image segments.
+    /// Text segments are rendered as styled runs and image segments are embedded
+    /// inline (as <see cref="Drawing"/> runs) within the same paragraph, preserving
+    /// their source order. A missing or unreadable image path gracefully degrades to
+    /// a literal text run instead of throwing.
+    /// </summary>
+    public void AddParagraphWithInlineImages(IReadOnlyList<ParagraphSegment> segments, ParagraphStyle style)
+    {
+        if (_body == null || _document == null)
+            throw new InvalidOperationException("Document not created. Call CreateDocument first.");
+
+        var paragraph = new Paragraph();
+
+        if (segments != null)
+        {
+            foreach (var segment in segments)
+            {
+                switch (segment)
+                {
+                    case TextSegment textSegment:
+                        paragraph.AppendChild(CreateStyledTextRun(textSegment.Text ?? string.Empty, style));
+                        break;
+
+                    case InlineImageSegment imageSegment:
+                        paragraph.AppendChild(CreateInlineImageRun(imageSegment.ImagePath, style));
+                        break;
+
+                    // Unknown/None segment types are skipped safely.
+                    default:
+                        break;
+                }
+            }
+        }
+
+        _body.AppendChild(paragraph);
     }
 
     /// <summary>
@@ -413,6 +452,46 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
     }
 
     /// <summary>
+    /// Adds a native Office Math equation to the document by parsing OMML XML.
+    /// </summary>
+    public void AddMathEquation(string ommlXml, bool displayMode)
+    {
+        if (_body == null)
+            throw new InvalidOperationException("Document not created. Call CreateDocument first.");
+
+        if (string.IsNullOrWhiteSpace(ommlXml))
+            return;
+
+        try
+        {
+            // Parse the OMML XML and insert it as an OfficeMath element
+            var paragraph = new Paragraph();
+
+            if (displayMode)
+            {
+                // Center the equation for display mode
+                var paragraphProperties = new ParagraphProperties();
+                paragraphProperties.AppendChild(new Justification { Val = JustificationValues.Center });
+                paragraph.AppendChild(paragraphProperties);
+            }
+
+            // Parse the OMML XML fragment and append to the paragraph
+            // The OMML output from the XSL transform produces <m:oMathPara> or <m:oMath> elements
+            // We need to insert them into the paragraph body
+            var outerXml = $"<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">{ommlXml}</w:p>";
+
+            var mathParagraph = new Paragraph(outerXml);
+            _body.AppendChild(mathParagraph);
+        }
+        catch (Exception ex)
+        {
+            // If OMML insertion fails, fall back to plain text
+            System.Diagnostics.Debug.WriteLine($"Failed to insert OMML equation: {ex.Message}");
+            _body.AppendChild(new Paragraph(new Run(new Text($"[Math: {ommlXml.Substring(0, System.Math.Min(50, ommlXml.Length))}...]"))));
+        }
+    }
+
+    /// <summary>
     /// Saves the document to disk.
     /// </summary>
     public void Save()
@@ -499,6 +578,85 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
         {
             // Default dimensions if we can't read the image
             return (600, 400);
+        }
+    }
+
+    private Run CreateStyledTextRun(string text, ParagraphStyle style)
+    {
+        var run = new Run();
+        var runProperties = new RunProperties();
+
+        if (style.IsBold)
+            runProperties.AppendChild(new Bold());
+
+        if (style.IsItalic)
+            runProperties.AppendChild(new Italic());
+
+        if (style.IsCode)
+        {
+            runProperties.AppendChild(new RunFonts { Ascii = "Courier New", HighAnsi = "Courier New" });
+            runProperties.AppendChild(new Shading
+            {
+                Val = ShadingPatternValues.Clear,
+                Color = "auto",
+                Fill = "F0F0F0"
+            });
+        }
+        else if (!string.IsNullOrEmpty(style.FontFamily))
+        {
+            runProperties.AppendChild(new RunFonts { Ascii = style.FontFamily, HighAnsi = style.FontFamily });
+        }
+
+        if (style.FontSize > 0)
+            runProperties.AppendChild(new FontSize { Val = (style.FontSize * 2).ToString() }); // Half-points
+
+        run.AppendChild(runProperties);
+        // Preserve spacing so the gap between text and inline images is retained.
+        run.AppendChild(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
+
+        return run;
+    }
+
+    private Run CreateInlineImageRun(string imagePath, ParagraphStyle style)
+    {
+        // Fallback (Req 8.1): a missing/empty path degrades to literal text rather than throwing.
+        if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
+        {
+            return CreateStyledTextRun(imagePath ?? string.Empty, style);
+        }
+
+        try
+        {
+            var mainPart = _document!.MainDocumentPart!;
+
+            // Add the image part and feed the file data.
+            var imagePartType = GetImagePartType(imagePath);
+            var imagePart = mainPart.AddImagePart(imagePartType);
+            using (var stream = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                imagePart.FeedData(stream);
+            }
+
+            // Embed inline math images at their intrinsic size (px -> EMU).
+            var (width, height) = GetImageDimensions(imagePath);
+            if (width <= 0 || height <= 0)
+            {
+                throw new InvalidOperationException($"Invalid image dimensions ({width}x{height}) for file: {imagePath}");
+            }
+
+            var widthEmus = width * 9525L;
+            var heightEmus = height * 9525L;
+
+            _imageCounter++;
+            var relationshipId = mainPart.GetIdOfPart(imagePart);
+
+            var element = CreateImageElement(relationshipId, widthEmus, heightEmus, $"Image{_imageCounter}");
+            return new Run(element);
+        }
+        catch (Exception)
+        {
+            // Fallback (Req 8.1): if embedding fails, degrade to literal text rather than throwing.
+            return CreateStyledTextRun(imagePath, style);
         }
     }
 

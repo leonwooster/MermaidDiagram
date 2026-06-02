@@ -2,6 +2,7 @@ using Xunit;
 using Moq;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
+using MermaidDiagramApp.Services.Math;
 using System;
 using System.IO;
 using System.Threading;
@@ -10,6 +11,7 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using System.Linq;
+using System.Collections.Generic;
 using System.Text;
 
 namespace MermaidDiagramApp.Tests.Services.Export;
@@ -44,7 +46,22 @@ public class EndToEndIntegrationTests : IDisposable
             parser,
             wordGenerator,
             mermaidRenderer,
+            CreateMockedMathExtractor(),
+            CreateMockedMathRenderer(),
             _logger);
+    }
+
+    private IMathExpressionExtractor CreateMockedMathExtractor()
+    {
+        var mock = new Mock<IMathExpressionExtractor>();
+        mock.Setup(m => m.Extract(It.IsAny<string>()))
+            .Returns(new List<MathExpression>());
+        return mock.Object;
+    }
+
+    private IMathImageRenderer CreateMockedMathRenderer()
+    {
+        return new Mock<IMathImageRenderer>().Object;
     }
 
     private IMermaidImageRenderer CreateMockedMermaidRenderer()
@@ -564,7 +581,7 @@ End of document.";
             Color = SkiaSharp.SKColors.Blue,
             IsAntialias = true
         };
-        canvas.DrawCircle(width / 2, height / 2, Math.Min(width, height) / 3, paint);
+        canvas.DrawCircle(width / 2, height / 2, System.Math.Min(width, height) / 3, paint);
         
         // Save as PNG or JPG
         using var image = surface.Snapshot();

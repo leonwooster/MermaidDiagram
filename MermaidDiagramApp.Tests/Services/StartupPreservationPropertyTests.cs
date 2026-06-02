@@ -236,7 +236,7 @@ public class StartupPreservationPropertyTests
     {
         // For any number of recent files (0 to 20), verify the expected menu item count.
         // This tests the pure logic of PopulateRecentFilesMenu without UI dependencies.
-        var count = Math.Min(fileCount, (byte)20);
+        var count = System.Math.Min(fileCount, (byte)20);
 
         var recentFiles = new List<RecentFileEntry>();
         for (int i = 0; i < count; i++)

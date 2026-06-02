@@ -54,7 +54,7 @@ namespace MermaidDiagramApp
             {
                 _isWebViewReady = false;
 
-                var assetsPath = Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets");
+                var assetsPath = MermaidDiagramApp.Services.AppEnvironment.AssetsPath;
                 _logger.LogInformation($"Initializing WebView with assets from: {assetsPath}");
 
                 // Ensure WebView2 is initialized

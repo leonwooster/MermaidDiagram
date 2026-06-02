@@ -372,8 +372,11 @@
             await Promise.all([
                 loadScript('mermaid.min.js', 'https://cdn.jsdelivr.net/npm/mermaid@10.9.0/dist/mermaid.min.js'),
                 loadScript('markdown-it.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it@13.0.1/dist/markdown-it.min.js'),
-                loadScript('highlight.min.js', 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.8.0/build/highlight.min.js')
+                loadScript('highlight.min.js', 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.8.0/build/highlight.min.js'),
+                loadScript('katex.min.js', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js'),
+                loadScript('texmath.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it-texmath@1.0.0/texmath.min.js')
             ]);
+            loadStylesheet('katex.min.css', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css');
             log('All libraries loaded successfully');
         }
 
@@ -408,6 +411,35 @@
                 
                 document.head.appendChild(localScript);
             });
+        }
+
+        function loadStylesheet(localPath, cdnUrl) {
+            const localLink = document.createElement('link');
+            localLink.rel = 'stylesheet';
+            localLink.href = localPath;
+
+            localLink.onload = () => {
+                log(`Loaded ${localPath} from local`);
+            };
+
+            localLink.onerror = () => {
+                log(`Failed to load ${localPath} locally, trying CDN...`);
+                const cdnLink = document.createElement('link');
+                cdnLink.rel = 'stylesheet';
+                cdnLink.href = cdnUrl;
+
+                cdnLink.onload = () => {
+                    log(`Loaded from CDN: ${cdnUrl}`);
+                };
+
+                cdnLink.onerror = () => {
+                    log(`Failed to load ${localPath} from both local and CDN`);
+                };
+
+                document.head.appendChild(cdnLink);
+            };
+
+            document.head.appendChild(localLink);
         }
 
         // Initialize libraries
@@ -480,6 +512,21 @@
                             return '';
                         }
                     });
+
+                    // Register the texmath plugin for LaTeX math rendering.
+                    // This intercepts $, $$, \[...\], \(...\) at the tokenizer level
+                    // BEFORE markdown-it's escape processing, so backslash-delimiters work.
+                    if (typeof texmath !== 'undefined' && typeof katex !== 'undefined') {
+                        window.md.use(texmath, {
+                            engine: katex,
+                            delimiters: ['dollars', 'brackets'],
+                            katexOptions: { throwOnError: false, errorColor: '#cc0000' }
+                        });
+                        log('markdown-it-texmath plugin registered (dollars + brackets delimiters)');
+                    } else {
+                        log('texmath or katex not available, math rendering disabled');
+                    }
+
                     log('markdown-it initialized');
                 }
                 
@@ -890,6 +937,37 @@
             }
         };
 
+        // Typeset LaTeX math in a rendered container using KaTeX auto-render.
+        // Math failure never breaks Markdown: returns early if KaTeX isn't loaded
+        // and swallows any rendering error.
+        window.renderMathInContainer = function(container) {
+            if (typeof renderMathInElement === 'undefined') {
+                log('KaTeX auto-render not available, skipping math typesetting');
+                return; // KaTeX auto-render not loaded
+            }
+
+            try {
+                renderMathInElement(container, {
+                    // Order matters: longer/block delimiters must come before inline ones.
+                    // NOTE: \(...\) is deliberately EXCLUDED because it conflicts with
+                    // \left( and \right) which are extremely common in LaTeX math.
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '\\[', right: '\\]', display: true },
+                        { left: '$', right: '$', display: false }
+                    ],
+                    // Keep $ inside code blocks/spans literal
+                    ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
+                    throwOnError: false,   // A bad expression renders an error placeholder; the rest continues
+                    errorColor: '#cc0000'  // Visually distinct error color
+                });
+                log('Math typesetting complete');
+            } catch (error) {
+                // A KaTeX failure must never abort the preview
+                log('Math typesetting failed:', error.message || error);
+            }
+        };
+
         // Render Markdown content
         window.renderMarkdown = async function(content, enableMermaid = true, theme = 'dark', styleSettings = null, baseFilePath = '') {
             const container = document.getElementById('content-container');
@@ -911,8 +989,14 @@
                     window.updateStyleSettings(styleSettings);
                 }
                 
-                // Render Markdown to HTML
-                const html = window.md.render(content);
+                // Render Markdown to HTML (math is handled by the texmath plugin at tokenizer level)
+                // Pre-process: convert non-standard block math delimiters to $$ so texmath handles them.
+                // The source uses [ on its own line, LaTeX content, ] on its own line.
+                // Convert to $$...$$ which texmath recognizes as display math.
+                var processedContent = content.replace(/^\[\s*\n([\s\S]*?)\n\s*\]\s*$/gm, function(_, inner) {
+                    return '$$' + inner.trim() + '$$';
+                });
+                const html = window.md.render(processedContent);
                 container.innerHTML = `<div class="markdown-body">${html}</div>`;
                 
                 // Resolve local image paths
@@ -1004,6 +1088,9 @@
                         }
                     }
                 }
+                
+                // Math is rendered by the texmath plugin during md.render() above,
+                // so no post-render math pass is needed.
                 
                 log('Markdown rendered successfully');
                 
@@ -1205,6 +1292,79 @@
             const container = document.getElementById('content-container');
             const svg = container.querySelector('svg');
             return svg ? svg.outerHTML : '';
+        };
+
+        // Render a SINGLE LaTeX expression for export into an isolated, known DOM
+        // element ('math-export-container') that the host screenshots to a PNG.
+        // katex.render is synchronous, so this function completes before it returns.
+        // On any failure it logs and returns gracefully; the host detects the empty
+        // render and falls back to literal LaTeX text.
+        window.renderMathForExport = function(latex, displayMode, theme = 'light') {
+            log('Rendering math expression for export...');
+
+            if (typeof katex === 'undefined') {
+                log('KaTeX not available, skipping math export rendering');
+                return; // KaTeX not loaded
+            }
+
+            try {
+                // Theme: 'light' => white background with dark text; otherwise dark.
+                const isLight = (theme || 'light').toLowerCase() === 'light';
+                const background = isLight ? '#ffffff' : '#1e1e1e';
+                const color = isLight ? '#000000' : '#ffffff';
+
+                // Create or reuse a dedicated, isolated container appended to the body.
+                let container = document.getElementById('math-export-container');
+                if (!container) {
+                    container = document.createElement('div');
+                    container.id = 'math-export-container';
+                    document.body.appendChild(container);
+                }
+
+                // Fill the entire viewport with the background color so the
+                // CapturePreviewAsync screenshot IS the math on a clean background.
+                // Hide all other content during the export render.
+                container.style.position = 'fixed';
+                container.style.top = '0';
+                container.style.left = '0';
+                container.style.width = '100vw';
+                container.style.height = '100vh';
+                container.style.display = 'flex';
+                container.style.alignItems = 'center';
+                container.style.justifyContent = 'center';
+                container.style.padding = '20px';
+                container.style.boxSizing = 'border-box';
+                container.style.background = background;
+                container.style.color = color;
+                container.style.zIndex = '99999';
+                container.style.fontSize = '24px';
+                container.innerHTML = '';
+
+                // katex.render is synchronous; a bad expression renders an error
+                // placeholder rather than throwing (throwOnError: false).
+                katex.render(latex, container, {
+                    displayMode: displayMode,
+                    throwOnError: false
+                });
+
+                log('Math expression rendered for export successfully');
+                // NOTE: The container stays visible until the host captures the screenshot.
+                // The host (WebView2MathImageRenderer) will call renderMathForExport for
+                // the next expression which overwrites this one, or the export completes
+                // and the preview re-renders normally.
+            } catch (error) {
+                // A KaTeX failure must never abort the export; the host falls back to text.
+                log('Math export rendering failed:', error.message || error);
+            }
+        };
+
+        // Clean up the math export container after all expressions have been captured.
+        window.cleanupMathExport = function() {
+            var container = document.getElementById('math-export-container');
+            if (container) {
+                container.remove();
+                log('Math export container removed');
+            }
         };
 
         // Render Mermaid for export without affecting current preview

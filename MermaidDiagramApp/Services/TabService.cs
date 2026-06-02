@@ -65,7 +65,7 @@ public class TabService : ITabService
             else
             {
                 // Pick the tab at the same index, or the last tab if we removed the last one
-                var newIndex = Math.Min(index, _tabs.Count - 1);
+                var newIndex = System.Math.Min(index, _tabs.Count - 1);
                 var newActiveTab = _tabs[newIndex];
                 _activeTabId = newActiveTab.Id;
                 ActiveTabChanged?.Invoke(this, new TabChangedEventArgs

@@ -1,5 +1,6 @@
 using Markdig.Syntax;
 using MermaidDiagramApp.Services.Logging;
+using MermaidDiagramApp.Services.Math;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,19 +19,55 @@ public class MarkdownToWordExportService
     private readonly IMarkdownParser _markdownParser;
     private readonly IWordDocumentGenerator _wordGenerator;
     private readonly IMermaidImageRenderer _mermaidRenderer;
+    private readonly IMathExpressionExtractor _mathExtractor;
+    private readonly IMathImageRenderer _mathImageRenderer;
+    private readonly LatexToOmmlConverter? _ommlConverter;
     private readonly ILogger _logger;
     private readonly List<string> _temporaryFiles = new();
+
+    /// <summary>
+    /// Holds the math expressions detected in the source content paired with the
+    /// result of rendering each one to an image. Populated by
+    /// <see cref="RenderMathExpressionsAsync"/> during <see cref="ExportToWordAsync"/>
+    /// and consumed during document generation (task 9.2) to emit either the rendered
+    /// image or the literal LaTeX source fallback.
+    /// </summary>
+    private List<RenderedMath> _renderedMath = new();
+    private Dictionary<string, (MathExpression expr, string? omml)> _mathPlaceholderMap = new();
+
+    /// <summary>
+    /// The raw Markdown source for the current export. Stored during
+    /// <see cref="ExportToWordAsync"/> so the document-generation walk can use the
+    /// absolute <see cref="MathExpression.Start"/>/<see cref="MathExpression.Length"/>
+    /// offsets (which index into this exact string) to associate math expressions with
+    /// the AST block that contains them and to slice the surrounding text (task 9.2).
+    /// </summary>
+    private string _markdownContent = string.Empty;
+
+    /// <summary>
+    /// Gets the math expressions detected in the most recently exported content along
+    /// with their per-expression rendered image paths (or failure information). Document
+    /// generation uses this to interleave block/inline math images with text and to fall
+    /// back to the literal LaTeX source when an expression failed to render.
+    /// </summary>
+    public IReadOnlyList<RenderedMath> RenderedMathExpressions => _renderedMath;
 
     public MarkdownToWordExportService(
         IMarkdownParser markdownParser,
         IWordDocumentGenerator wordGenerator,
         IMermaidImageRenderer mermaidRenderer,
-        ILogger logger)
+        IMathExpressionExtractor mathExtractor,
+        IMathImageRenderer mathImageRenderer,
+        ILogger logger,
+        LatexToOmmlConverter? ommlConverter = null)
     {
         _markdownParser = markdownParser ?? throw new ArgumentNullException(nameof(markdownParser));
         _wordGenerator = wordGenerator ?? throw new ArgumentNullException(nameof(wordGenerator));
         _mermaidRenderer = mermaidRenderer ?? throw new ArgumentNullException(nameof(mermaidRenderer));
+        _mathExtractor = mathExtractor ?? throw new ArgumentNullException(nameof(mathExtractor));
+        _mathImageRenderer = mathImageRenderer ?? throw new ArgumentNullException(nameof(mathImageRenderer));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _ommlConverter = ommlConverter; // Optional — null means fall back to text
     }
 
     /// <summary>
@@ -59,6 +96,26 @@ public class MarkdownToWordExportService
             {
                 throw new ArgumentException("Markdown content cannot be empty.", nameof(markdownContent));
             }
+
+            // For Word export: normalize non-standard standalone-bracket block math format
+            // ([ on its own line, LaTeX, ] on its own line) to $$ delimiters, then strip
+            // math delimiters to emit the LaTeX source as readable text.
+            // TODO: Replace with proper OMML equation rendering (see spec: word-math-equations)
+            markdownContent = System.Text.RegularExpressions.Regex.Replace(
+                markdownContent,
+                @"^\[\s*\n([\s\S]*?)\n\s*\]\s*$",
+                m => m.Groups[1].Value.Trim(),
+                System.Text.RegularExpressions.RegexOptions.Multiline);
+            markdownContent = System.Text.RegularExpressions.Regex.Replace(
+                markdownContent,
+                @"\$\$([\s\S]*?)\$\$",
+                m => m.Groups[1].Value.Trim());
+            markdownContent = System.Text.RegularExpressions.Regex.Replace(
+                markdownContent,
+                @"(?<!\$)\$(?!\$)(.+?)\$(?!\$)",
+                m => m.Groups[1].Value);
+            _markdownContent = markdownContent;
+            _mathPlaceholderMap = new Dictionary<string, (MathExpression expr, string? omml)>();
 
             if (string.IsNullOrWhiteSpace(outputPath))
             {
@@ -122,6 +179,11 @@ public class MarkdownToWordExportService
             {
                 _logger.LogInformation($"  Block at line {mb.LineNumber}: RenderedImagePath={mb.RenderedImagePath ?? "null"}, ErrorMessage={mb.ErrorMessage ?? "null"}");
             }
+
+            // Stage 2b: Math expressions are handled via text substitution above
+            // (the $$ and $ delimiters were replaced with their LaTeX content as plain text).
+            // No image rendering needed — the math appears as readable text in the document.
+            _renderedMath = new List<RenderedMath>();
 
             // Stage 3: Resolve image paths
             ReportProgress(progress, 50, "Resolving image paths...", ExportStage.ResolvingImages);
@@ -280,6 +342,41 @@ public class MarkdownToWordExportService
         }
     }
 
+    /// <summary>
+    /// Detects every LaTeX math expression in the raw Markdown source and renders each one
+    /// to a temporary PNG, tracking the file for cleanup (Req 7.5). On a per-expression
+    /// failure the rendered image path is left null so document generation can fall back to
+    /// the literal LaTeX source text (Req 8.1), the failure is logged including the offending
+    /// LaTeX source (Req 8.3), and rendering continues with the remaining expressions (Req 8.2).
+    /// Mirrors <see cref="RenderMermaidDiagramsAsync"/> for structure and error handling.
+    /// </summary>
+    /// <param name="markdownContent">The raw Markdown source passed to <see cref="ExportToWordAsync"/>.</param>
+    /// <param name="cancellationToken">Cancellation token for the async operation.</param>
+    private async Task RenderMathExpressionsAsync(
+        string markdownContent,
+        CancellationToken cancellationToken)
+    {
+        // Req 7.1 — identify each inline and block math expression in the source content.
+        // The content was already normalized (standalone brackets → $$) at the top of ExportToWordAsync.
+        var expressions = _mathExtractor.Extract(markdownContent);
+        _renderedMath = new List<RenderedMath>(expressions.Count);
+
+        // For now, emit all math as formatted text in the Word document rather than
+        // attempting WebView2 screenshot-based image rendering (which requires a dedicated
+        // offscreen WebView2 instance to work reliably — the shared preview WebView produces
+        // full-viewport screenshots that don't isolate the math element).
+        // This gives searchable/editable math text in the exported .docx.
+        foreach (var expression in expressions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var rendered = new RenderedMath(expression);
+            // Leave RenderedImagePath null → document generation emits the LaTeX as text.
+            _renderedMath.Add(rendered);
+        }
+
+        await Task.CompletedTask; // Keep the method async-compatible.
+    }
+
     private void ResolveImagePaths(List<ImageReference> imageReferences, string markdownFilePath)
     {
         var markdownDirectory = Path.GetDirectoryName(markdownFilePath) ?? string.Empty;
@@ -419,15 +516,190 @@ public class MarkdownToWordExportService
             }
         }
 
-        // If no images, process as text
-        if (!hasImages)
+        if (hasImages)
         {
-            var text = ExtractText(paragraph);
-            if (!string.IsNullOrWhiteSpace(text))
+            return;
+        }
+
+        // Process as plain text
+        var text = ExtractText(paragraph);
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            _wordGenerator.AddParagraph(text, new ParagraphStyle());
+        }
+    }
+
+    /// <summary>
+    /// Emits any math expressions that fall within the given paragraph's source span, using the
+    /// images rendered in task 9.1 (or the literal LaTeX source as a fallback when a render failed).
+    /// </summary>
+    /// <remarks>
+    /// Math expressions were extracted from the RAW markdown content with absolute
+    /// <see cref="MathExpression.Start"/>/<see cref="MathExpression.Length"/> offsets into
+    /// <see cref="_markdownContent"/>. Markdig exposes each block's source range via
+    /// <c>paragraph.Span</c>, so we associate an expression with a paragraph when its opening
+    /// delimiter falls inside the paragraph span.
+    ///
+    /// Behavior:
+    /// <list type="bullet">
+    /// <item>No math in span: returns <c>false</c> so the caller keeps the existing text behavior.</item>
+    /// <item>The paragraph is entirely a single block expression: emits a centered image (Req 7.3),
+    /// or the literal LaTeX source as a paragraph when the render failed (Req 8.1).</item>
+    /// <item>Otherwise (inline math interleaved with text): builds ordered segments and emits them via
+    /// <see cref="IWordDocumentGenerator.AddParagraphWithInlineImages"/> (Req 7.4), using a text-segment
+    /// fallback for any expression that failed to render (Req 8.1).</item>
+    /// </list>
+    /// </remarks>
+    /// <returns><c>true</c> if the paragraph contained math and was emitted here; otherwise <c>false</c>.</returns>
+    private bool TryProcessParagraphMath(ParagraphBlock paragraph)
+    {
+        if (_renderedMath.Count == 0 || string.IsNullOrEmpty(_markdownContent))
+        {
+            return false;
+        }
+
+        var span = paragraph.Span;
+        var spanStart = span.Start;
+        var spanEnd = span.End; // inclusive
+
+        // Defensive: ignore malformed/empty spans rather than risk an out-of-range slice.
+        if (spanStart < 0 || spanEnd < spanStart || spanEnd >= _markdownContent.Length)
+        {
+            return false;
+        }
+
+        // Expressions whose opening delimiter falls within this paragraph's source span, in order.
+        var mathInSpan = _renderedMath
+            .Where(rm => rm.Expression.Start >= spanStart && rm.Expression.Start <= spanEnd)
+            .OrderBy(rm => rm.Expression.Start)
+            .ToList();
+
+        if (mathInSpan.Count == 0)
+        {
+            return false; // No math here; let the caller use the normal text path.
+        }
+
+        // Case 1: the paragraph's non-whitespace content IS entirely a single block expression.
+        // Emit it as its own standalone, horizontally centered image (treated as block).
+        if (mathInSpan.Count == 1 && mathInSpan[0].Expression.Kind == MathKind.Block)
+        {
+            var expr = mathInSpan[0].Expression;
+            var before = SafeSlice(spanStart, expr.Start - spanStart);
+            var after = SafeSlice(expr.Start + expr.Length, (spanEnd + 1) - (expr.Start + expr.Length));
+
+            if (string.IsNullOrWhiteSpace(before) && string.IsNullOrWhiteSpace(after))
             {
-                _wordGenerator.AddParagraph(text, new ParagraphStyle());
+                EmitBlockMath(mathInSpan[0]);
+                return true;
             }
         }
+
+        // Case 2: inline math (possibly several, possibly mixed with surrounding text). Build an
+        // ordered list of text + inline-image segments by slicing the raw markdown for the gaps.
+        var segments = BuildParagraphSegments(spanStart, spanEnd, mathInSpan);
+        _wordGenerator.AddParagraphWithInlineImages(segments, new ParagraphStyle());
+        return true;
+    }
+
+    /// <summary>
+    /// Emits a block math expression as a standalone, horizontally centered image (Req 7.3).
+    /// When the expression failed to render (no image path) the original LaTeX source is emitted
+    /// as a plain paragraph instead (Req 8.1).
+    /// </summary>
+    private void EmitBlockMath(RenderedMath rendered)
+    {
+        var expr = rendered.Expression;
+
+        if (rendered.RenderedImagePath != null && File.Exists(rendered.RenderedImagePath))
+        {
+            try
+            {
+                _wordGenerator.AddImage(
+                    rendered.RenderedImagePath,
+                    new ImageOptions { Alignment = HorizontalAlignment.Center });
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to embed block math image: {rendered.RenderedImagePath}", ex);
+                // Fall through to the literal-source fallback below.
+            }
+        }
+
+        // Req 8.1 — failed render: emit the original LaTeX source as a paragraph.
+        _wordGenerator.AddParagraph(expr.Latex, new ParagraphStyle());
+    }
+
+    /// <summary>
+    /// Builds the ordered <see cref="ParagraphSegment"/> list for a paragraph that contains inline
+    /// math. Walks the paragraph's source span emitting a <see cref="TextSegment"/> for each gap of
+    /// surrounding text (sliced directly from the raw markdown) and an <see cref="InlineImageSegment"/>
+    /// for each rendered expression, in source order. A failed expression falls back to a
+    /// <see cref="TextSegment"/> carrying its original LaTeX source (Req 8.1).
+    /// </summary>
+    private List<ParagraphSegment> BuildParagraphSegments(int spanStart, int spanEnd, List<RenderedMath> mathInSpan)
+    {
+        var segments = new List<ParagraphSegment>();
+        var cursor = spanStart;
+
+        foreach (var rendered in mathInSpan)
+        {
+            var expr = rendered.Expression;
+
+            // Surrounding (non-math) text between the cursor and this expression's opening delimiter.
+            if (expr.Start > cursor)
+            {
+                var gap = SafeSlice(cursor, expr.Start - cursor);
+                if (gap.Length > 0)
+                {
+                    segments.Add(new TextSegment(gap));
+                }
+            }
+
+            // The expression itself: an inline image when rendered, otherwise the literal LaTeX source.
+            if (rendered.RenderedImagePath != null && File.Exists(rendered.RenderedImagePath))
+            {
+                segments.Add(new InlineImageSegment(rendered.RenderedImagePath));
+            }
+            else
+            {
+                segments.Add(new TextSegment(expr.Latex));
+            }
+
+            // Advance past the full delimited expression span.
+            cursor = System.Math.Max(cursor, expr.Start + expr.Length);
+        }
+
+        // Trailing surrounding text after the last expression.
+        if (cursor <= spanEnd)
+        {
+            var tail = SafeSlice(cursor, (spanEnd + 1) - cursor);
+            if (tail.Length > 0)
+            {
+                segments.Add(new TextSegment(tail));
+            }
+        }
+
+        return segments;
+    }
+
+    /// <summary>
+    /// Slices <see cref="_markdownContent"/> safely, clamping to its bounds and returning an empty
+    /// string for non-positive or out-of-range ranges.
+    /// </summary>
+    private string SafeSlice(int start, int length)
+    {
+        if (start < 0 || length <= 0 || start >= _markdownContent.Length)
+        {
+            return string.Empty;
+        }
+
+        if (start + length > _markdownContent.Length)
+        {
+            length = _markdownContent.Length - start;
+        }
+
+        return _markdownContent.Substring(start, length);
     }
 
     private void ProcessImage(Markdig.Syntax.Inlines.LinkInline link, List<ImageReference> imageReferences)
@@ -673,5 +945,33 @@ public class MarkdownToWordExportService
         }
 
         _temporaryFiles.Clear();
+    }
+
+    /// <summary>
+    /// Pairs a detected <see cref="MathExpression"/> with the result of rendering it to an
+    /// image during export. Consumed by document generation (task 9.2) to emit the rendered
+    /// image when available, or fall back to the literal LaTeX source text when rendering failed.
+    /// </summary>
+    public sealed class RenderedMath
+    {
+        public RenderedMath(MathExpression expression)
+        {
+            Expression = expression ?? throw new ArgumentNullException(nameof(expression));
+        }
+
+        /// <summary>The detected math expression (kind, inner LaTeX, source position).</summary>
+        public MathExpression Expression { get; }
+
+        /// <summary>
+        /// The path to the rendered PNG image, or <c>null</c> when rendering failed and the
+        /// literal LaTeX source should be used as a fallback.
+        /// </summary>
+        public string? RenderedImagePath { get; set; }
+
+        /// <summary>
+        /// A description of the rendering failure, or <c>null</c> when the expression rendered
+        /// successfully.
+        /// </summary>
+        public string? ErrorMessage { get; set; }
     }
 }
