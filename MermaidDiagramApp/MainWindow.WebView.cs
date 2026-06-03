@@ -167,6 +167,18 @@ namespace MermaidDiagramApp
                                     });
                                 }
                             }
+                            else if (messageType == "scrollToLine")
+                            {
+                                if (root.TryGetProperty("line", out var lineEl))
+                                {
+                                    var line = lineEl.GetInt32();
+                                    _logger.LogDebug($"Preview click: scrollToLine {line}");
+                                    DispatcherQueue.TryEnqueue(() =>
+                                    {
+                                        ScrollEditorToLine(line);
+                                    });
+                                }
+                            }
                         }
                     }
                     catch (JsonException)
@@ -480,12 +492,22 @@ namespace MermaidDiagramApp
                 // Hide loading overlay now that content is rendered
                 PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
                 
-                // Setup scroll synchronization after rendering (for Mermaid and Markdown with Mermaid)
+                // Setup scroll synchronization after rendering.
+                // Use a longer delay to ensure Mermaid.js async rendering is fully complete
+                // (the renderComplete message fires after DOM is updated).
                 if (contentType == ContentType.Mermaid || 
                     contentType == ContentType.Markdown || 
                     contentType == ContentType.MarkdownWithMermaid)
                 {
-                    await SetupScrollSynchronization();
+                    // Delay setup to allow async rendering (Mermaid.js) to finish DOM updates
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(1500);
+                        DispatcherQueue.TryEnqueue(async () =>
+                        {
+                            await SetupScrollSynchronization();
+                        });
+                    });
                 }
 
                 return true;

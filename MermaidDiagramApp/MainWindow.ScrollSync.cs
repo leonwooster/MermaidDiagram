@@ -178,8 +178,8 @@ namespace MermaidDiagramApp
                 
                 _logger.LogInformation($"Parsed {_currentElements.Count} elements for scroll sync");
                 
-                // Wait for content to be rendered
-                await Task.Delay(500);
+                // Wait for content to be fully rendered in DOM
+                await Task.Delay(800);
                 
                 // Inject line number markers into rendered content (SVG or HTML)
                 if (_currentElements.Count > 0)
@@ -187,11 +187,83 @@ namespace MermaidDiagramApp
                     var injectionScript = _codeParser.GenerateLineNumberInjectionScript(_currentElements);
                     await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(injectionScript);
                     _logger.LogInformation("Line markers injected into rendered content");
+                    
+                    // Inject click handlers for preview→editor sync
+                    await InjectPreviewClickHandlers();
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError($"SetupScrollSynchronization error: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// Injects click handlers into the preview so that clicking on an element
+        /// with a data-line attribute sends a message back to C# to scroll the editor.
+        /// </summary>
+        private async Task InjectPreviewClickHandlers()
+        {
+            if (PreviewBrowser?.CoreWebView2 == null) return;
+
+            var script = @"
+(function() {
+    // Remove any previous handler to avoid duplicates
+    if (window._scrollSyncClickHandler) {
+        document.removeEventListener('click', window._scrollSyncClickHandler);
+    }
+    
+    window._scrollSyncClickHandler = function(e) {
+        // Walk up the DOM tree to find the nearest element with data-line
+        var el = e.target;
+        while (el && el !== document.body) {
+            var line = el.getAttribute('data-line');
+            if (line) {
+                // Send message to C# with the line number
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage(JSON.stringify({
+                        type: 'scrollToLine',
+                        line: parseInt(line, 10)
+                    }));
+                }
+                return;
+            }
+            el = el.parentElement;
+        }
+    };
+    
+    document.addEventListener('click', window._scrollSyncClickHandler);
+    console.log('Preview click-to-editor scroll handler installed');
+})();
+";
+            await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(script);
+            _logger.LogInformation("Preview click handlers injected for editor sync");
+        }
+
+        /// <summary>
+        /// Scrolls the code editor to the specified line number (1-based).
+        /// Called when the user clicks on a preview element that has a data-line attribute.
+        /// </summary>
+        private void ScrollEditorToLine(int lineNumber)
+        {
+            try
+            {
+                // Convert 1-based line to 0-based index
+                int lineIndex = lineNumber - 1;
+                
+                if (lineIndex < 0 || lineIndex >= CodeEditor.NumberOfLines)
+                {
+                    _logger.LogDebug($"ScrollEditorToLine: line {lineNumber} out of range (total: {CodeEditor.NumberOfLines})");
+                    return;
+                }
+
+                // Use GoToLine to scroll the editor to the target line
+                CodeEditor.GoToLine(lineIndex);
+                _logger.LogDebug($"Scrolled editor to line {lineNumber}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"ScrollEditorToLine error: {ex.Message}", ex);
             }
         }
 
