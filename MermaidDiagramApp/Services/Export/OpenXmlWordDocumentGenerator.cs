@@ -1,12 +1,14 @@
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using MermaidDiagramApp.Models;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using A = DocumentFormat.OpenXml.Drawing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using M = DocumentFormat.OpenXml.Math;
 using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 
 namespace MermaidDiagramApp.Services.Export;
@@ -454,6 +456,73 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
     /// <summary>
     /// Adds a native Office Math equation to the document by parsing OMML XML.
     /// </summary>
+    /// <summary>
+    /// Adds a paragraph containing interleaved text runs and inline OfficeMath elements.
+    /// </summary>
+    /// <param name="segments">Ordered segments: text strings and OMML XML strings.</param>
+    public void AddParagraphWithMath(IReadOnlyList<MathParagraphSegment> segments)
+    {
+        if (_body == null)
+            throw new InvalidOperationException("Document not created. Call CreateDocument first.");
+
+        var paragraph = new Paragraph();
+
+        if (segments != null)
+        {
+            foreach (var segment in segments)
+            {
+                switch (segment)
+                {
+                    case TextMathSegment textSegment:
+                        var textRun = new Run();
+                        textRun.AppendChild(new RunProperties());
+                        textRun.AppendChild(new Text(textSegment.Text) { Space = SpaceProcessingModeValues.Preserve });
+                        paragraph.AppendChild(textRun);
+                        break;
+
+                    case InlineMathSegment mathSegment:
+                        if (mathSegment.OmmlXml != null)
+                        {
+                            try
+                            {
+                                var officeMath = ParseOmmlToOfficeMath(mathSegment.OmmlXml);
+                                paragraph.AppendChild(officeMath);
+                            }
+                            catch
+                            {
+                                // XML parsing failed — fall back to italic text run
+                                paragraph.AppendChild(CreateItalicFallbackRun(mathSegment.LatexFallback));
+                            }
+                        }
+                        else
+                        {
+                            // No OMML available — emit LaTeX as italic fallback
+                            paragraph.AppendChild(CreateItalicFallbackRun(mathSegment.LatexFallback));
+                        }
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+        }
+
+        _body.AppendChild(paragraph);
+    }
+
+    /// <summary>
+    /// Creates an italic text run for use as a math fallback.
+    /// </summary>
+    private static Run CreateItalicFallbackRun(string text)
+    {
+        var run = new Run();
+        var runProperties = new RunProperties();
+        runProperties.AppendChild(new Italic());
+        run.AppendChild(runProperties);
+        run.AppendChild(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
+        return run;
+    }
+
     public void AddMathEquation(string ommlXml, bool displayMode)
     {
         if (_body == null)
@@ -464,31 +533,100 @@ public class OpenXmlWordDocumentGenerator : IWordDocumentGenerator
 
         try
         {
-            // Parse the OMML XML and insert it as an OfficeMath element
-            var paragraph = new Paragraph();
+            // Parse the OMML XML string into an OfficeMath element.
+            // The converter output may be a raw <m:oMath> element or inner OMML content.
+            // We wrap it in a proper <m:oMath> if it doesn't already start with one.
+            var officeMath = ParseOmmlToOfficeMath(ommlXml);
+
+            // Force eager parsing to detect invalid XML content now rather than at Save() time.
+            // Accessing FirstChild triggers full XML deserialization of the InnerXml.
+            _ = officeMath.FirstChild;
 
             if (displayMode)
             {
-                // Center the equation for display mode
+                // Block math: wrap in <m:oMathPara> inside a centered paragraph
+                var paragraph = new Paragraph();
+
                 var paragraphProperties = new ParagraphProperties();
                 paragraphProperties.AppendChild(new Justification { Val = JustificationValues.Center });
                 paragraph.AppendChild(paragraphProperties);
+
+                var officeMathParagraph = new M.Paragraph();
+                officeMathParagraph.AppendChild(officeMath);
+                paragraph.AppendChild(officeMathParagraph);
+
+                _body.AppendChild(paragraph);
             }
-
-            // Parse the OMML XML fragment and append to the paragraph
-            // The OMML output from the XSL transform produces <m:oMathPara> or <m:oMath> elements
-            // We need to insert them into the paragraph body
-            var outerXml = $"<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">{ommlXml}</w:p>";
-
-            var mathParagraph = new Paragraph(outerXml);
-            _body.AppendChild(mathParagraph);
+            else
+            {
+                // Inline math: insert <m:oMath> directly in a paragraph
+                var paragraph = new Paragraph();
+                paragraph.AppendChild(officeMath);
+                _body.AppendChild(paragraph);
+            }
         }
         catch (Exception ex)
         {
-            // If OMML insertion fails, fall back to plain text
+            // If OMML parsing/insertion fails, fall back to plain text run
             System.Diagnostics.Debug.WriteLine($"Failed to insert OMML equation: {ex.Message}");
-            _body.AppendChild(new Paragraph(new Run(new Text($"[Math: {ommlXml.Substring(0, System.Math.Min(50, ommlXml.Length))}...]"))));
+            var fallbackText = SanitizeForXml(ommlXml.Length <= 100
+                ? ommlXml
+                : ommlXml.Substring(0, 100) + "...");
+            _body.AppendChild(new Paragraph(new Run(new Text(fallbackText))));
         }
+    }
+
+    /// <summary>
+    /// Sanitizes a string by removing characters that are invalid in XML 1.0.
+    /// XML 1.0 allows: #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]
+    /// </summary>
+    private static string SanitizeForXml(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+            return input;
+
+        return new string(input.Where(c =>
+            c == 0x9 || c == 0xA || c == 0xD ||
+            (c >= 0x20 && c <= 0xD7FF) ||
+            (c >= 0xE000 && c <= 0xFFFD)).ToArray());
+    }
+
+    /// <summary>
+    /// Parses an OMML XML string into an OfficeMath element.
+    /// Handles cases where the XML is a complete <m:oMath> element or just inner content.
+    /// </summary>
+    private M.OfficeMath ParseOmmlToOfficeMath(string ommlXml)
+    {
+        const string mathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+        // Wrap the OMML in a container element with the proper namespace for parsing
+        var wrappedXml = $"<m:oMath xmlns:m=\"{mathNamespace}\">{ommlXml}</m:oMath>";
+
+        // If the ommlXml already contains a complete <m:oMath> element, try to parse it directly first
+        var trimmedXml = ommlXml.TrimStart();
+        if (trimmedXml.StartsWith("<m:oMath", StringComparison.OrdinalIgnoreCase) ||
+            trimmedXml.StartsWith("<oMath", StringComparison.OrdinalIgnoreCase))
+        {
+            // Add namespace declaration if not present
+            var xmlToParse = ommlXml;
+            if (!xmlToParse.Contains("xmlns:m="))
+            {
+                xmlToParse = xmlToParse.Replace("<m:oMath", $"<m:oMath xmlns:m=\"{mathNamespace}\"");
+            }
+
+            try
+            {
+                var officeMath = new M.OfficeMath(xmlToParse);
+                return officeMath;
+            }
+            catch
+            {
+                // Fall through to wrapped parsing
+            }
+        }
+
+        // Parse as wrapped content - the OMML content becomes children of the oMath element
+        return new M.OfficeMath(wrappedXml);
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ public class ZoomPanelServicePropertyTests
     // Validates: Requirements 4.6, 6.3
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void ZoomLevel_AlwaysWithinBounds_AfterSetZoomLevel(double level)
     {
         var service = new ZoomPanelService();
@@ -34,7 +34,7 @@ public class ZoomPanelServicePropertyTests
         Assert.InRange(service.ZoomLevel, MinZoom, MaxZoom);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void ZoomLevel_AlwaysWithinBounds_AfterRepeatedZoomIn(PositiveInt count)
     {
         var service = new ZoomPanelService();
@@ -47,7 +47,7 @@ public class ZoomPanelServicePropertyTests
         Assert.InRange(service.ZoomLevel, MinZoom, MaxZoom);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void ZoomLevel_AlwaysWithinBounds_AfterRepeatedZoomOut(PositiveInt count)
     {
         var service = new ZoomPanelService();

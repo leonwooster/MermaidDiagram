@@ -1,4 +1,7 @@
+using Markdig.Extensions.Mathematics;
 using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using MermaidDiagramApp.Models;
 using MermaidDiagramApp.Services.Logging;
 using MermaidDiagramApp.Services.Math;
 using System;
@@ -6,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,18 +23,14 @@ public class MarkdownToWordExportService
     private readonly IMarkdownParser _markdownParser;
     private readonly IWordDocumentGenerator _wordGenerator;
     private readonly IMermaidImageRenderer _mermaidRenderer;
-    private readonly IMathExpressionExtractor _mathExtractor;
-    private readonly IMathImageRenderer _mathImageRenderer;
     private readonly LatexToOmmlConverter? _ommlConverter;
     private readonly ILogger _logger;
     private readonly List<string> _temporaryFiles = new();
 
     /// <summary>
     /// Holds the math expressions detected in the source content paired with the
-    /// result of rendering each one to an image. Populated by
-    /// <see cref="RenderMathExpressionsAsync"/> during <see cref="ExportToWordAsync"/>
-    /// and consumed during document generation (task 9.2) to emit either the rendered
-    /// image or the literal LaTeX source fallback.
+    /// result of rendering each one. Currently unused — will be populated by
+    /// AST-based math detection during document generation.
     /// </summary>
     private List<RenderedMath> _renderedMath = new();
     private Dictionary<string, (MathExpression expr, string? omml)> _mathPlaceholderMap = new();
@@ -56,16 +56,12 @@ public class MarkdownToWordExportService
         IMarkdownParser markdownParser,
         IWordDocumentGenerator wordGenerator,
         IMermaidImageRenderer mermaidRenderer,
-        IMathExpressionExtractor mathExtractor,
-        IMathImageRenderer mathImageRenderer,
         ILogger logger,
         LatexToOmmlConverter? ommlConverter = null)
     {
         _markdownParser = markdownParser ?? throw new ArgumentNullException(nameof(markdownParser));
         _wordGenerator = wordGenerator ?? throw new ArgumentNullException(nameof(wordGenerator));
         _mermaidRenderer = mermaidRenderer ?? throw new ArgumentNullException(nameof(mermaidRenderer));
-        _mathExtractor = mathExtractor ?? throw new ArgumentNullException(nameof(mathExtractor));
-        _mathImageRenderer = mathImageRenderer ?? throw new ArgumentNullException(nameof(mathImageRenderer));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _ommlConverter = ommlConverter; // Optional — null means fall back to text
     }
@@ -97,23 +93,10 @@ public class MarkdownToWordExportService
                 throw new ArgumentException("Markdown content cannot be empty.", nameof(markdownContent));
             }
 
-            // For Word export: normalize non-standard standalone-bracket block math format
-            // ([ on its own line, LaTeX, ] on its own line) to $$ delimiters, then strip
-            // math delimiters to emit the LaTeX source as readable text.
-            // TODO: Replace with proper OMML equation rendering (see spec: word-math-equations)
-            markdownContent = System.Text.RegularExpressions.Regex.Replace(
-                markdownContent,
-                @"^\[\s*\n([\s\S]*?)\n\s*\]\s*$",
-                m => m.Groups[1].Value.Trim(),
-                System.Text.RegularExpressions.RegexOptions.Multiline);
-            markdownContent = System.Text.RegularExpressions.Regex.Replace(
-                markdownContent,
-                @"\$\$([\s\S]*?)\$\$",
-                m => m.Groups[1].Value.Trim());
-            markdownContent = System.Text.RegularExpressions.Regex.Replace(
-                markdownContent,
-                @"(?<!\$)\$(?!\$)(.+?)\$(?!\$)",
-                m => m.Groups[1].Value);
+            // Normalize non-standard bracket math delimiters to $$ format before parsing.
+            // This converts [ \n LaTeX \n ] to $$ \n LaTeX \n $$ so Markdig's Mathematics
+            // extension can produce the correct MathBlock AST nodes.
+            markdownContent = NormalizeBracketMathDelimiters(markdownContent);
             _markdownContent = markdownContent;
             _mathPlaceholderMap = new Dictionary<string, (MathExpression expr, string? omml)>();
 
@@ -180,9 +163,8 @@ public class MarkdownToWordExportService
                 _logger.LogInformation($"  Block at line {mb.LineNumber}: RenderedImagePath={mb.RenderedImagePath ?? "null"}, ErrorMessage={mb.ErrorMessage ?? "null"}");
             }
 
-            // Stage 2b: Math expressions are handled via text substitution above
-            // (the $$ and $ delimiters were replaced with their LaTeX content as plain text).
-            // No image rendering needed — the math appears as readable text in the document.
+            // Math expressions will be detected via Markdig AST nodes (MathBlock / MathInline)
+            // during the document generation walk. No pre-rendering stage needed.
             _renderedMath = new List<RenderedMath>();
 
             // Stage 3: Resolve image paths
@@ -342,41 +324,6 @@ public class MarkdownToWordExportService
         }
     }
 
-    /// <summary>
-    /// Detects every LaTeX math expression in the raw Markdown source and renders each one
-    /// to a temporary PNG, tracking the file for cleanup (Req 7.5). On a per-expression
-    /// failure the rendered image path is left null so document generation can fall back to
-    /// the literal LaTeX source text (Req 8.1), the failure is logged including the offending
-    /// LaTeX source (Req 8.3), and rendering continues with the remaining expressions (Req 8.2).
-    /// Mirrors <see cref="RenderMermaidDiagramsAsync"/> for structure and error handling.
-    /// </summary>
-    /// <param name="markdownContent">The raw Markdown source passed to <see cref="ExportToWordAsync"/>.</param>
-    /// <param name="cancellationToken">Cancellation token for the async operation.</param>
-    private async Task RenderMathExpressionsAsync(
-        string markdownContent,
-        CancellationToken cancellationToken)
-    {
-        // Req 7.1 — identify each inline and block math expression in the source content.
-        // The content was already normalized (standalone brackets → $$) at the top of ExportToWordAsync.
-        var expressions = _mathExtractor.Extract(markdownContent);
-        _renderedMath = new List<RenderedMath>(expressions.Count);
-
-        // For now, emit all math as formatted text in the Word document rather than
-        // attempting WebView2 screenshot-based image rendering (which requires a dedicated
-        // offscreen WebView2 instance to work reliably — the shared preview WebView produces
-        // full-viewport screenshots that don't isolate the math element).
-        // This gives searchable/editable math text in the exported .docx.
-        foreach (var expression in expressions)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var rendered = new RenderedMath(expression);
-            // Leave RenderedImagePath null → document generation emits the LaTeX as text.
-            _renderedMath.Add(rendered);
-        }
-
-        await Task.CompletedTask; // Keep the method async-compatible.
-    }
-
     private void ResolveImagePaths(List<ImageReference> imageReferences, string markdownFilePath)
     {
         var markdownDirectory = Path.GetDirectoryName(markdownFilePath) ?? string.Empty;
@@ -471,6 +418,10 @@ public class MarkdownToWordExportService
                 ProcessParagraph(paragraph, imageReferences);
                 break;
 
+            case MathBlock mathBlock:
+                ProcessMathBlock(mathBlock);
+                break;
+
             case FencedCodeBlock codeBlock:
                 ProcessCodeBlock(codeBlock, mermaidBlocks);
                 break;
@@ -521,11 +472,136 @@ public class MarkdownToWordExportService
             return;
         }
 
+        // Check if paragraph contains inline math; if so, route to math-aware processing
+        if (paragraph.Inline != null && paragraph.Inline.OfType<MathInline>().Any())
+        {
+            ProcessParagraphWithMath(paragraph);
+            return;
+        }
+
         // Process as plain text
         var text = ExtractText(paragraph);
         if (!string.IsNullOrWhiteSpace(text))
         {
             _wordGenerator.AddParagraph(text, new ParagraphStyle());
+        }
+    }
+
+    /// <summary>
+    /// Processes a paragraph that may contain MathInline nodes, building interleaved
+    /// text runs and OfficeMath elements preserving source order.
+    /// </summary>
+    /// <remarks>
+    /// Walks the paragraph's inline elements in order:
+    /// <list type="bullet">
+    /// <item><c>LiteralInline</c> → <see cref="TextMathSegment"/></item>
+    /// <item><c>MathInline</c> → <see cref="InlineMathSegment"/> with OMML (or null OMML on failure)</item>
+    /// <item>Other inlines (CodeInline, EmphasisInline, LinkInline) → <see cref="TextMathSegment"/> using their text content</item>
+    /// </list>
+    /// On conversion failure (or if no converter is available), creates an <see cref="InlineMathSegment"/>
+    /// with null OMML and the original LaTeX as fallback. Logs a warning on conversion failure.
+    /// </remarks>
+    private void ProcessParagraphWithMath(ParagraphBlock paragraph)
+    {
+        var segments = new List<MathParagraphSegment>();
+
+        if (paragraph.Inline == null)
+        {
+            return;
+        }
+
+        foreach (var inline in paragraph.Inline)
+        {
+            switch (inline)
+            {
+                case MathInline mathInline:
+                {
+                    var latex = mathInline.Content.ToString();
+
+                    if (_ommlConverter == null)
+                    {
+                        _logger.LogWarning($"OMML converter not available; emitting inline LaTeX as fallback: {latex}");
+                        segments.Add(new InlineMathSegment(null, latex));
+                        break;
+                    }
+
+                    var omml = _ommlConverter.ConvertToOmml(latex, displayMode: false);
+
+                    if (omml != null)
+                    {
+                        segments.Add(new InlineMathSegment(omml, latex));
+                    }
+                    else
+                    {
+                        _logger.LogWarning($"Failed to convert inline math LaTeX to OMML, using fallback. LaTeX: {latex}");
+                        segments.Add(new InlineMathSegment(null, latex));
+                    }
+
+                    break;
+                }
+
+                case LiteralInline literal:
+                {
+                    var text = literal.Content.ToString();
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        segments.Add(new TextMathSegment(text));
+                    }
+                    break;
+                }
+
+                case CodeInline codeInline:
+                {
+                    var text = codeInline.Content;
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        segments.Add(new TextMathSegment(text));
+                    }
+                    break;
+                }
+
+                case EmphasisInline emphasisInline:
+                {
+                    var text = ExtractInlineText(emphasisInline);
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        segments.Add(new TextMathSegment(text));
+                    }
+                    break;
+                }
+
+                case LinkInline linkInline:
+                {
+                    // Use the link's text content (not the URL)
+                    var text = linkInline.FirstChild is LiteralInline linkLiteral
+                        ? linkLiteral.Content.ToString()
+                        : ExtractInlineText(linkInline);
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        segments.Add(new TextMathSegment(text));
+                    }
+                    break;
+                }
+
+                default:
+                {
+                    // For any other inline type, try to extract text content
+                    if (inline is ContainerInline container)
+                    {
+                        var text = ExtractInlineText(container);
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            segments.Add(new TextMathSegment(text));
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (segments.Count > 0)
+        {
+            _wordGenerator.AddParagraphWithMath(segments);
         }
     }
 
@@ -866,6 +942,40 @@ public class MarkdownToWordExportService
         _wordGenerator.AddBlockquote(text);
     }
 
+    /// <summary>
+    /// Processes a MathBlock AST node: converts to OMML and emits as a centered equation,
+    /// or falls back to italic text on failure.
+    /// </summary>
+    private void ProcessMathBlock(MathBlock mathBlock)
+    {
+        var latex = mathBlock.Lines.ToString().Trim();
+
+        if (string.IsNullOrWhiteSpace(latex))
+        {
+            return;
+        }
+
+        // If no OMML converter is available, fall back to italic text directly
+        if (_ommlConverter == null)
+        {
+            _logger.LogWarning($"OMML converter not available; emitting LaTeX as italic fallback: {latex}");
+            _wordGenerator.AddParagraph(latex, new ParagraphStyle { IsItalic = true });
+            return;
+        }
+
+        var omml = _ommlConverter.ConvertToOmml(latex, displayMode: true);
+
+        if (omml != null)
+        {
+            _wordGenerator.AddMathEquation(omml, displayMode: true);
+        }
+        else
+        {
+            _logger.LogWarning($"Failed to convert block math LaTeX to OMML, emitting italic fallback. LaTeX: {latex}");
+            _wordGenerator.AddParagraph(latex, new ParagraphStyle { IsItalic = true });
+        }
+    }
+
     private string ExtractText(Block block)
     {
         if (block is LeafBlock leafBlock && leafBlock.Inline != null)
@@ -910,6 +1020,35 @@ public class MarkdownToWordExportService
     private string ExtractCodeBlockText(FencedCodeBlock codeBlock)
     {
         return codeBlock.Lines.ToString();
+    }
+
+    /// <summary>
+    /// Normalizes non-standard bracket math delimiters to $$ format before parsing.
+    /// Converts block math in the format:
+    /// <code>
+    /// [
+    /// E = mc^2
+    /// ]
+    /// </code>
+    /// To standard $$ delimiters:
+    /// <code>
+    /// $$
+    /// E = mc^2
+    /// $$
+    /// </code>
+    /// Only matches when the opening [ and closing ] are on their own lines.
+    /// Standard $...$ or $$...$$ delimiters pass through unchanged.
+    /// </summary>
+    internal string NormalizeBracketMathDelimiters(string markdownContent)
+    {
+        if (string.IsNullOrEmpty(markdownContent))
+            return markdownContent;
+
+        return Regex.Replace(
+            markdownContent,
+            @"^\[\s*\n([\s\S]*?)\n\s*\]\s*$",
+            "$$$$\n$1\n$$$$",
+            RegexOptions.Multiline);
     }
 
     private void ReportProgress(

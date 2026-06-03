@@ -2,7 +2,6 @@ using Xunit;
 using Moq;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
-using MermaidDiagramApp.Services.Math;
 using System;
 using System.IO;
 using System.Threading;
@@ -25,18 +24,6 @@ public class ErrorHandlingIntegrationTests
         _mockLogger = new Mock<ILogger>();
     }
 
-    private static IMathExpressionExtractor CreateMockedMathExtractor()
-    {
-        var mock = new Mock<IMathExpressionExtractor>();
-        mock.Setup(m => m.Extract(It.IsAny<string>()))
-            .Returns(new List<MathExpression>());
-        return mock.Object;
-    }
-
-    private static IMathImageRenderer CreateMockedMathRenderer()
-    {
-        return new Mock<IMathImageRenderer>().Object;
-    }
 
     #region Missing Image Handling Tests (Requirement 5.3)
 
@@ -52,8 +39,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n![Missing Image](nonexistent.png)";
@@ -124,8 +109,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n![Image](test.png)";
@@ -202,8 +185,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n```mermaid\ninvalid syntax here\n```";
@@ -285,8 +266,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n```mermaid\ninvalid\n```";
@@ -369,8 +348,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test";
@@ -426,8 +403,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test";
@@ -488,8 +463,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test";
@@ -554,8 +527,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n```mermaid\ngraph TD\n  A --> B\n```";
@@ -626,8 +597,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n```mermaid\ngraph TD\n  A --> B\n```";
@@ -701,8 +670,6 @@ public class ErrorHandlingIntegrationTests
             mockParser.Object,
             mockWordGenerator.Object,
             mockMermaidRenderer.Object,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _mockLogger.Object);
 
         var markdownContent = "# Test\n\n```mermaid\ngraph TD\n  A --> B\n```";

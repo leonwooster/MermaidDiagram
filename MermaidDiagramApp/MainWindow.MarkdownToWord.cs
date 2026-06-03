@@ -59,18 +59,23 @@ namespace MermaidDiagramApp
                 var webViewWrapper = new CoreWebView2Wrapper(PreviewBrowser.CoreWebView2);
                 var mermaidRenderer = new WebView2MermaidImageRenderer(webViewWrapper, _logger);
 
-                // Math export dependencies (task 9.3 will refine the wiring as needed).
-                // Share the same WebView2 wrapper used by the Mermaid renderer.
-                var mathExtractor = new MermaidDiagramApp.Services.Math.MathExpressionExtractor();
-                var mathImageRenderer = new WebView2MathImageRenderer(webViewWrapper, _logger);
+                // OMML conversion happens during AST walk — create the converter for native equation rendering.
+                LatexToOmmlConverter? ommlConverter = null;
+                try
+                {
+                    ommlConverter = new LatexToOmmlConverter(_logger);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Log(LogLevel.Warning, "LatexToOmmlConverter could not be initialized; math will fall back to italic text.", ex);
+                }
 
                 var exportService = new MarkdownToWordExportService(
                     markdownParser,
                     wordGenerator,
                     mermaidRenderer,
-                    mathExtractor,
-                    mathImageRenderer,
-                    _logger);
+                    _logger,
+                    ommlConverter);
 
                 // Create the ViewModel
                 _markdownToWordViewModel = new MarkdownToWordViewModel(exportService, _logger);

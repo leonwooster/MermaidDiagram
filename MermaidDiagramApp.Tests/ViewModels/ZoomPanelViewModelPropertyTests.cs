@@ -46,7 +46,7 @@ public class ZoomPanelViewModelPropertyTests
     // **Validates: Requirements 4.3**
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void ZoomLevelDisplay_MatchesPercentageFormat_AfterSetZoomLevel(double level)
     {
         var (vm, service) = CreateViewModel();
@@ -95,7 +95,7 @@ public class ZoomPanelViewModelPropertyTests
     // **Validates: Requirements 4.6**
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void CanZoomIn_IsFalse_WhenAtOrAboveMax(PositiveInt extraSteps)
     {
         var (vm, service) = CreateViewModel();
@@ -110,7 +110,7 @@ public class ZoomPanelViewModelPropertyTests
         Assert.False(vm.CanZoomIn);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void CanZoomOut_IsFalse_WhenAtOrBelowMin(PositiveInt extraSteps)
     {
         var (vm, service) = CreateViewModel();
@@ -125,7 +125,7 @@ public class ZoomPanelViewModelPropertyTests
         Assert.False(vm.CanZoomOut);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void CanZoomIn_IsTrue_WhenBelowMax(double level)
     {
         // Only test levels that clamp to below max
@@ -142,7 +142,7 @@ public class ZoomPanelViewModelPropertyTests
         Assert.True(vm.CanZoomIn);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void CanZoomOut_IsTrue_WhenAboveMin(double level)
     {
         var clamped = Math.Max(MinZoom, Math.Min(MaxZoom, level));

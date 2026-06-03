@@ -1,5 +1,8 @@
 using Xunit;
 using MermaidDiagramApp.Services.Export;
+using Markdig.Extensions.Mathematics;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using System.Linq;
 
 namespace MermaidDiagramApp.Tests.Services.Export;
@@ -443,6 +446,98 @@ Line 4
         // Assert
         Assert.Single(images);
         Assert.True(images[0].LineNumber > 0);
+    }
+
+    #endregion
+
+    #region Mathematics Extension Tests (Validates: Requirement 6.1)
+
+    [Fact]
+    public void Parse_WithBlockMath_ProducesMathBlockNode()
+    {
+        // Arrange - a block math expression using $$ delimiters
+        var markdown = "Some text\n\n$$\nE = mc^2\n$$\n\nMore text";
+
+        // Act
+        var document = _parser.Parse(markdown);
+
+        // Assert - MathBlock node should be present in the AST
+        var mathBlocks = document.Descendants<MathBlock>().ToList();
+        Assert.NotEmpty(mathBlocks);
+        Assert.Single(mathBlocks);
+
+        // Verify the LaTeX content is accessible
+        var content = mathBlocks[0].Lines.ToString().Trim();
+        Assert.Equal("E = mc^2", content);
+    }
+
+    [Fact]
+    public void Parse_WithInlineMath_ProducesMathInlineNode()
+    {
+        // Arrange - an inline math expression using $ delimiters
+        var markdown = "The equation $x^2 + y^2 = z^2$ is well known.";
+
+        // Act
+        var document = _parser.Parse(markdown);
+
+        // Assert - MathInline node should be present in the AST
+        var mathInlines = document.Descendants<MathInline>().ToList();
+        Assert.NotEmpty(mathInlines);
+        Assert.Single(mathInlines);
+
+        // Verify the LaTeX content is accessible
+        var content = mathInlines[0].Content.ToString();
+        Assert.Equal("x^2 + y^2 = z^2", content);
+    }
+
+    [Fact]
+    public void Parse_WithMixedMath_ProducesBothNodeTypes()
+    {
+        // Arrange - document with both block and inline math
+        var markdown = @"# Math Document
+
+The formula $a^2 + b^2 = c^2$ is Pythagoras' theorem.
+
+$$
+\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+$$
+
+And $E = mc^2$ is mass-energy equivalence.
+";
+
+        // Act
+        var document = _parser.Parse(markdown);
+
+        // Assert
+        var mathBlocks = document.Descendants<MathBlock>().ToList();
+        var mathInlines = document.Descendants<MathInline>().ToList();
+
+        Assert.Single(mathBlocks);
+        Assert.Equal(2, mathInlines.Count);
+
+        // Verify block content
+        Assert.Contains(@"\frac", mathBlocks[0].Lines.ToString());
+
+        // Verify inline content
+        Assert.Equal("a^2 + b^2 = c^2", mathInlines[0].Content.ToString());
+        Assert.Equal("E = mc^2", mathInlines[1].Content.ToString());
+    }
+
+    [Fact]
+    public void Parse_WithoutMath_ProducesNoMathNodes()
+    {
+        // Arrange - plain markdown without math
+        var markdown = "# No Math Here\n\nJust plain text and a [link](http://example.com).";
+
+        // Act
+        var document = _parser.Parse(markdown);
+
+        // Assert
+        var mathBlocks = document.Descendants<MathBlock>().ToList();
+        var mathInlines = document.Descendants<MathInline>().ToList();
+
+        Assert.Empty(mathBlocks);
+        Assert.Empty(mathInlines);
     }
 
     #endregion

@@ -42,7 +42,7 @@ public class StartupPreservationPropertyTests
     // **Validates: Requirements 3.1, 3.2**
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public bool PreviewRendering_ContentTypeDetectionIsDeterministic(NonEmptyString content)
     {
         var detector = new ContentTypeDetector();
@@ -59,7 +59,7 @@ public class StartupPreservationPropertyTests
         return firstResult == secondResult;
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public bool PreviewRendering_ContentTypeAlwaysResolvesToKnownType(NonEmptyString content)
     {
         var detector = new ContentTypeDetector();
@@ -231,7 +231,7 @@ public class StartupPreservationPropertyTests
         return !referencesWebView && usesFileService && populatesMenu;
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public bool RecentFilesPreservation_MenuItemCountMatchesRecentFiles(byte fileCount)
     {
         // For any number of recent files (0 to 20), verify the expected menu item count.

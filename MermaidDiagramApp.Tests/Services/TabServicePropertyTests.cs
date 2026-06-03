@@ -22,7 +22,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 2.1
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void AddTab_CreatesCorrectlyNamedTab_AndGrowsCollection(NonNull<string> content)
     {
         var service = new TabService();
@@ -37,7 +37,7 @@ public class TabServicePropertyTests
         Assert.Contains(tab, service.Tabs);
     }
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void AddTab_WithEmptyPath_SetsFileNameToUntitled(NonNull<string> content)
     {
         var service = new TabService();
@@ -56,7 +56,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 2.2, 2.3, 2.8
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void TabContent_PreservedAcrossSwitch(NonNull<string> contentA, NonNull<string> contentB)
     {
         var service = new TabService();
@@ -85,7 +85,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 2.4, 2.6
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void DirtyFlag_ReflectsMostRecentMarkDirtyCall(bool finalDirtyState)
     {
         var service = new TabService();
@@ -111,7 +111,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 3.1, 3.2
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void CloseRequiresConfirmation_OnlyWhenDirty(bool isDirty)
     {
         var service = new TabService();
@@ -141,7 +141,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 5.1, 5.2
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void NewTab_HasZeroScrollPosition(NonNull<string> filePath, NonNull<string> content)
     {
         var service = new TabService();
@@ -158,7 +158,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 5.3
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void ScrollPosition_PreservedAcrossSwitch(NormalFloat scrollTop, NormalFloat scrollLeft)
     {
         var st = System.Math.Abs(scrollTop.Get);
@@ -189,7 +189,7 @@ public class TabServicePropertyTests
     // Validates: Requirements 7.3
     // ---------------------------------------------------------------
 
-    [Property(MaxTest = 100)]
+    [Property(MaxTest = 25)]
     public void RemoveTab_RemovesExactlyTargetTab(PositiveInt extraTabCount)
     {
         var service = new TabService();

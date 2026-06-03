@@ -33,19 +33,3 @@ public sealed record MathExpression(
     string Latex,
     int Start,
     int Length);
-
-/// <summary>
-/// Detects LaTeX math expressions within raw Markdown source.
-/// </summary>
-public interface IMathExpressionExtractor
-{
-    /// <summary>
-    /// Finds all math expressions in raw Markdown source, skipping fenced code
-    /// blocks, inline code spans, and escaped <c>\$</c> sequences.
-    /// </summary>
-    /// <param name="markdown">The raw Markdown source to scan.</param>
-    /// <returns>
-    /// The detected expressions in source order. Empty when no math is present.
-    /// </returns>
-    IReadOnlyList<MathExpression> Extract(string markdown);
-}

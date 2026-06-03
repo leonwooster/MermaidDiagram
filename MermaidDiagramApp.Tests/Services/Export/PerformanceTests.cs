@@ -2,7 +2,6 @@ using Xunit;
 using Moq;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
-using MermaidDiagramApp.Services.Math;
 using System;
 using System.IO;
 using System.Threading;
@@ -42,22 +41,7 @@ public class PerformanceTests : IDisposable
             parser,
             wordGenerator,
             mermaidRenderer,
-            CreateMockedMathExtractor(),
-            CreateMockedMathRenderer(),
             _logger);
-    }
-
-    private IMathExpressionExtractor CreateMockedMathExtractor()
-    {
-        var mock = new Mock<IMathExpressionExtractor>();
-        mock.Setup(m => m.Extract(It.IsAny<string>()))
-            .Returns(new List<MathExpression>());
-        return mock.Object;
-    }
-
-    private IMathImageRenderer CreateMockedMathRenderer()
-    {
-        return new Mock<IMathImageRenderer>().Object;
     }
 
     private IMermaidImageRenderer CreateMockedMermaidRenderer()

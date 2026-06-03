@@ -34,13 +34,24 @@ public class LatexToOmmlConverter
     }
 
     /// <summary>
+    /// Protected constructor for testing. Does not load the XSL stylesheet,
+    /// allowing subclasses to override <see cref="ConvertToOmml"/> without
+    /// requiring the MML2OMML.xsl file.
+    /// </summary>
+    protected LatexToOmmlConverter(ILogger logger, bool skipXslLoad)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _mml2omml = new XslCompiledTransform();
+    }
+
+    /// <summary>
     /// Converts a LaTeX math expression to OMML XML suitable for insertion into a Word document.
     /// Returns null if conversion fails (caller should fall back to literal text).
     /// </summary>
     /// <param name="latex">The LaTeX expression (delimiters already stripped).</param>
     /// <param name="displayMode">True for block/display math, false for inline.</param>
     /// <returns>The OMML XML string, or null on failure.</returns>
-    public string? ConvertToOmml(string latex, bool displayMode)
+    public virtual string? ConvertToOmml(string latex, bool displayMode)
     {
         if (string.IsNullOrWhiteSpace(latex))
         {
@@ -49,16 +60,13 @@ public class LatexToOmmlConverter
 
         try
         {
-            // Step 1: LaTeX → MathML
-            var converter = new LatexToMathML.LatexMathToMathMLConverter();
-            converter.ValidateResult = false;
-            converter.WaitForConversionFinish = true;
-            converter.Convert(latex);
-            var mathml = converter.Output;
+            // Step 1: LaTeX → MathML (using built-in parser)
+            var parser = new SimpleLatexToMathMlParser();
+            var mathml = parser.Convert(latex);
 
             if (string.IsNullOrWhiteSpace(mathml))
             {
-                _logger.LogWarning($"LatexToMathML produced empty output for: {latex}");
+                _logger.LogWarning($"LaTeX to MathML parser produced empty output for: {latex}");
                 return null;
             }
 

@@ -3,7 +3,6 @@ using Moq;
 using MermaidDiagramApp.ViewModels;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
-using MermaidDiagramApp.Services.Math;
 using System;
 using System.IO;
 using System.Threading;
@@ -23,8 +22,6 @@ public class MarkdownToWordViewModelTests
     private readonly Mock<IMarkdownParser> _mockParser;
     private readonly Mock<IWordDocumentGenerator> _mockWordGenerator;
     private readonly Mock<IMermaidImageRenderer> _mockMermaidRenderer;
-    private readonly Mock<IMathExpressionExtractor> _mockMathExtractor;
-    private readonly Mock<IMathImageRenderer> _mockMathRenderer;
     private readonly Mock<ILogger> _mockLogger;
     private readonly MarkdownToWordExportService _exportService;
 
@@ -33,10 +30,6 @@ public class MarkdownToWordViewModelTests
         _mockParser = new Mock<IMarkdownParser>();
         _mockWordGenerator = new Mock<IWordDocumentGenerator>();
         _mockMermaidRenderer = new Mock<IMermaidImageRenderer>();
-        _mockMathExtractor = new Mock<IMathExpressionExtractor>();
-        _mockMathExtractor.Setup(m => m.Extract(It.IsAny<string>()))
-            .Returns(new List<MathExpression>());
-        _mockMathRenderer = new Mock<IMathImageRenderer>();
         _mockLogger = new Mock<ILogger>();
 
         // Setup default mock behaviors
@@ -55,8 +48,6 @@ public class MarkdownToWordViewModelTests
             _mockParser.Object,
             _mockWordGenerator.Object,
             _mockMermaidRenderer.Object,
-            _mockMathExtractor.Object,
-            _mockMathRenderer.Object,
             _mockLogger.Object);
     }
 

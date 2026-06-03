@@ -51,7 +51,7 @@ public class LatexToOmmlConverter
     /// <param name="latex">The LaTeX expression (without delimiters).</param>
     /// <param name="displayMode">True for block/display math, false for inline.</param>
     /// <returns>The OMML XML string, or null if conversion failed.</returns>
-    public string? ConvertToOmml(string latex, bool displayMode)
+    public virtual string? ConvertToOmml(string latex, bool displayMode)
     {
         if (string.IsNullOrWhiteSpace(latex))
         {
@@ -60,13 +60,12 @@ public class LatexToOmmlConverter
 
         try
         {
-            // Step 1: LaTeX → MathML
-            string mathml;
+            // Step 1: LaTeX → MathML (using built-in parser)
+            string? mathml;
             try
             {
-                var converter = new LatexToMathML.LatexMathToMathMLConverter();
-                converter.Convert(latex);
-                mathml = converter.Output;
+                var parser = new Export.SimpleLatexToMathMlParser();
+                mathml = parser.Convert(latex);
             }
             catch (Exception ex)
             {

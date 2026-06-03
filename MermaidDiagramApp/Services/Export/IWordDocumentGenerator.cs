@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MermaidDiagramApp.Models;
 
 namespace MermaidDiagramApp.Services.Export;
 
@@ -67,6 +68,12 @@ public interface IWordDocumentGenerator : IDisposable
     /// </summary>
     /// <param name="text">The blockquote text.</param>
     void AddBlockquote(string text);
+
+    /// <summary>
+    /// Adds a paragraph containing interleaved text runs and inline OfficeMath elements.
+    /// </summary>
+    /// <param name="segments">Ordered segments: text strings and OMML XML strings.</param>
+    void AddParagraphWithMath(IReadOnlyList<MathParagraphSegment> segments);
 
     /// <summary>
     /// Adds a native Office Math equation to the document.

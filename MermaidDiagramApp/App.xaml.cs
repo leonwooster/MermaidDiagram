@@ -123,10 +123,6 @@ namespace MermaidDiagramApp
             // Export
             services.AddSingleton<IExportService, ExportService>();
 
-            // Math expression extraction (fully qualified to avoid importing the
-            // MermaidDiagramApp.Services.Math namespace, which would shadow System.Math)
-            services.AddSingleton<MermaidDiagramApp.Services.Math.IMathExpressionExtractor, MermaidDiagramApp.Services.Math.MathExpressionExtractor>();
-
             // Clipboard
             services.AddSingleton<IClipboardService, ClipboardService>();
 
