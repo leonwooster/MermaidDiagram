@@ -258,6 +258,7 @@ namespace MermaidDiagramApp
                 {
                     var infoDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "Markdown Style Settings",
                         Content = "Note: These settings only apply to Markdown (.md) files. You are currently viewing a Mermaid diagram. Open a Markdown file to see the style changes.",
                         CloseButtonText = "OK",
@@ -268,6 +269,7 @@ namespace MermaidDiagramApp
 
                 var dialog = new Views.MarkdownStyleSettingsDialog
                 {
+                    RequestedTheme = DialogTheme,
                     XamlRoot = this.Content.XamlRoot
                 };
 
@@ -317,6 +319,7 @@ namespace MermaidDiagramApp
                 {
                     var emptyDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "No Code to Check",
                         Content = "The editor is empty. Please add some Mermaid diagram code first.",
                         CloseButtonText = "OK",
@@ -337,6 +340,7 @@ namespace MermaidDiagramApp
 
                     var dialog = new SyntaxIssuesDialog
                     {
+                        RequestedTheme = DialogTheme,
                         XamlRoot = this.Content.XamlRoot
                     };
                     dialog.LoadIssues(issues, currentCode);
@@ -361,6 +365,7 @@ namespace MermaidDiagramApp
                             {
                                 var continueDialog = new ContentDialog
                                 {
+                                    RequestedTheme = DialogTheme,
                                     Title = "More Issues Found",
                                     Content = $"Applied {selectedIssues.Count} fix(es). Found {remainingIssues.Count} remaining issue(s).\n\nDo you want to review and fix the remaining issues?",
                                     PrimaryButtonText = "Yes, Continue",
@@ -376,6 +381,7 @@ namespace MermaidDiagramApp
                             {
                                 var successDialog = new ContentDialog
                                 {
+                                    RequestedTheme = DialogTheme,
                                     Title = "All Issues Fixed!",
                                     Content = $"Successfully applied {totalFixesApplied} fix(es) in total.\n\nNo remaining syntax issues detected. Your diagram is clean!",
                                     CloseButtonText = "OK",
@@ -402,6 +408,7 @@ namespace MermaidDiagramApp
                 
                 var errorDialog = new ContentDialog
                 {
+                    RequestedTheme = DialogTheme,
                     Title = "Error",
                     Content = $"An error occurred while checking syntax: {ex.Message}",
                     CloseButtonText = "OK",
@@ -428,6 +435,20 @@ namespace MermaidDiagramApp
         {
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Ctrl+= / Ctrl+- / Ctrl+0: editor font size or preview zoom (whichever pane has focus)
+            if (TryHandleZoomKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Ctrl+Shift+E: export PDF (File > Export > PDF…, toolbar Export)
+            if (TryHandleExportKey(e))
             {
                 e.Handled = true;
                 return;

@@ -1,0 +1,64 @@
+using System;
+
+namespace MermaidDiagramApp.Services.Export;
+
+/// <summary>Formats offered by File &gt; Export and the toolbar Export split button.</summary>
+public enum ExportFormat
+{
+    Pdf,
+    Html,
+    Svg,
+    Png,
+    Word
+}
+
+public static class ExportFormats
+{
+    /// <summary>File extension including the dot.</summary>
+    public static string Extension(ExportFormat format) => format switch
+    {
+        ExportFormat.Pdf => ".pdf",
+        ExportFormat.Html => ".html",
+        ExportFormat.Svg => ".svg",
+        ExportFormat.Png => ".png",
+        ExportFormat.Word => ".docx",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    /// <summary>FileSavePicker file type label.</summary>
+    public static string FileTypeLabel(ExportFormat format) => format switch
+    {
+        ExportFormat.Pdf => "PDF Document",
+        ExportFormat.Html => "Standalone HTML",
+        ExportFormat.Svg => "SVG Image",
+        ExportFormat.Png => "PNG Image",
+        ExportFormat.Word => "Word Document",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    /// <summary>Short name for the toolbar tooltip / status bar ("PDF", "HTML", ...).</summary>
+    public static string DisplayName(ExportFormat format) => format switch
+    {
+        ExportFormat.Pdf => "PDF",
+        ExportFormat.Html => "HTML",
+        ExportFormat.Svg => "SVG",
+        ExportFormat.Png => "PNG",
+        ExportFormat.Word => "Word",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+
+    /// <summary>True for exports that need a rendered diagram (not a whole document).</summary>
+    public static bool IsDiagramFormat(ExportFormat format) => format is ExportFormat.Svg or ExportFormat.Png;
+
+    public static string ToStoredValue(ExportFormat format) =>
+        Enum.IsDefined(format) ? format.ToString() : ExportFormat.Pdf.ToString();
+
+    public static bool TryParse(string? value, out ExportFormat format)
+    {
+        format = ExportFormat.Pdf;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var trimmed = value.Trim();
+        if (char.IsDigit(trimmed[0]) || trimmed[0] == '-') return false;
+        return Enum.TryParse(trimmed, ignoreCase: true, out format) && Enum.IsDefined(format);
+    }
+}

@@ -83,6 +83,9 @@ namespace MermaidDiagramApp
                     // Hide loading overlay now that WebView is ready
                     PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
 
+                    // Current theme palette and the saved preview zoom before the first render
+                    await ApplyPreviewAppearanceAsync();
+
                     // Files opened at startup are already in the editor (they load in parallel
                     // with WebView2 initialization); render whatever the active tab holds now.
                     _lastPreviewedCode = null;
@@ -125,6 +128,11 @@ namespace MermaidDiagramApp
                 coreWebView2.Settings.AreDevToolsEnabled = true;
                 coreWebView2.Settings.AreDefaultContextMenusEnabled = true;
                 coreWebView2.Settings.IsWebMessageEnabled = true;
+
+                // Ctrl+wheel / Ctrl+± are handled by the page and the host so the preview zoom is
+                // one persisted value (View.PreviewZoom) instead of WebView2's own zoom
+                coreWebView2.Settings.IsZoomControlEnabled = false;
+                ApplyPreviewThemeColors();
 
                 // Map the packaged Assets folder into a virtual host so scripts/css can be loaded
                 MapVirtualHost(coreWebView2, AssetsVirtualHost, assetsPath);
@@ -368,6 +376,17 @@ namespace MermaidDiagramApp
                     break;
                 }
 
+                case WebMessageTypes.PreviewZoom:
+                {
+                    // Ctrl+wheel over the preview
+                    var direction = message.GetInt32("direction") ?? 0;
+                    if (direction != 0)
+                    {
+                        DispatcherQueue.TryEnqueue(() => StepZoom(ZoomTarget.Preview, direction));
+                    }
+                    break;
+                }
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -548,6 +567,22 @@ namespace MermaidDiagramApp
                 case "O" when key.CtrlKey && key.ShiftKey && !key.AltKey:
                     DispatcherQueue.TryEnqueue(ToggleOutline);
                     break;
+
+                case "E" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => RunExport(Services.Export.ExportFormat.Pdf));
+                    break;
+
+                case "=" when key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => StepZoom(ZoomTarget.Preview, 1));
+                    break;
+
+                case "-" when key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => StepZoom(ZoomTarget.Preview, -1));
+                    break;
+
+                case "0" when key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => StepZoom(ZoomTarget.Preview, 0));
+                    break;
             }
         }
 
@@ -726,7 +761,7 @@ namespace MermaidDiagramApp
                     ? Path.GetExtension(_currentFilePath).TrimStart('.')
                     : string.Empty;
 
-                if (!IsPreviewVisible)
+                if (!IsPreviewVisible && !_forcePreviewRenderForExport)
                 {
                     // Editor Only: skip the WebView render until the preview is shown again, but
                     // keep the detected content type and export state current.
@@ -764,7 +799,7 @@ namespace MermaidDiagramApp
                     FileExtension = fileExtension,
                     FilePath = _currentFilePath,
                     EnableMermaidInMarkdown = true,
-                    Theme = ThemeMode.Dark, // TODO: Detect from app theme
+                    Theme = PreviewTheme, // App theme (View > Theme), or light while exporting PDF/HTML
                     StyleSettings = _styleSettingsService.LoadSettings()
                 };
 

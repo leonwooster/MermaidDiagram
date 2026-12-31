@@ -15,6 +15,12 @@ public interface IExportService
     string AddBackgroundToSvg(string svgContent);
 
     /// <summary>
+    /// Adds a background rectangle of <paramref name="backgroundColor"/> (CSS colour, e.g. "#ffffff")
+    /// so exported diagrams match the theme they were rendered in.
+    /// </summary>
+    string AddBackgroundToSvg(string svgContent, string backgroundColor);
+
+    /// <summary>
     /// Scales PNG image data by the specified factor using SkiaSharp.
     /// </summary>
     /// <param name="pngData">The original PNG image data.</param>

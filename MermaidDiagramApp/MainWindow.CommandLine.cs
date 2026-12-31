@@ -51,6 +51,10 @@ namespace MermaidDiagramApp
                     // No wait for the WebView2 preview: the file loads into the editor right away
                     // and OnWebViewReady renders the active tab once the renderer is up.
                     await _contentLoadedTcs.Task;
+
+                    // The restored session goes in first, so requested files open on top of it
+                    // (an already-open file is just activated) and never replace the user's tabs
+                    await _sessionRestoredTcs.Task;
                     if (!_isWebViewReady)
                     {
                         _logger.LogInformation("Opening requested files while the preview is still initializing");

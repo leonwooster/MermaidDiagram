@@ -19,6 +19,7 @@ namespace MermaidDiagramApp
         private void UpdateRenderModeIndicator(ContentType contentType)
         {
             _currentContentType = contentType;
+            UpdateExportAvailability();
             
             switch (contentType)
             {
@@ -102,7 +103,7 @@ namespace MermaidDiagramApp
                     FilePath = _currentFilePath,
                     ForcedContentType = ContentType.Mermaid,
                     EnableMermaidInMarkdown = false,
-                    Theme = ThemeMode.Dark
+                    Theme = PreviewTheme
                 };
 
                 await ExecuteRenderingScript(code, ContentType.Mermaid, context);
@@ -127,7 +128,7 @@ namespace MermaidDiagramApp
                     FilePath = _currentFilePath,
                     ForcedContentType = ContentType.Markdown,
                     EnableMermaidInMarkdown = true,
-                    Theme = ThemeMode.Dark
+                    Theme = PreviewTheme
                 };
 
                 await ExecuteRenderingScript(code, ContentType.Markdown, context);

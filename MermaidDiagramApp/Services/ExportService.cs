@@ -20,9 +20,20 @@ public class ExportService : IExportService
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    /// <summary>Background used by <see cref="AddBackgroundToSvg(string)"/> (the dark preview colour).</summary>
+    public const string DefaultBackgroundColor = "#222222";
+
     /// <inheritdoc />
-    public string AddBackgroundToSvg(string svgContent)
+    public string AddBackgroundToSvg(string svgContent) => AddBackgroundToSvg(svgContent, DefaultBackgroundColor);
+
+    /// <inheritdoc />
+    public string AddBackgroundToSvg(string svgContent, string backgroundColor)
     {
+        if (string.IsNullOrWhiteSpace(backgroundColor) || backgroundColor.IndexOfAny(new[] { '"', '<', '>', '&' }) >= 0)
+        {
+            backgroundColor = DefaultBackgroundColor;
+        }
+
         if (string.IsNullOrEmpty(svgContent))
         {
             return svgContent ?? string.Empty;
@@ -41,8 +52,20 @@ public class ExportService : IExportService
                 string width = widthMatch.Success ? widthMatch.Groups[1].Value.Replace("px", "") : "1200";
                 string height = heightMatch.Success ? heightMatch.Groups[1].Value.Replace("px", "") : "800";
 
+                // Mermaid SVGs use width="100%" plus a viewBox that may start at negative
+                // coordinates: cover exactly the viewBox when there is one
+                string x = "0", y = "0";
+                var viewBoxMatch = Regex.Match(svgContent.Substring(0, svgTagEndIndex), @"viewBox=""\s*([-\d.eE]+)[\s,]+([-\d.eE]+)[\s,]+([\d.eE]+)[\s,]+([\d.eE]+)\s*""");
+                if (viewBoxMatch.Success)
+                {
+                    x = viewBoxMatch.Groups[1].Value;
+                    y = viewBoxMatch.Groups[2].Value;
+                    width = viewBoxMatch.Groups[3].Value;
+                    height = viewBoxMatch.Groups[4].Value;
+                }
+
                 // Create a background rectangle
-                var backgroundRect = $"<rect x=\"0\" y=\"0\" width=\"{width}\" height=\"{height}\" fill=\"#222222\"/>";
+                var backgroundRect = $"<rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" fill=\"{backgroundColor}\"/>";
 
                 // Insert the background right after the opening <svg> tag
                 return svgContent.Insert(svgTagEndIndex + 1, backgroundRect);

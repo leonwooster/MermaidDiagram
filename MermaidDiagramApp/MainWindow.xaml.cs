@@ -16,6 +16,9 @@
 //   MainWindow.ScrollSync.cs    — Synchronized scrolling initialization and scroll-to-line
 //   MainWindow.MarkdownToWord.cs — Markdown-to-Word export dialogs and progress
 //   MainWindow.CommandLine.cs   — Opening files from the command line / Explorer / other instances
+//   MainWindow.Session.cs       — Session restore (Data\session.json) and the unsaved-changes prompt on close
+//   MainWindow.FileWatch.cs     — Live reload of all open files changed on disk, per-tab conflict InfoBar
+//   MainWindow.Theme.cs         — System / Light / Dark theme, preview zoom and editor font size, status notes
 
 using System;
 using System.IO;
@@ -67,7 +70,6 @@ namespace MermaidDiagramApp
         private readonly IDiagramExportService _diagramExportService;
         private readonly ITabService _tabService;
         private readonly IClipboardService _clipboardService;
-        private FileSystemWatcher? _fileWatcher;
 
         /// <summary>
         /// Set by the first Loaded event; Loaded can fire again (e.g. when the content is
@@ -184,6 +186,15 @@ namespace MermaidDiagramApp
             // Saved Outline / panel layout toggles, applied before any file is opened
             RestoreViewLayout();
 
+            // Theme (whole window, title bar, editor, preview background), preview zoom and editor
+            // font size, applied before the window is shown so nothing flashes or jumps
+            InitializeThemeAndZoom();
+
+            // Watch every open file for external changes; session save triggers + close guard
+            InitializeFileWatching();
+            InitializeSession();
+            InitializeExportUi();
+
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
             {
@@ -214,6 +225,9 @@ namespace MermaidDiagramApp
                 // into the editor right away, in parallel with the WebView2 initialization below.
                 _contentLoadedTcs.TrySetResult();
 
+                // Reopen the last session's tabs first; requested files wait for it, then open on top
+                _ = RestoreSessionAsync();
+
                 // Drop recent files that no longer exist, off the UI thread
                 _ = RefreshRecentFilesAsync();
 
@@ -223,6 +237,7 @@ namespace MermaidDiagramApp
             {
                 _logger.LogError($"Error during window initialization: {ex.Message}", ex);
                 _contentLoadedTcs.TrySetResult();
+                _sessionRestoredTcs.TrySetResult();
             }
         }
 
@@ -244,6 +259,10 @@ namespace MermaidDiagramApp
 
             // Outline / panel layout toggles (also saved on every change); picks up splitter drags
             SaveViewLayout(captureSplitWidths: true);
+
+            // Open tabs (session.json) from cached values, plus zoom / font size, before teardown
+            SaveSessionNow();
+            SaveEditorViewSettings();
 
             try
             {
@@ -271,6 +290,9 @@ namespace MermaidDiagramApp
                 _previewDebounceTimer.Tick -= PreviewDebounceTimer_Tick;
             }
             _clipboardStatusTimer?.Stop();
+            _statusNoteTimer?.Stop();
+            CleanupSession();
+            CleanupThemeAndZoom();
 
             // File watcher and pending reloads
             ShutdownFileWatching();

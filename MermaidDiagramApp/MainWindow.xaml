@@ -112,9 +112,22 @@
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Save" Click="Save_Click"/>
                 <MenuFlyoutSubItem Text="Export">
-                    <MenuFlyoutItem Text="as SVG" Click="ExportSvg_Click"/>
-                    <MenuFlyoutItem Text="as PNG" Click="ExportPng_Click"/>
-                    <MenuFlyoutItem x:Name="ExportToWordMenuItem" Text="to Word" Click="ExportToWord_Click"/>
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xEDE1;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <!-- Ctrl+Shift+E is handled in MainWindow_PreviewKeyDown (and forwarded from the preview) -->
+                    <MenuFlyoutItem Text="PDF…" KeyboardAcceleratorTextOverride="Ctrl+Shift+E" Click="ExportPdf_Click"/>
+                    <MenuFlyoutItem Text="Standalone HTML…" Click="ExportHtml_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <MenuFlyoutItem x:Name="ExportSvgMenuItem" Text="Diagram as SVG…" Click="ExportSvg_Click"/>
+                    <MenuFlyoutSubItem x:Name="ExportPngMenuItem" Text="Diagram as PNG">
+                        <MenuFlyoutItem Text="1x" Tag="1" Click="ExportPng_Click"/>
+                        <MenuFlyoutItem Text="2x (default)" Tag="2" Click="ExportPng_Click"/>
+                        <MenuFlyoutItem Text="3x" Tag="3" Click="ExportPng_Click"/>
+                        <MenuFlyoutItem Text="Custom…" Tag="custom" Click="ExportPng_Click"/>
+                    </MenuFlyoutSubItem>
+                    <MenuFlyoutSeparator/>
+                    <MenuFlyoutItem x:Name="ExportToWordMenuItem" Text="Word document…" Click="ExportToWord_Click"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click"/>
@@ -188,6 +201,37 @@
                                     KeyboardAcceleratorTextOverride="F8"
                                     Click="CyclePanelLayout_Click"/>
                 </MenuFlyoutSubItem>
+                <MenuFlyoutSubItem Text="Theme">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE793;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <RadioMenuFlyoutItem x:Name="ThemeSystemMenuItem"
+                                         Text="System default"
+                                         GroupName="AppTheme"
+                                         Tag="System"
+                                         IsChecked="True"
+                                         Click="ThemeMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="ThemeLightMenuItem"
+                                         Text="Light"
+                                         GroupName="AppTheme"
+                                         Tag="Light"
+                                         Click="ThemeMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="ThemeDarkMenuItem"
+                                         Text="Dark"
+                                         GroupName="AppTheme"
+                                         Tag="Dark"
+                                         Click="ThemeMenuItem_Click"/>
+                </MenuFlyoutSubItem>
+                <!-- Ctrl+= / Ctrl+- / Ctrl+0 are handled in MainWindow_PreviewKeyDown (and forwarded
+                     from the preview) so they act on the focused pane: editor font or preview zoom -->
+                <MenuFlyoutSubItem Text="Zoom">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE71E;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <MenuFlyoutItem Text="Zoom In" KeyboardAcceleratorTextOverride="Ctrl+=" Click="ZoomInMenuItem_Click"/>
+                    <MenuFlyoutItem Text="Zoom Out" KeyboardAcceleratorTextOverride="Ctrl+-" Click="ZoomOutMenuItem_Click"/>
+                    <MenuFlyoutItem Text="Reset Zoom" KeyboardAcceleratorTextOverride="Ctrl+0" Click="ZoomResetMenuItem_Click"/>
+                </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Full Screen Preview (F11 or Ctrl+F11)" Click="ToggleFullScreen_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
@@ -220,7 +264,9 @@
         </MenuBar>
 
         <!-- Command area overlaid on the right of the menu bar so it stays visible whichever panel
-             is hidden: the outline toggle (Ctrl+Shift+O) and the panel layout toggle, which cycles
+             is hidden. Groups, separated by thin dividers: Export (split button: the main part repeats
+             the last format, the chevron lists every format) │ theme toggle (System → Light → Dark) │
+             the outline toggle (Ctrl+Shift+O) and the panel layout toggle, which cycles
              Split View → Editor Only → Preview Only (F8). -->
         <StackPanel Grid.Row="2"
                     Orientation="Horizontal"
@@ -228,6 +274,75 @@
                     VerticalAlignment="Center"
                     Margin="0,0,12,0"
                     Spacing="4">
+            <SplitButton x:Name="ExportSplitButton"
+                         VerticalAlignment="Center"
+                         Padding="10,4"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ToolTipService.ToolTip="Export as PDF (Ctrl+Shift+E)"
+                         AutomationProperties.Name="Export"
+                         Click="ExportSplitButton_Click">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xEDE1;" FontSize="16"/>
+                    <TextBlock Text="Export" VerticalAlignment="Center"/>
+                </StackPanel>
+                <SplitButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="PDF…" KeyboardAcceleratorTextOverride="Ctrl+Shift+E" Click="ExportPdf_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xEA90;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Standalone HTML…" Click="ExportHtml_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE774;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator/>
+                        <MenuFlyoutItem x:Name="ToolbarExportSvgMenuItem" Text="Diagram as SVG…" Click="ExportSvg_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8B9;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSubItem x:Name="ToolbarExportPngMenuItem" Text="Diagram as PNG">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xEB9F;"/>
+                            </MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem Text="1x" Tag="1" Click="ExportPng_Click"/>
+                            <MenuFlyoutItem Text="2x (default)" Tag="2" Click="ExportPng_Click"/>
+                            <MenuFlyoutItem Text="3x" Tag="3" Click="ExportPng_Click"/>
+                            <MenuFlyoutItem Text="Custom…" Tag="custom" Click="ExportPng_Click"/>
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator/>
+                        <MenuFlyoutItem Text="Word document…" Click="ExportWordFromToolbar_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8A5;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </SplitButton.Flyout>
+            </SplitButton>
+            <Rectangle Width="1"
+                       Height="20"
+                       Margin="4,0"
+                       VerticalAlignment="Center"
+                       Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <Button x:Name="ThemeToggleButton"
+                    VerticalAlignment="Center"
+                    Padding="10,4"
+                    MinHeight="32"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="Theme: System (click for Light)"
+                    AutomationProperties.Name="Theme: System (click for Light)"
+                    Click="ThemeToggleButton_Click">
+                <FontIcon x:Name="ThemeToggleIcon" Glyph="&#xE7F4;" FontSize="16"/>
+            </Button>
+            <Rectangle Width="1"
+                       Height="20"
+                       Margin="4,0"
+                       VerticalAlignment="Center"
+                       Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
             <ToggleButton x:Name="OutlineToggleButton"
                           VerticalAlignment="Center"
                           Padding="10,4"
@@ -324,6 +439,14 @@
                     <Setter Property="VerticalAlignment" Value="Center"/>
                     <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
                 </Style>
+                <!-- Warning glyph while the tab's file changed / vanished on disk (MainWindow.FileWatch.cs) -->
+                <Style x:Key="TabStripConflictIconStyle" TargetType="FontIcon">
+                    <Setter Property="Glyph" Value="&#xE7BA;"/>
+                    <Setter Property="FontSize" Value="12"/>
+                    <Setter Property="Margin" Value="0,0,6,0"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
+                </Style>
                 <!-- Accent line on a tab's edge while another tab is dragged over it -->
                 <Style x:Key="TabStripDropIndicatorStyle" TargetType="Border">
                     <Setter Property="Width" Value="2"/>
@@ -407,8 +530,34 @@
 
         <!-- Workspace: the collapsible outline rail (Auto column, collapsed by default so it takes
              no space) to the left of the editor/preview grid. Code-behind: MainWindow.Outline.cs -->
-        <Grid x:Name="WorkspaceGrid" Grid.Row="4" ColumnDefinitions="Auto,*">
+        <Grid x:Name="WorkspaceGrid" Grid.Row="4" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+            <!-- Per-tab notice when the active tab's file changed on disk while it has unsaved edits
+                 ("Reload from disk" / "Keep my changes") or was deleted / moved ("Save" / "Close tab").
+                 Non-blocking: typing keeps working. Code-behind: MainWindow.FileWatch.cs -->
+            <InfoBar x:Name="ExternalChangeInfoBar"
+                     Grid.Row="0"
+                     Grid.ColumnSpan="2"
+                     Margin="12,6,12,0"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Warning"
+                     Closed="ExternalChangeInfoBar_Closed">
+                <InfoBar.ActionButton>
+                    <Button x:Name="ExternalChangePrimaryButton"
+                            Content="Reload from disk"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Click="ExternalChangePrimaryButton_Click"/>
+                </InfoBar.ActionButton>
+                <InfoBar.Content>
+                    <Button x:Name="ExternalChangeSecondaryButton"
+                            Content="Keep my changes"
+                            Margin="0,0,0,12"
+                            Click="ExternalChangeSecondaryButton_Click"/>
+                </InfoBar.Content>
+            </InfoBar>
+
             <Border x:Name="OutlinePanel"
+                    Grid.Row="1"
                     Grid.Column="0"
                     Width="240"
                     Margin="12,6,0,12"
@@ -487,7 +636,7 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Column="1" Padding="12,6,12,12" x:Name="MainGrid">
+            <Grid Grid.Row="1" Grid.Column="1" Padding="12,6,12,12" x:Name="MainGrid">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="ToolboxColumn" Width="0" MinWidth="0"/>
                     <ColumnDefinition x:Name="ToolboxSplitterColumn" Width="Auto"/>
@@ -777,7 +926,7 @@
 
                     <!-- Loading indicator overlay -->
                     <Grid x:Name="PreviewLoadingOverlay"
-                          Background="#DD222222"
+                          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                           Visibility="Visible">
                         <StackPanel HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
@@ -785,10 +934,10 @@
                             <ProgressRing IsActive="True"
                                           Width="40"
                                           Height="40"
-                                          Foreground="#888888"/>
+                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             <TextBlock Text="Ready to render content"
                                        x:Name="PreviewLoadingText"
-                                       Foreground="#888888"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        FontSize="14"
                                        HorizontalAlignment="Center"/>
                         </StackPanel>
@@ -802,11 +951,11 @@
                             HorizontalAlignment="Left"
                             VerticalAlignment="Top"
                             Margin="16,80,16,16"
-                            Background="#CC000000"
-                            Foreground="White"
+                            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                             FontSize="20"
                             CornerRadius="20"
-                            BorderThickness="0"
+                            BorderThickness="1"
                             ToolTipService.ToolTip="Refresh Preview"
                             Click="RefreshPreview_Click">
                         <Button.Shadow>
@@ -825,10 +974,10 @@
                         <!-- Refresh Button in Zoom Panel -->
                         <Button Width="48"
                                 Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 CornerRadius="24"
-                                BorderThickness="0"
+                                BorderThickness="1"
                                 Padding="0"
                                 ToolTipService.ToolTip="Refresh Preview"
                                 Click="RefreshPreview_Click">
@@ -847,10 +996,10 @@
                         <Button x:Name="ZoomInButton"
                                 Width="48"
                                 Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 CornerRadius="24"
-                                BorderThickness="0"
+                                BorderThickness="1"
                                 Padding="0"
                                 ToolTipService.ToolTip="Zoom In"
                                 Click="ZoomIn_Click">
@@ -867,16 +1016,16 @@
                         </Button>
                     
                         <!-- Zoom Level Display -->
-                        <Border Background="#CC000000"
+                        <Border Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                                 CornerRadius="24"
                                 Padding="12,10"
-                                BorderThickness="0">
+                                BorderThickness="1">
                             <Border.Shadow>
                                 <ThemeShadow />
                             </Border.Shadow>
                             <TextBlock x:Name="ZoomLevelText"
                                        Text="100%"
-                                       Foreground="White"
+                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                        FontSize="15"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center"
@@ -890,12 +1039,12 @@
                                 Content="−"
                                 Width="48"
                                 Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 FontSize="28"
                                 FontWeight="Normal"
                                 CornerRadius="24"
-                                BorderThickness="0"
+                                BorderThickness="1"
                                 Padding="0"
                                 HorizontalContentAlignment="Center"
                                 VerticalContentAlignment="Center"
@@ -911,11 +1060,11 @@
                                 Content="⊙"
                                 Width="48"
                                 Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                 FontSize="22"
                                 CornerRadius="24"
-                                BorderThickness="0"
+                                BorderThickness="1"
                                 Padding="0"
                                 HorizontalContentAlignment="Center"
                                 VerticalContentAlignment="Center"
@@ -928,59 +1077,59 @@
                     
                         <!-- Separator -->
                         <Border Height="2" 
-                                Background="#44FFFFFF" 
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" 
                                 Margin="8,4"/>
 
                         <!-- Quick Zoom Presets -->
                         <Button Content="50%"
                                 Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                FontSize="11" CornerRadius="16" BorderThickness="1" Padding="0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTipService.ToolTip="Zoom to 50%"
                                 Click="ZoomPreset_Click" Tag="0.5"/>
                         <Button Content="100%"
                                 Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                FontSize="11" CornerRadius="16" BorderThickness="1" Padding="0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTipService.ToolTip="Zoom to 100%"
                                 Click="ZoomPreset_Click" Tag="1.0"/>
                         <Button Content="200%"
                                 Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                FontSize="11" CornerRadius="16" BorderThickness="1" Padding="0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTipService.ToolTip="Zoom to 200%"
                                 Click="ZoomPreset_Click" Tag="2.0"/>
                         <Button Content="500%"
                                 Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                FontSize="11" CornerRadius="16" BorderThickness="1" Padding="0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTipService.ToolTip="Zoom to 500%"
                                 Click="ZoomPreset_Click" Tag="5.0"/>
                         <Button Content="1000%"
                                 Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="10" CornerRadius="16" BorderThickness="0" Padding="0"
+                                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                FontSize="10" CornerRadius="16" BorderThickness="1" Padding="0"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTipService.ToolTip="Zoom to 1000%"
                                 Click="ZoomPreset_Click" Tag="10.0"/>
 
                         <!-- Separator -->
                         <Border Height="2" 
-                                Background="#44FFFFFF" 
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}" 
                                 Margin="8,4"/>
                     
                         <!-- Drag/Select Mode Toggle -->
                         <ToggleButton x:Name="DragModeToggle"
                                       Width="48"
                                       Height="48"
-                                      Background="#CC000000"
-                                      Foreground="White"
+                                      Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                      Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                       CornerRadius="24"
-                                      BorderThickness="0"
+                                      BorderThickness="1"
                                       Padding="0"
                                       HorizontalContentAlignment="Center"
                                       VerticalContentAlignment="Center"
@@ -1057,6 +1206,29 @@
                                Text="Mermaid Diagram"
                                FontSize="12"
                                VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Short, non-blocking notes: export finished (with Open folder), file reloaded,
+                     session files skipped, zoom level, theme. Code-behind: ShowStatusNote. -->
+                <StackPanel Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Margin="16,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusNoteText"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="Collapsed"/>
+                    <HyperlinkButton x:Name="StatusNoteOpenFolderButton"
+                                     Content="Open folder"
+                                     FontSize="12"
+                                     Padding="4,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     Click="StatusNoteOpenFolderButton_Click"/>
                 </StackPanel>
                 
                 <StackPanel Grid.Column="2" 

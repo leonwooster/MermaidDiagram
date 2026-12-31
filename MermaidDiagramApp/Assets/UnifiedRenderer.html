@@ -6,7 +6,8 @@
     <title>Unified Content Renderer</title>
     <style>
         :root {
-            --bg-color: #222;
+            /* Matches the WinUI SolidBackgroundFillColorBase (#202020) so the preview blends with the chrome */
+            --bg-color: #202020;
             --text-color: #fff;
             --link-color: #58a6ff;
             --border-color: #444;
@@ -377,17 +378,132 @@
             const isCopyAsImage = e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c');
             const isOutlineToggle = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'O' || e.key === 'o');
             const isTabCycle = e.ctrlKey && !e.altKey && e.key === 'Tab'; // Ctrl+(Shift+)Tab
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !FORWARDED_KEYS.has(e.key)) return;
+            const isExport = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'E' || e.key === 'e');
+            // Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 zoom the preview (the host owns and persists the zoom level)
+            const zoomKey = e.ctrlKey && !e.altKey
+                ? (e.key === '=' || e.key === '+' ? '=' : e.key === '-' || e.key === '_' ? '-' : e.key === '0' ? '0' : null)
+                : null;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
-                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : e.key,
+                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : zoomKey ? zoomKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
             });
         }, true);
+
+        // Ctrl+wheel zooms the preview through the host (browser zoom is disabled so the level is
+        // one persisted value shared with Ctrl+= / Ctrl+- / Ctrl+0 and View > Zoom).
+        document.addEventListener('wheel', (e) => {
+            if (!e.ctrlKey || e.deltaY === 0) return;
+            e.preventDefault();
+            postToHost({ type: 'previewZoom', direction: e.deltaY < 0 ? 1 : -1 });
+        }, { passive: false, capture: true });
+
+        // ------------------------------------------------------------------
+        // App theme, preview zoom and export helpers (called by the host)
+        // ------------------------------------------------------------------
+        let currentAppTheme = 'dark';
+
+        function applyBodyTheme(themeName) {
+            currentAppTheme = (themeName || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
+            document.body.classList.toggle('light-theme', currentAppTheme === 'light');
+        }
+
+        // Switches the page palette immediately; the host re-renders so Mermaid picks its theme.
+        window.setAppTheme = function (theme) {
+            applyBodyTheme(theme);
+            return currentAppTheme;
+        };
+
+        // Preview zoom factor (0.5 - 3.0), applied as CSS zoom so layout reflows like browser zoom.
+        window.setPreviewZoom = function (factor) {
+            const value = Number(factor);
+            const zoom = isFinite(value) && value > 0 ? Math.min(3, Math.max(0.5, value)) : 1;
+            document.documentElement.style.zoom = zoom === 1 ? '' : String(zoom);
+            return zoom;
+        };
+
+        // Diagram the user last hovered (hover toolbar) - exported by "Diagram as SVG/PNG".
+        let lastHoveredDiagram = null;
+        document.addEventListener('mouseover', (e) => {
+            const wrapper = e.target && e.target.closest ? e.target.closest('.diagram-wrapper') : null;
+            if (wrapper) lastHoveredDiagram = wrapper;
+        }, true);
+
+        function serializeSvg(svg) {
+            const clone = svg.cloneNode(true);
+            if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            // Explicit pixel size from the viewBox so rasterizers don't fall back to 100%/auto
+            const viewBox = clone.viewBox && clone.viewBox.baseVal;
+            if (viewBox && viewBox.width > 0 && viewBox.height > 0) {
+                clone.setAttribute('width', String(viewBox.width));
+                clone.setAttribute('height', String(viewBox.height));
+                clone.style.removeProperty('max-width');
+            }
+            return new XMLSerializer().serializeToString(clone);
+        }
+
+        // SVG of the hovered diagram (or the first one) as standalone XML; '' when there is none.
+        window.getExportSvg = function () {
+            const container = getContainer();
+            let svg = null;
+            if (lastHoveredDiagram && container.contains(lastHoveredDiagram)) {
+                svg = lastHoveredDiagram.querySelector(':scope > svg') || lastHoveredDiagram.querySelector('svg');
+            }
+            if (!svg) {
+                svg = container.querySelector('.diagram-wrapper svg') || container.querySelector('svg');
+            }
+            if (!svg) return '';
+            const xml = serializeSvg(svg);
+            return window.fixSvgZOrder ? window.fixSvgZOrder(xml, currentAppTheme) : xml;
+        };
+
+        window.hasDiagram = function () {
+            return !!getContainer().querySelector('svg');
+        };
+
+        // Rendered document for standalone HTML export: content HTML (no hover toolbars or
+        // placeholders), the page CSS (font-face rules dropped: fonts are not embedded), and mode.
+        window.getExportDocument = function () {
+            const container = getContainer();
+            const clone = container.cloneNode(true);
+            clone.querySelectorAll('.diagram-hover-toolbar, #loading-placeholder, script').forEach(el => el.remove());
+            const cssParts = [];
+            for (const sheet of Array.from(document.styleSheets)) {
+                let rules;
+                try { rules = sheet.cssRules; } catch (_) { continue; }
+                if (!rules) continue;
+                for (const rule of Array.from(rules)) {
+                    if (rule.type === 5 /* CSSRule.FONT_FACE_RULE */ || rule.type === 3 /* IMPORT */) continue;
+                    cssParts.push(rule.cssText);
+                }
+            }
+            return JSON.stringify({
+                html: clone.innerHTML,
+                css: cssParts.join('\n'),
+                mermaidOnly: container.classList.contains('mermaid-mode')
+            });
+        };
+
+        // Injects (css string) or removes (null) the print stylesheet used for PDF export.
+        window.setPrintStyles = function (css) {
+            let style = document.getElementById('mdapp-print-style');
+            if (!css) {
+                if (style) style.remove();
+                return false;
+            }
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'mdapp-print-style';
+                document.head.appendChild(style);
+            }
+            style.textContent = css;
+            return true;
+        };
 
         // ------------------------------------------------------------------
         // Library loading (local bundled copy first, CDN fallback)
@@ -1359,6 +1475,7 @@
             }
 
             const themeName = (theme || 'dark').toLowerCase();
+            applyBodyTheme(themeName);
             try {
                 if (typeof mermaid === 'undefined') {
                     throw new Error('Mermaid library is not available');
@@ -1732,7 +1849,7 @@
                 const themeName = (theme || 'dark').toLowerCase();
 
                 // Update theme
-                document.body.className = themeName === 'light' ? 'light-theme' : '';
+                applyBodyTheme(themeName);
 
                 // Update style settings if provided
                 if (styleSettings) {

@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using MermaidDiagramApp.Models;
+using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Logging;
 
 namespace MermaidDiagramApp
@@ -124,7 +125,7 @@ namespace MermaidDiagramApp
                 _currentFilePath = string.Empty;
                 _currentContentType = ContentType.Unknown;
                 _lastPreviewedCode = null;
-                RebindFileWatcherToActiveTab();
+                UpdateExternalChangeBar();
                 UpdateWindowTitle();
 
                 await UpdatePreview();
@@ -160,6 +161,7 @@ namespace MermaidDiagramApp
         {
             var dialog = new ContentDialog
             {
+                RequestedTheme = DialogTheme,
                 Title = "Unsaved Changes",
                 Content = $"'{tab.FileName}' has unsaved changes. Do you want to save before closing?",
                 PrimaryButtonText = "Save",
@@ -187,38 +189,48 @@ namespace MermaidDiagramApp
         /// <summary>
         /// Makes <paramref name="tab"/> the active tab and loads it into the editor and preview.
         /// The editor shows the tab's in-memory text (including unsaved edits) and its dirty flag
-        /// is kept. The file watcher is re-bound to the tab's file.
+        /// is kept. Every open file is watched (MainWindow.FileWatch.cs), so nothing is re-bound here.
         /// </summary>
         private async Task ActivateTabAsync(TabState tab)
         {
-            var activation = ++_tabActivationSequence;
+            _tabActivationsInFlight++;
+            try
+            {
+                var activation = ++_tabActivationSequence;
 
-            // Supersedes any tab switch still saving its outgoing tab
-            _tabSwitchSequence++;
-            _pendingTabSwitchId = null;
+                // Supersedes any tab switch still saving its outgoing tab
+                _tabSwitchSequence++;
+                _pendingTabSwitchId = null;
 
-            _tabService.SetActiveTab(tab.Id);
-            SyncTabBarFromService();
+                _tabService.SetActiveTab(tab.Id);
+                SyncTabBarFromService();
 
-            // Opening, switching to or re-selecting a tab scrolls it into view
-            RequestRevealActiveTab();
+                // Opening, switching to or re-selecting a tab scrolls it into view
+                RequestRevealActiveTab();
 
-            // Load incoming tab state into the editor (not a user edit: keeps the dirty flag)
-            SetEditorTextProgrammatically(tab.EditorContent);
-            _currentContentType = tab.ContentType;
-            _currentFilePath = tab.FilePath;
+                // Load incoming tab state into the editor (not a user edit: keeps the dirty flag) and
+                // put its caret / scroll back where the tab was left
+                SetEditorTextProgrammatically(tab.EditorContent);
+                RestoreEditorViewState(tab);
+                _currentContentType = tab.ContentType;
+                _currentFilePath = tab.FilePath;
 
-            // Update window title and file watcher to reflect the new tab
-            UpdateWindowTitle();
-            RebindFileWatcherToActiveTab();
+                // Update window title and the external-change bar (shown per tab) for the new tab
+                UpdateWindowTitle();
+                UpdateExternalChangeBar();
 
-            // Render immediately (bypassing the typing debounce)
-            _lastPreviewedCode = null;
-            await UpdatePreview();
-            if (activation != _tabActivationSequence) return;
+                // Render immediately (bypassing the typing debounce)
+                _lastPreviewedCode = null;
+                await UpdatePreview();
+                if (activation != _tabActivationSequence) return;
 
-            // Restore scroll position after render
-            await RestoreTabScrollPosition();
+                // Restore scroll position after render
+                await RestoreTabScrollPosition();
+            }
+            finally
+            {
+                _tabActivationsInFlight--;
+            }
         }
 
         /// <summary>
@@ -231,7 +243,64 @@ namespace MermaidDiagramApp
             if (activeTab == null) return;
 
             SyncEditorToActiveTab();
+            CaptureEditorViewState(activeTab);
             await SaveTabScrollPositionAsync(activeTab.Id);
+        }
+
+        /// <summary>Stores the editor caret line and vertical scroll offset in <paramref name="tab"/>.</summary>
+        private void CaptureEditorViewState(TabState tab)
+        {
+            try
+            {
+                var scroll = (double)CodeEditor.VerticalScroll;
+                tab.EditorVerticalScroll = double.IsFinite(scroll) && scroll > 0 ? scroll : 0;
+                tab.EditorFirstLine = System.Math.Max(0, CodeEditor.CurrentLineIndex);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Could not read the editor position: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Puts the editor caret and scroll offset back to what <paramref name="tab"/> remembers
+        /// (clamped to the document). Applied now and again after layout, since the editor only
+        /// knows its scroll extent once the new text has been measured.
+        /// </summary>
+        private void RestoreEditorViewState(TabState tab)
+        {
+            var tabId = tab.Id;
+            var line = tab.EditorFirstLine;
+            var scroll = tab.EditorVerticalScroll;
+            if (line <= 0 && scroll <= 0) return;
+
+            void Apply()
+            {
+                if (_isClosed || _tabService.ActiveTab?.Id != tabId) return;
+                try
+                {
+                    var clampedLine = ReloadViewState.ClampLine(line, CodeEditor.NumberOfLines);
+                    if (clampedLine > 0)
+                    {
+                        CodeEditor.SetCursorPosition(clampedLine, 0, false, true);
+                    }
+                    if (scroll > 0)
+                    {
+                        CodeEditor.VerticalScroll = scroll;
+                    }
+                    else if (clampedLine > 0)
+                    {
+                        CodeEditor.ScrollLineIntoView(clampedLine);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug($"Could not restore the editor position: {ex.Message}");
+                }
+            }
+
+            Apply();
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Apply);
         }
 
         /// <summary>

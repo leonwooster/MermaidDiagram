@@ -14,7 +14,7 @@
 ; Output: installer\Output\MermaidDiagramApp-Setup-<version>.exe
 
 #define MyAppName "Mermaid Diagram App"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
 ; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).
@@ -64,7 +64,8 @@ Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; Group
 
 [Files]
 ; Recursively include the entire published portable build. The Data folder is excluded: it holds
-; per-user state (settings.json with the Outline / panel layout toggles, recent files, logs) that
+; per-user state (settings.json with the Outline / panel layout toggles, theme, zoom and font size,
+; session.json with the open tabs, recent files, logs) that
 ; appears in SourceDir if the build was ever run from there, and must never overwrite the
 ; installed user's own Data folder on upgrade.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\Data,\Data\*"; Flags: recursesubdirs createallsubdirs ignoreversion

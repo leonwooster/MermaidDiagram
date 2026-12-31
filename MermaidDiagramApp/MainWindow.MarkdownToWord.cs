@@ -173,6 +173,7 @@ namespace MermaidDiagramApp
                             // Show success message
                             var dialog = new ContentDialog
                             {
+                                RequestedTheme = DialogTheme,
                                 Title = "File Loaded",
                                 Content = $"Markdown file loaded successfully:\n{file.Name}",
                                 CloseButtonText = "OK",
@@ -187,6 +188,7 @@ namespace MermaidDiagramApp
                             
                             var errorDialog = new ContentDialog
                             {
+                                RequestedTheme = DialogTheme,
                                 Title = "Invalid File Encoding",
                                 Content = $"The file contains invalid UTF-8 encoding.\n\n" +
                                          $"Please ensure the file is saved as UTF-8 and try again.\n\n" +
@@ -203,6 +205,7 @@ namespace MermaidDiagramApp
                             
                             var errorDialog = new ContentDialog
                             {
+                                RequestedTheme = DialogTheme,
                                 Title = "Access Denied",
                                 Content = $"Cannot access the file. Please check file permissions.\n\n" +
                                          $"File: {file.Name}",
@@ -218,6 +221,7 @@ namespace MermaidDiagramApp
                             
                             var errorDialog = new ContentDialog
                             {
+                                RequestedTheme = DialogTheme,
                                 Title = "File Not Found",
                                 Content = $"The file could not be found.\n\n" +
                                          $"File: {file.Name}",
@@ -236,6 +240,7 @@ namespace MermaidDiagramApp
                 // Show error dialog
                 var errorDialog = new ContentDialog
                 {
+                    RequestedTheme = DialogTheme,
                     Title = "Error Opening File",
                     Content = $"Failed to open Markdown file:\n{ex.Message}",
                     CloseButtonText = "OK",
@@ -282,6 +287,7 @@ namespace MermaidDiagramApp
                 {
                     var warningDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "WebView2 Not Ready",
                         Content = "The preview system is still initializing. Please wait a moment and try again.\n\nNote: Mermaid diagrams may not render properly if the preview system is not fully loaded.",
                         CloseButtonText = "OK",
@@ -335,6 +341,7 @@ namespace MermaidDiagramApp
                     // Show error dialog
                     var errorDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "Export Error",
                         Content = $"Failed to export to Word:\n{ex.Message}",
                         CloseButtonText = "OK",
@@ -413,6 +420,7 @@ namespace MermaidDiagramApp
                     var outputPath = _markdownToWordViewModel.OutputPath;
                     var successDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "Export Successful",
                         Content = $"Document exported successfully to:\n{outputPath}",
                         PrimaryButtonText = "Open File",
@@ -447,6 +455,7 @@ namespace MermaidDiagramApp
                     
                     var cancelDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "Export Cancelled",
                         Content = "The export operation was cancelled.",
                         CloseButtonText = "OK",
@@ -462,6 +471,7 @@ namespace MermaidDiagramApp
                     
                     var errorDialog = new ContentDialog
                     {
+                        RequestedTheme = DialogTheme,
                         Title = "Export Failed",
                         Content = $"Failed to export document:\n{ex.Message}",
                         CloseButtonText = "OK",

@@ -23,7 +23,17 @@ public class DiagramExportService : IDiagramExportService
     }
 
     /// <inheritdoc />
-    public Task<byte[]> RasterizeSvgToPngAsync(string svgContent, float scale = 2.0f)
+    public Task<byte[]> RasterizeSvgToPngAsync(string svgContent, float scale = 2.0f) =>
+        RasterizeCoreAsync(svgContent, scale, ExportService.DefaultBackgroundColor, svg => _exportService.AddBackgroundToSvg(svg));
+
+    /// <inheritdoc />
+    public Task<byte[]> RasterizeSvgToPngAsync(string svgContent, float scale, string backgroundColor)
+    {
+        var color = string.IsNullOrWhiteSpace(backgroundColor) ? ExportService.DefaultBackgroundColor : backgroundColor;
+        return RasterizeCoreAsync(svgContent, scale, color, svg => _exportService.AddBackgroundToSvg(svg, color));
+    }
+
+    private Task<byte[]> RasterizeCoreAsync(string svgContent, float scale, string backgroundColor, Func<string, string> addBackground)
     {
         if (string.IsNullOrEmpty(svgContent))
         {
@@ -34,22 +44,26 @@ public class DiagramExportService : IDiagramExportService
         {
             try
             {
-                // Add dark background before rasterization
-                var svgWithBackground = _exportService.AddBackgroundToSvg(svgContent);
+                var svgWithBackground = addBackground(svgContent);
 
                 using var svg = new SKSvg();
                 using var svgStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(svgWithBackground));
 
                 if (svg.Load(svgStream) is { } picture)
                 {
-                    var width = (int)(picture.CullRect.Width * scale);
-                    var height = (int)(picture.CullRect.Height * scale);
+                    // Vector scaling: the picture is drawn at the target resolution, not upscaled
+                    var (width, height, effectiveScale) = Export.DocumentExportService.GetPngPixelSize(
+                        picture.CullRect.Width, picture.CullRect.Height, scale);
 
                     using var bitmap = new SKBitmap(new SKImageInfo(width, height));
                     using var canvas = new SKCanvas(bitmap);
-                    canvas.Clear(SKColor.Parse("#222222"));
+                    canvas.Clear(ParseColor(backgroundColor));
 
-                    var matrix = SKMatrix.CreateScale(scale, scale);
+                    var matrix = SKMatrix.CreateScale(effectiveScale, effectiveScale);
+                    if (picture.CullRect.Left != 0 || picture.CullRect.Top != 0)
+                    {
+                        matrix = matrix.PreConcat(SKMatrix.CreateTranslation(-picture.CullRect.Left, -picture.CullRect.Top));
+                    }
                     canvas.DrawPicture(picture, ref matrix);
                     canvas.Flush();
 
@@ -66,5 +80,10 @@ public class DiagramExportService : IDiagramExportService
                 return Array.Empty<byte>();
             }
         });
+    }
+
+    private static SKColor ParseColor(string color)
+    {
+        return SKColor.TryParse(color, out var parsed) ? parsed : SKColor.Parse(ExportService.DefaultBackgroundColor);
     }
 }

@@ -573,6 +573,7 @@ namespace MermaidDiagramApp
             private readonly Button _closeButton;
             private readonly TextBlock _nameText;
             private readonly TextBlock _dirtyDot;
+            private readonly FontIcon _conflictIcon;
             private readonly Border _dropIndicatorBefore;
             private readonly Border _dropIndicatorAfter;
 
@@ -580,6 +581,7 @@ namespace MermaidDiagramApp
             private string? _filePath;
             private bool? _isDirty;
             private bool? _isActive;
+            private ExternalChangeState? _externalChange;
 
             public TabStripItem(Guid tabId, ResourceDictionary resources, Action<Guid> select, Action<Guid> close)
             {
@@ -598,11 +600,22 @@ namespace MermaidDiagramApp
                     VerticalAlignment = VerticalAlignment.Center
                 };
 
+                // Warning glyph while the file changed / vanished on disk and the user hasn't decided yet
+                _conflictIcon = new FontIcon
+                {
+                    Style = (Style)resources["TabStripConflictIconStyle"],
+                    Visibility = Visibility.Collapsed
+                };
+
+                var indicators = new StackPanel { Orientation = Orientation.Horizontal };
+                indicators.Children.Add(_conflictIcon);
+                indicators.Children.Add(_dirtyDot);
+
                 var content = new Grid();
                 content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 Grid.SetColumn(_nameText, 1);
-                content.Children.Add(_dirtyDot);
+                content.Children.Add(indicators);
                 content.Children.Add(_nameText);
 
                 _selectButton = new Button { Content = content };
@@ -693,9 +706,21 @@ namespace MermaidDiagramApp
                     _dirtyDot.Visibility = isDirty ? Visibility.Visible : Visibility.Collapsed;
                 }
 
-                if (_fileName != fileName || _filePath != filePath || _isDirty != isDirty)
+                var externalChange = tab.ExternalChange;
+                if (_externalChange != externalChange)
                 {
-                    ToolTipService.SetToolTip(_selectButton, TabStripNavigation.FormatToolTip(fileName, filePath, isDirty));
+                    _conflictIcon.Visibility = externalChange == ExternalChangeState.None ? Visibility.Collapsed : Visibility.Visible;
+                    ToolTipService.SetToolTip(_conflictIcon, externalChange == ExternalChangeState.Deleted
+                        ? "Deleted or moved on disk"
+                        : "Changed on disk");
+                }
+
+                if (_fileName != fileName || _filePath != filePath || _isDirty != isDirty || _externalChange != externalChange)
+                {
+                    var toolTip = TabStripNavigation.FormatToolTip(fileName, filePath, isDirty);
+                    if (externalChange == ExternalChangeState.Modified) toolTip += "\nChanged on disk";
+                    else if (externalChange == ExternalChangeState.Deleted) toolTip += "\nDeleted or moved on disk";
+                    ToolTipService.SetToolTip(_selectButton, toolTip);
                 }
 
                 if (_fileName != fileName || _isDirty != isDirty || _isActive != isActive)
@@ -707,6 +732,7 @@ namespace MermaidDiagramApp
                 _filePath = filePath;
                 _isDirty = isDirty;
                 _isActive = isActive;
+                _externalChange = externalChange;
             }
         }
     }

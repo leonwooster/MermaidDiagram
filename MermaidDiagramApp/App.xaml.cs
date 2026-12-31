@@ -94,6 +94,13 @@ namespace MermaidDiagramApp
                 Services.GetRequiredService<ITabService>(),
                 Services.GetRequiredService<IClipboardService>()
             );
+
+            // Only the primary instance's window (not --new-window) restores and saves the session,
+            // so a second window never overwrites the user's open tabs
+            ((MainWindow)_window).ConfigureSession(
+                singleInstance.IsPrimary && !startupArgs.NewWindow,
+                startupArgs.FilePaths);
+
             _window.Activate();
             _logger.Log(LogLevel.Information, "Main window activated");
 

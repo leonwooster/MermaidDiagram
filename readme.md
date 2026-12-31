@@ -14,6 +14,15 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 1.2.0
+
+- **Session restore** – your open tabs (order, active tab, editor and preview scroll positions) come back on the next launch. Opening a `.md` file from Explorer or the command line adds it to the restored tabs instead of replacing them. Files that were deleted or moved are skipped with a note in the status bar. Closing the window with unsaved changes now asks **Save all / Don't save / Cancel**.
+- **Live reload** – every open file is watched. When another program (VS Code, Claude Code, git, ...) changes a file you haven't edited, the tab reloads automatically and keeps its scroll position. If you *have* unsaved edits, nothing is overwritten: an info bar offers **Reload from disk** or **Keep my changes**. Deleted or moved files are flagged too.
+- **One-click export** – a new **Export** button in the toolbar (it repeats your last format) and a reorganized **File > Export** menu: **PDF** (clean print layout, light palette, diagrams kept on one page), **Standalone HTML** (a single file with inline CSS, diagrams and images, no external dependencies), **Diagram as SVG**, **Diagram as PNG** at 1x / 2x / 3x / custom scale (rendered from the vector diagram, so it stays sharp), and **Word document**. `Ctrl+Shift+E` exports a PDF.
+- **Unified theme** – **View > Theme** (System / Light / Dark) or the toolbar theme button switches the whole window, the editor, the title bar and the preview together. The preview zoom (`Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `Ctrl`+mouse wheel) and editor font size are remembered between launches.
+
+Settings live in the `Data` folder next to the app: `settings.json` (`Appearance.Theme`, `View.PreviewZoom`, `View.EditorFontSize`, `Export.LastFormat`, `Export.PngScale`, plus the existing layout keys) and `session.json` (open tabs). Upgrading keeps the `Data` folder.
+
 ## Opening .md Files from Explorer
 
 `MermaidDiagramApp.exe` accepts files on the command line and opens each one in a tab:

@@ -87,8 +87,8 @@ namespace MermaidDiagramApp
             ZoomSplitter.Visibility = Visibility.Visible;
             ZoomPanelBorder.Visibility = Visibility.Visible;
 
-            // Load the diagram into the zoom panel WebView
-            _ = ZoomPanelControl.LoadDiagramAsync(svgContent);
+            // Load the diagram into the zoom panel WebView, in the app theme
+            _ = LoadZoomPanelDiagramAsync(svgContent);
         }
 
         /// <summary>

@@ -19,6 +19,7 @@ public static class WebMessageTypes
     public const string DiagramAction = "diagramAction";
     public const string KeyPress = "keypress";
     public const string ScrollToLine = "scrollToLine";
+    public const string PreviewZoom = "previewZoom";
 
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
