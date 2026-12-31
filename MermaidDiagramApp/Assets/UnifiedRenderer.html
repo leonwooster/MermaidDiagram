@@ -335,6 +335,21 @@
                 return false;
             }
             
+            // Handle F8 (Cycle panel layout)
+            if (e.key === 'F8') {
+                e.preventDefault();
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage({
+                        type: 'keypress',
+                        key: 'F8',
+                        ctrlKey: e.ctrlKey,
+                        shiftKey: e.shiftKey,
+                        altKey: e.altKey
+                    });
+                }
+                return false;
+            }
+
             // Handle F5 (Presentation Mode and Refresh Preview)
             if (e.key === 'F5') {
                 e.preventDefault();

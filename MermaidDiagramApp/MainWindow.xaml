@@ -140,6 +140,31 @@
             <MenuBarItem Title="View">
                 <ToggleMenuFlyoutItem x:Name="BuilderTool" Text="Diagram Builder" Click="BuilderTool_Click"/>
                 <ToggleMenuFlyoutItem x:Name="AiPanelTool" Text="AI Diagram Generator" Click="AiPanelTool_Click"/>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutSubItem Text="Panel Layout">
+                    <RadioMenuFlyoutItem x:Name="SplitViewMenuItem"
+                                         Text="Split View"
+                                         GroupName="PanelLayout"
+                                         Tag="Split"
+                                         IsChecked="True"
+                                         Click="PanelLayoutMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="EditorOnlyMenuItem"
+                                         Text="Editor Only"
+                                         GroupName="PanelLayout"
+                                         Tag="EditorOnly"
+                                         Click="PanelLayoutMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="PreviewOnlyMenuItem"
+                                         Text="Preview Only"
+                                         GroupName="PanelLayout"
+                                         Tag="PreviewOnly"
+                                         Click="PanelLayoutMenuItem_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <!-- F8 itself is registered on PanelLayoutButton so it works while the menu is closed -->
+                    <MenuFlyoutItem Text="Cycle Layout"
+                                    KeyboardAcceleratorTextOverride="F8"
+                                    Click="CyclePanelLayout_Click"/>
+                </MenuFlyoutSubItem>
+                <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Full Screen Preview (F11 or Ctrl+F11)" Click="ToggleFullScreen_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="F11"/>
@@ -169,6 +194,33 @@
                 </MenuFlyoutSubItem>
             </MenuBarItem>
         </MenuBar>
+
+        <!-- Panel layout toggle: overlaid on the right of the menu bar so it stays visible
+             whichever panel is hidden. Cycles Split View → Editor Only → Preview Only (F8). -->
+        <Button x:Name="PanelLayoutButton"
+                Grid.Row="2"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Margin="0,0,12,0"
+                Padding="10,4"
+                Background="Transparent"
+                BorderThickness="0"
+                KeyboardAcceleratorPlacementMode="Hidden"
+                ToolTipService.ToolTip="Layout: Split View&#x0a;Click to switch to Editor Only (F8)"
+                AutomationProperties.Name="Panel layout: Split View"
+                Click="PanelLayoutButton_Click">
+            <Button.KeyboardAccelerators>
+                <KeyboardAccelerator Key="F8"/>
+            </Button.KeyboardAccelerators>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon x:Name="PanelLayoutIcon"
+                          Glyph="&#xE89A;"
+                          FontSize="16"/>
+                <TextBlock x:Name="PanelLayoutLabel"
+                           Text="Split"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Button>
 
         <Grid Grid.Row="3" Padding="12" x:Name="MainGrid">
             <Grid.ColumnDefinitions>

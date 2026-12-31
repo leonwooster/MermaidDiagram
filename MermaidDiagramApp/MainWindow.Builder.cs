@@ -128,6 +128,9 @@ namespace MermaidDiagramApp
                     LogBuilderColumnState("AFTER HIDE");
                 });
             }
+
+            // Builder resets the editor/preview widths; keep the selected panel layout
+            ReapplyPanelLayout();
         }
 
         private void LogBuilderColumnState(string context)

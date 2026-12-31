@@ -108,6 +108,7 @@ namespace MermaidDiagramApp
             // Restore saved column widths
             EditorColumn.Width = _savedEditorWidth;
             PreviewColumn.Width = _savedPreviewWidth;
+            ReapplyPanelLayout();
 
             // Navigate to about:blank to release SVG memory and reset for next use
             ZoomPanelControl.NavigateToBlank();

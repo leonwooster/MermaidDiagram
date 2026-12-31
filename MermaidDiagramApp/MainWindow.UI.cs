@@ -162,8 +162,11 @@ namespace MermaidDiagramApp
             _isFullScreen = !_isFullScreen;
             if (_isFullScreen)
             {
+                CapturePanelSplitWidths();
                 MainMenuBar.Visibility = Visibility.Collapsed;
+                PanelLayoutButton.Visibility = Visibility.Collapsed;
                 EditorColumn.Width = new GridLength(0);
+                PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
                 EditorPreviewSplitter.Visibility = Visibility.Collapsed;
                 
                 ToolboxColumn.Width = new GridLength(0);
@@ -180,9 +183,9 @@ namespace MermaidDiagramApp
             else
             {
                 MainMenuBar.Visibility = Visibility.Visible;
-                EditorColumn.Width = new GridLength(3, GridUnitType.Star);
-                EditorPreviewSplitter.Visibility = Visibility.Visible;
+                PanelLayoutButton.Visibility = Visibility.Visible;
                 UpdateBuilderVisibility();
+                ApplyPanelLayout();
             }
         }
 
@@ -194,15 +197,18 @@ namespace MermaidDiagramApp
             {
                 appWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
                 MainMenuBar.Visibility = Visibility.Visible;
-                EditorColumn.Width = new GridLength(3, GridUnitType.Star);
-                EditorPreviewSplitter.Visibility = Visibility.Visible;
+                PanelLayoutButton.Visibility = Visibility.Visible;
                 UpdateBuilderVisibility();
+                ApplyPanelLayout();
             }
             else
             {
                 appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+                CapturePanelSplitWidths();
                 MainMenuBar.Visibility = Visibility.Collapsed;
+                PanelLayoutButton.Visibility = Visibility.Collapsed;
                 EditorColumn.Width = new GridLength(0);
+                PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
                 EditorPreviewSplitter.Visibility = Visibility.Collapsed;
                 
                 ToolboxColumn.Width = new GridLength(0);

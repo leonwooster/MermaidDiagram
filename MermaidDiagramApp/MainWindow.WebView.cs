@@ -171,6 +171,15 @@ namespace MermaidDiagramApp
                                         CopyAsImage_Click(this, new RoutedEventArgs());
                                     });
                                 }
+                                else if (key == "F8" && !ctrlKey && !shiftKey)
+                                {
+                                    // WebView2 swallows keys, so the button's F8 accelerator
+                                    // doesn't fire while the preview has focus
+                                    DispatcherQueue.TryEnqueue(() =>
+                                    {
+                                        CyclePanelLayout();
+                                    });
+                                }
                             }
                             else if (messageType == "scrollToLine")
                             {
