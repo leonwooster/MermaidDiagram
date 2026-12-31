@@ -329,7 +329,10 @@ namespace MermaidDiagramApp
             // Canvas Edit: flowchart edges per diagram (data-edge-from/-to/-occ tags), cheap to build
             var edgeMapJson = BuildEdgeMapJson(content, isMarkdown);
 
-            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson},\"edgeMap\":{edgeMapJson}}}";
+            // v1.7 Canvas Edit: sequence / ER / class element maps ("[]" while Canvas Edit is off)
+            var canvasMapJson = BuildCanvasMapJson(content, isMarkdown);
+
+            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson},\"edgeMap\":{edgeMapJson},\"canvasMap\":{canvasMapJson}}}";
         }
 
         /// <summary>

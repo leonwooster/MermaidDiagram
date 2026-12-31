@@ -58,12 +58,11 @@ namespace MermaidDiagramApp
         {
             _logger.Log(LogLevel.Information, "Application launching");
 
-            // CLI headless mode: "--export <file|folder> --format <html|svg|png|pdf>" exports and
-            // exits without showing a window (App.CliExport.cs). Any other command line is a normal launch.
-            if (TryRunCliExport())
-            {
-                return;
-            }
+            // CLI headless modes (no window): "--diff-pr …" writes a PR diagram diff / drift report
+            // (App.CliPrDiff.cs; checked first so "--diff-pr … --export" is rejected by its parser),
+            // "--export <file|folder> --format <html|svg|png|pdf>" exports (App.CliExport.cs).
+            // Any other command line is a normal launch.
+            if (TryRunCliPrDiff()) return; if (TryRunCliExport()) return;
 
             var startupArgs = GetStartupArguments();
 
@@ -250,6 +249,17 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => new DiagramCopySettingsService());
             services.AddSingleton(_ => new GitDiagramHistoryService());
             services.AddSingleton(_ => new CodebaseMermaidGeneratorService());
+
+            // v1.7: AI Copilot (the API key lives only in the DPAPI-protected secret store, never in
+            // settings.json), Workspace Explorer + cross-file links, Modern Diagram Studio and PR diff
+            // settings. The legacy AI config migration runs at MainWindow startup (not here).
+            services.AddSingleton<IAiSecretStore>(_ => AiSecretStoreFactory.CreateDefault());
+            services.AddSingleton(_ => new AiCopilotSettingsService());
+            services.AddSingleton(_ => new CrossFileLinkResolverService());
+            services.AddSingleton(_ => new WorkspaceExplorerService());
+            services.AddSingleton(_ => new WorkspaceExplorerSettingsService());
+            services.AddSingleton(_ => new StudioSettingsService());
+            services.AddSingleton(_ => new PrDiffSettingsService());
 
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();

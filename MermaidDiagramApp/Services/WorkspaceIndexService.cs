@@ -19,7 +19,14 @@ public sealed record WorkspaceFile(string FullPath, string RelativePath)
 /// A folder or file in the workspace tree. Folders only appear if they (eventually) contain a
 /// supported document; children are sorted folders-first, then alphabetically.
 /// </summary>
-public sealed record WorkspaceTreeNode(string Name, string FullPath, string RelativePath, bool IsDirectory, IReadOnlyList<WorkspaceTreeNode> Children);
+public sealed record WorkspaceTreeNode(string Name, string FullPath, string RelativePath, bool IsDirectory, IReadOnlyList<WorkspaceTreeNode> Children)
+{
+    /// <summary>Workspace Explorer (v1.7): Mermaid diagrams in the file; for a folder, the sum over its descendants.</summary>
+    public int DiagramCount { get; init; }
+
+    /// <summary>Workspace Explorer (v1.7): broken cross-file links in the file; for a folder, the sum over its descendants.</summary>
+    public int BrokenLinkCount { get; init; }
+}
 
 /// <summary>Something Quick Open (Ctrl+P) can offer: a workspace file and/or an open tab.</summary>
 /// <param name="DisplayName">File name shown in bold.</param>

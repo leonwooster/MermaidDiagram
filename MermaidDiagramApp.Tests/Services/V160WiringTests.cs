@@ -708,10 +708,8 @@ public class V160WiringTests
     [Fact]
     public void VersionIs160_Everywhere()
     {
-        Assert.Contains("<Version>1.6.0</Version>", File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj")));
-        Assert.Contains("Version=\"1.6.0.0\"", File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
-        Assert.Contains("#define MyAppVersion \"1.6.0\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
-        Assert.Equal("1.6.0", MermaidDiagramApp.Services.AppUpdateService.FallbackCurrentVersion);
+        // v1.7 (C10): the exact current-version asserts moved to V170WiringTests.VersionIs170_Everywhere
+        // and VersionConsistencyTests; the 1.6.0 release history in the readme and guide stays pinned.
         Assert.Contains("What's new in 1.6.0", File.ReadAllText(FindRepoFile(string.Empty, "readme.md")));
         var guide = File.ReadAllText(FindRepoFile("docs", "USER_GUIDE.md"));
         Assert.Contains("## 16. New in Version 1.6.0", guide);

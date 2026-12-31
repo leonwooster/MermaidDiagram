@@ -360,3 +360,8 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# v1.7 AI Copilot secrets (portable Data folder inside a checkout)
+**/ai-secrets.dat
+**/ai-secrets.dat.*
+**/ai-config.json

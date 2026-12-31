@@ -458,8 +458,31 @@ namespace MermaidDiagramApp.Services
             var afterEmpty = string.IsNullOrWhiteSpace(afterCode);
             var before = ParseGraph(beforeCode);
             var after = ParseGraph(afterCode);
-            var type = !afterEmpty ? after.DiagramType : before.DiagramType;
             var textDiff = MarkdownDiffService.ComputeDiff(beforeCode ?? string.Empty, afterCode ?? string.Empty, "Before", "After");
+            return CompareGraphsCore(before, after, beforeEmpty, afterEmpty, textDiff);
+        }
+
+        /// <summary>
+        /// Compares two already-parsed graphs (v1.7: used with label-keyed graphs from
+        /// <see cref="PrDiagramDiffService.RekeyByLabel"/>). A graph counts as an absent side when
+        /// it is the empty, non-structural graph <see cref="ParseGraph"/> returns for blank code.
+        /// <see cref="DiagramDiffResult.TextDiff"/> is null (there is no source text).
+        /// <see cref="Compare"/> gives identical node, edge and summary results for the parsed graphs.
+        /// </summary>
+        public static DiagramDiffResult CompareGraphs(DiagramGraph before, DiagramGraph after)
+        {
+            if (before == null) throw new ArgumentNullException(nameof(before));
+            if (after == null) throw new ArgumentNullException(nameof(after));
+            return CompareGraphsCore(before, after, IsAbsentGraph(before), IsAbsentGraph(after), textDiff: null);
+        }
+
+        private static bool IsAbsentGraph(DiagramGraph graph) =>
+            !graph.IsStructural && graph.Nodes.Count == 0 && graph.Edges.Count == 0
+            && string.Equals(graph.DiagramType, "diagram", StringComparison.Ordinal);
+
+        private static DiagramDiffResult CompareGraphsCore(DiagramGraph before, DiagramGraph after, bool beforeEmpty, bool afterEmpty, DiffResult? textDiff)
+        {
+            var type = !afterEmpty ? after.DiagramType : before.DiagramType;
 
             var structural = (beforeEmpty || before.IsStructural) && (afterEmpty || after.IsStructural) && !(beforeEmpty && afterEmpty)
                 && (beforeEmpty || afterEmpty || string.Equals(before.DiagramType, after.DiagramType, StringComparison.Ordinal));

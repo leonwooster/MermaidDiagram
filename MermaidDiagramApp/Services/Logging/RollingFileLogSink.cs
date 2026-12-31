@@ -198,6 +198,15 @@ namespace MermaidDiagramApp.Services.Logging
 
         private static string FormatEntry(LogEntry entry)
         {
+            // Secrets never reach the log file: the message (with its state) and the exception text
+            // both go through the pattern-based redactor (spec §3.1.6).
+            var message = new StringBuilder(entry.Message);
+            if (entry.State is { Count: > 0 })
+            {
+                message.Append(" | ");
+                message.Append(string.Join(", ", entry.State.Select(kv => $"{kv.Key}={kv.Value}")));
+            }
+
             var builder = new StringBuilder();
             builder.Append('[')
                    .Append(entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff zzz"))
@@ -206,18 +215,12 @@ namespace MermaidDiagramApp.Services.Logging
                    .Append("] [")
                    .Append(entry.Category)
                    .Append("] ")
-                   .Append(entry.Message);
-
-            if (entry.State is { Count: > 0 })
-            {
-                builder.Append(" | ");
-                builder.Append(string.Join(", ", entry.State.Select(kv => $"{kv.Key}={kv.Value}")));
-            }
+                   .Append(LogSanitizer.RedactSecrets(message.ToString()));
 
             if (entry.Exception is not null)
             {
                 builder.AppendLine();
-                builder.Append(entry.Exception);
+                builder.Append(LogSanitizer.RedactSecrets(entry.Exception.ToString()));
             }
 
             builder.AppendLine();

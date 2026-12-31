@@ -267,9 +267,14 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+Shift+T` | Reopen Closed Tab | Reopens the most recently closed file at its old position |
 | `Ctrl+\` | Split Compare | Shows or hides the compare pane next to the preview |
 | `Ctrl+Shift+G` | Git Diagram Diff & Timeline | Opens or closes the diagram history bar for the active file (see section 16) |
-| `Ctrl+Shift+M` | Canvas Edit Toolbar | Shows or hides the flowchart editing toolbar over the preview (see section 16) |
+| `Ctrl+Shift+M` | Canvas Edit Toolbar | Shows or hides the canvas editing toolbar over the preview: flowcharts (section 16), sequence, ER and class diagrams (section 17) |
 | `Ctrl+Shift+C` | Copy Diagram Image (High-DPI) | Copies the diagram most in view as a 2x/3x/4x PNG (optionally transparent) or SVG, per **Edit > High-DPI Copy Options** (before 1.6.0: a 2x PNG on white) |
 | `V` `N` `C` `S` `Del` | Canvas tools | Select, Add Node, Connect, Change Shape, Delete, while Canvas Edit is on and the preview has focus |
+| `P` `M` `E` / `N` `A` `R` | Canvas tools (sequence / ER and class) | Sequence: Participant, Message, Edit Label. ER and class: Entity or Class, Attribute or Member, Relate. `V` selects and `Del` deletes in every family |
+| `Ctrl+Shift+A` | AI Copilot Panel | Opens or closes the AI Copilot panel and focuses its prompt box (see section 17) |
+| `Ctrl+Enter` / `Escape` | Run / cancel AI request | In the AI Copilot prompt box: run the current mode; `Escape` cancels a running request |
+| `Ctrl+Shift+B` | Workspace Explorer | Shows the sidebar Explorer and focuses its filter box; press again while it has focus to close the sidebar (see section 17) |
+| `Ctrl+Shift+N` | Modern Diagram Studio | Opens the template, icon and snippet gallery (see section 17) |
 | `F11` | Focus Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
 | `F5` | Presentation Mode | Presents the active document as slides from slide 1; press again or `Escape` to stop (in 1.3.0 and 1.4.0 `F5` was a Focus Mode alias) |
 | `Shift+F5` | Present from Current Slide | Starts the presentation at the slide that contains the cursor line |
@@ -507,6 +512,9 @@ MermaidDiagramApp.exe -e .\design.md -f pdf -o .\design.pdf
 * The app is a Windows GUI program, so shells don't wait for it by default. Use
   `start /wait MermaidDiagramApp.exe --export …` in `cmd`, or in PowerShell
   `$p = Start-Process MermaidDiagramApp.exe -ArgumentList '--export','docs','--format','html' -Wait -PassThru; $p.ExitCode`.
+* Since 1.7.0, `--diff-pr` compares the Mermaid diagrams of a branch or checks them for drift
+  against the code (see "PR Diagram Diff and CI Drift Check (`--diff-pr`)" in section 17). Its exit
+  codes differ: `2` means drift there.
 
 ## 15. New in Version 1.5.0
 
@@ -846,3 +854,283 @@ MermaidDiagramApp.exe -e docs -f png -o out --watch
   the last export of every file succeeded, else `1`.
 * Like SVG and PNG, `pptx` and `pack` need the WebView2 runtime.
 
+
+## 17. New in Version 1.7.0
+
+Version 1.7.0 adds five features. **Tools** gains **AI Diagram Copilot…** (`Ctrl+Shift+A`) and
+**Modern Diagram Studio…** (`Ctrl+Shift+N`) at the top, **View** gains **AI Copilot Panel** and
+**Workspace Explorer** (`Ctrl+Shift+B`), **File** gains **Export PR Diff Summary…** and the command
+line gains `--diff-pr`. Earlier "New in" sections still apply.
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Shift+A` | Open or close the AI Copilot panel (focuses the prompt box) |
+| `Ctrl+Shift+B` | Show the Workspace Explorer and focus its filter box (again, while focused: close the sidebar) |
+| `Ctrl+Shift+N` | Open Modern Diagram Studio |
+| `Ctrl+Enter` | Run the Copilot (in its prompt box) |
+| `Escape` | Cancel a running Copilot request (focus inside the panel) |
+
+### AI Diagram Copilot and Error Auto-Fixer (`Ctrl+Shift+A`)
+
+**Tools > AI Diagram Copilot…**, **View > AI Copilot Panel** or the toolbar toggle opens a panel docked
+to the right of the preview (drag its splitter to resize it; the width is remembered). The header
+picks the **provider** and **model**; the gear button opens the settings.
+
+**Modes:**
+
+* **Generate** – describe a diagram ("OAuth login flow with refresh tokens"); the chips pick the
+  diagram type (Flowchart, Sequence, Class, ER, State, Architecture, Timeline). The result is
+  inserted at the cursor: in a Markdown file outside a fence it is wrapped in a new
+  ```` ```mermaid ```` fence, inside a fence or in an `.mmd` file it is inserted as is, and a
+  selection is replaced.
+* **Explain** – a structured explanation (Overview, Key components, Flow & relationships, Notes) of
+  the diagram under the cursor. **Copy** it, or in Markdown files **Insert below diagram**.
+* **Refactor** – describe a change ("group services by layer", "left-to-right", "add labels to
+  edges"). Only the target diagram is replaced.
+* **Fix Error** – fixes a diagram that Mermaid can't parse, keeping ids, labels and layout.
+
+Press **Run** (or `Ctrl+Enter`); **Cancel** (or `Escape`) stops the request. Generate, Refactor and
+Fix show a line diff (`+` / `−`), a summary ("+6 −2 lines"), a badge that tells you whether the
+proposal parses with Mermaid 13, and any safety warnings (for example a `click` link with a
+`javascript:` URL). **Side by side** opens a two-column review. Then:
+
+* **Apply to Editor** replaces the diagram (or inserts, for Generate) as **one undo step**
+  (`Ctrl+Z` restores the original). If you edited the diagram after asking, Apply is refused
+  ("The diagram changed since you asked. Run again."); if you switched tabs, switch back first.
+* **Insert in New Tab**, **Copy** or **Discard**.
+
+**Fix with AI:** when a diagram has an error, a **Fix with AI** button appears next to the error
+banner in the preview and in the status bar. It opens the panel in Fix Error mode with the error,
+the line and the diagram filled in, and runs right away when the provider is set up (and consent
+was given). Turn the button off with **Show "Fix with AI" on diagram errors** in the settings.
+
+**Providers and settings** (gear button, or **Help > AI Copilot Settings…**):
+
+| Provider | Default endpoint | Key |
+|----------|------------------|-----|
+| OpenAI | `https://api.openai.com/v1` | your API key |
+| Anthropic | `https://api.anthropic.com` | your API key |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | your API key (sent in the `x-goog-api-key` header, never in the URL) |
+| Ollama (local) | `http://localhost:11434` | none; **Refresh models** lists your installed models |
+
+The flyout also has the endpoint (validated as you type), **Save key** / **Remove key**, the timeout,
+the temperature and **Test connection**. OpenAI-compatible servers work through a custom endpoint.
+
+#### Security and privacy
+
+* **Where keys are stored:** API keys are encrypted with **Windows DPAPI** (current Windows user)
+  and stored in `ai-secrets.dat` in the app's data folder (`Data\ai-secrets.dat` in the portable
+  build). They are **never** written to `settings.json`, the session, logs or exports. The key box
+  is cleared as soon as you click **Save key**, and the settings only ever show "Key saved
+  (encrypted with Windows DPAPI)" or "No key saved", never characters of the key.
+* **Limits:** anyone who can run programs as your Windows user can decrypt the file (that is the
+  DPAPI model), and keys briefly exist in memory while a request is sent. If you copy the data
+  folder to another PC or account, the saved keys can't be read there: the file is renamed to
+  `ai-secrets.dat.unreadable` and the settings ask you to enter the keys again. If Windows can't
+  store keys at all, the key is kept for the current session only.
+* **What is sent where:** only when you click **Run** (or Fix with AI runs after consent), the app
+  sends your prompt and the **text of the target diagram** (Explain, Refactor, Fix; Fix adds the
+  error message and line) or only your prompt and the picked diagram type (Generate) to the
+  provider endpoint shown in the settings, over HTTPS. Nothing else from your document, no file contents and no paths are sent, and nothing is
+  sent in the background. With **Ollama** on `localhost`, everything stays on your PC; an Ollama
+  server on your local network over plain `http` shows the warning "Diagram text is sent
+  unencrypted to …", and public `http` servers are refused.
+* **Consent:** the first time you use a cloud provider, a strip says "Your diagram text and prompt
+  will be sent to … Keys are stored encrypted on this PC." Choose **Continue** (this time) or
+  **Don't ask again for** that provider. When a keyed provider's endpoint isn't the vendor's own
+  host, the settings warn "Your API key will be sent to {host}".
+* **Responses** are treated as untrusted: they are validated with Mermaid, scanned for unsafe
+  content (script tags, `javascript:` links, …) and never applied without your click. Error
+  messages and logs are scrubbed of anything that looks like a key.
+* **Migrating from `ai-config.json`:** earlier versions kept the AI settings, including the API
+  key, in plain text in `ai-config.json`. At the first start of 1.7.0 the key is moved into the
+  encrypted store and blanked in `ai-config.json` (other settings are kept; the model and Ollama
+  address are copied into the new settings). This happens once and only when the encrypted store
+  is available.
+* `.gitignore` excludes `ai-secrets.dat` and `ai-config.json`, so a portable `Data` folder inside a
+  repository can't be committed by accident.
+
+### Workspace Explorer and Cross-File Links (`Ctrl+Shift+B`)
+
+The sidebar **Files** view is now the **Explorer** (**View > Workspace Explorer**, or **View >
+Sidebar View > Explorer**). Open a folder with **File > Open Folder…**; then:
+
+* **Filter files…** filters the tree as you type (matching folders expand). `Enter` opens the first
+  match, `Down` moves into the tree and `Escape` clears the filter.
+* Each file with diagrams shows a **count badge** (for example "3"); folders show the total of
+  their files. A warning icon marks files with **broken links**.
+* The **Broken links** strip (hidden when there are none) lists each `file:line`, the link target
+  and the reason (file not found, outside the workspace, blocked link, …). Click a row to open the
+  file at that line.
+* The status line shows the number of files and diagrams. **Refresh** rescans the folder; saving a
+  file updates its entry right away. `.gitignore` is respected and the previous tree stays visible
+  while a scan runs.
+
+**Links in the preview:** clicking a Markdown link or a Mermaid `click` node opens linked `.md` and
+`.mmd` files of the workspace in a tab (or switches to the open tab) and jumps to the anchor:
+`#heading`, `#diagram-2` (the second diagram) or `#L42` (line 42). A link to `#heading` alone jumps
+within the current file. `http`/`https` links ask "Open this link in your browser?" first (tick
+**Don't ask again this session** to skip the question until you restart). Links outside the
+workspace folder, missing files and other schemes (`javascript:`, `file:`, …) are blocked with a
+short message. The preview itself never navigates away from your document.
+
+### Canvas Editing for Sequence, ER and Class Diagrams (`Ctrl+Shift+M`)
+
+The Canvas Edit toolbar from 1.6.0 now recognizes the diagram under the pointer and swaps its
+tools. Flowcharts keep the 1.6.0 tools. Other diagram types (state, gantt, …) show the toolbar
+disabled with the hint "Canvas editing supports flowchart, sequence, ER and class diagrams".
+
+| Diagram | Tools |
+|---------|-------|
+| Sequence | **Select** (`V`), **Participant** / Actor (`P`), **Message** (`M`) with the arrow style (`->>`, `-->>`, `->`, `-->`, `-x`, `--x`), **Edit Label** (`E`), **Delete** (`Del`) |
+| ER | **Select**, **Entity** (`N`), **Attribute** (`A`; type, name, PK / FK / UK, comment), **Relate** (`R`) with the left and right cardinality (exactly one, zero or one, one or more, zero or more) and **Identifying**, **Delete** |
+| Class | **Select**, **Class** (`N`; none, interface, abstract, enumeration or service stereotype), **Member** (`A`; field or method, visibility `+ - # ~`), **Relate** (`R`; inheritance, composition, aggregation, association, dependency, realization), **Delete** |
+
+To connect, click the source and then the target (a participant's box or lifeline, an entity or a
+class; a self-message is allowed). Small inline forms ask for names and labels: `Enter` submits,
+`Escape` cancels, `Tab` moves between fields, and invalid input is explained in place. Deleting a
+participant, entity or class also removes its messages or relationships, and the status line says
+what was removed. Every action is **one undo step**; `Ctrl+Z` / `Ctrl+Y` work from the preview.
+
+### Modern Diagram Studio (`Ctrl+Shift+N`)
+
+**Tools > Modern Diagram Studio…** opens a gallery for Mermaid's newer diagram types:
+**architecture**, **kanban**, **packet**, **block**, **sankey** and **timeline**. The category pills and
+the search box filter all three tabs.
+
+* **Templates** – pick a template to load its code; edit it and the preview re-renders.
+* **Icons & Badges** – click an item to insert its snippet. Architecture diagrams use Mermaid's five
+  built-in icons; icon packs (`logos:…`) aren't bundled.
+* **Snippet Builder** – fill in a small form (validated as you type) and get correct lines for the
+  selected diagram type.
+
+**Insert into Editor** inserts at the cursor, and the text above the buttons always says what will
+happen ("Inserts at line 42 inside a new ```` ```mermaid ```` fence", "Inserts into the kanban
+diagram at line 18", or "This snippet needs a packet diagram; it will be inserted as a new
+diagram"). It is one undo step. **Open in New Tab** opens the code in a new untitled tab. The last
+tab and category are remembered.
+
+### PR Diagram Diff and CI Drift Check (`--diff-pr`)
+
+`--diff-pr` reviews Mermaid diagrams in pull requests. It has two modes:
+
+* **PR diff** (with `--base`): every diagram in `.md`, `.markdown`, `.mmd` and `.mermaid` files that
+  changed between `--base` and `--head` (default: your working tree, including untracked files),
+  with added, removed and modified nodes and edges, the highlighted before and after sources and,
+  with `--svg`, before/after images. Prose-only changes are counted but not listed.
+* **Drift check** (without `--base`): diagrams generated from code (**Tools > Generate from
+  Folder…**) are regenerated and compared with the committed version. Ids that the generator
+  renumbers don't count as changes; added or removed classes, members, tables or dependencies do.
+
+```powershell
+MermaidDiagramApp.exe --diff-pr [<file|folder>] --base <ref> [--head <ref>] [--output <dir>] [--format markdown|json] [--fail-on-drift] [--svg]
+MermaidDiagramApp.exe --diff-pr [<file|folder>] [--source-dir <dir> [--mode auto|er|class|dependency|folder] [--diagram <n>]] [--output <dir>] [--format markdown|json] [--svg]
+
+# Diagrams changed since origin/main, as a PR comment on stdout
+MermaidDiagramApp.exe --diff-pr docs --base origin/main > pr-diagrams.md
+
+# Between two refs, as JSON files with SVG images in out\
+MermaidDiagramApp.exe --diff-pr . --base v1.6.0 --head HEAD --format json --svg --output out
+
+# Drift check of every marked diagram under docs\
+MermaidDiagramApp.exe --diff-pr docs --output drift
+
+# Drift check of one file's generated diagram against src\, without a marker
+MermaidDiagramApp.exe --diff-pr docs\architecture.md --source-dir src --mode class
+```
+
+| Option | Meaning |
+|--------|---------|
+| `<file\|folder>` | Markdown/Mermaid file or folder to check (default: the current folder) |
+| `--base <ref>` | PR diff: compare diagrams changed since `<ref>` (branch, tag, `HEAD~1`, hash) |
+| `--head <ref>` | PR diff: compare up to `<ref>` (default: the working tree) |
+| `--fail-on-drift` | PR diff: exit `2` when any diagram changed |
+| `--source-dir <dir>` | Drift check: compare one file's generated diagram with fresh output for `<dir>` (without it, the path is scanned for `<!-- mermaid-drift: ... -->` markers) |
+| `--mode <mode>` | With `--source-dir`: `auto`, `er`, `class`, `dependency` or `folder` (default: `auto`) |
+| `--diagram <n>` | With `--source-dir`: the 1-based diagram to check (default: the generated one) |
+| `--output <dir>` | Write `pr-diagram-diff.md` / `pr-diagram-diff.json` (and `diagrams/*.svg`) here; default: stdout |
+| `--format <format>` | `markdown` (or `md`) or `json` (default: `markdown`) |
+| `--svg` | With `--output`: also render before/after SVG images |
+| `-h`, `--help` | Show the usage text |
+
+Value options also accept the `--name=value` form; when an option is repeated, the last value wins.
+`--base` can't be combined with `--source-dir`, `--mode` and `--diagram` need `--source-dir`, `--svg`
+needs `--output`, and `--diff-pr` can't be combined with `--export`.
+
+Without `--output` the report goes to **stdout** and progress, warnings and the summary go to
+**stderr**, so `> report.md` captures only the report. The Markdown report stays below GitHub's
+comment size limit (long reports are shortened). `--svg` needs the WebView2 runtime; without it the
+report is written without images and a warning is printed (the exit code is not affected).
+
+**Exit codes** (they differ from `--export`, where `2` means an invalid command line):
+
+| Code | Meaning |
+|------|---------|
+| `0` | Clean: no diagram changes or no drift (or a PR diff found changes without `--fail-on-drift`) |
+| `1` | Invalid arguments, git missing or not a repository, an unknown ref, an unreadable path, a generator failure or an output write failure (`Ctrl+C` also exits with `1`) |
+| `2` | Drift: a drift check found a diagram that no longer matches the code, or a PR diff with `--fail-on-drift` found a changed diagram |
+
+A drift marker whose source folder doesn't exist is an error (`1`), and an error outranks drift.
+
+#### Drift markers
+
+Put a marker on its own line directly above the ```` ```mermaid ```` fence it checks (up to three
+blank lines in between are fine):
+
+```markdown
+<!-- mermaid-drift: source=../src mode=class -->
+```
+
+In an `.mmd` file, use a comment within the first five lines:
+
+```text
+%% mermaid-drift: source=../src mode=dependency depth=3
+```
+
+* `source=<relative path>` (required) – the code folder, relative to the file that contains the
+  marker. It must stay inside the repository (or the scanned folder when there is no repository);
+  otherwise the item fails with "Drift source is outside the repository".
+* `mode=` – `auto`, `er`, `class`, `dependency` or `folder`.
+* Optional: `depth=<n>`, `maxNodes=<n>`, `external=true|false` (the Generate from Folder options).
+* Values may be `"quoted"` and keys are case-insensitive. Unknown keys only produce a warning.
+
+**Tools > Generate from Folder…** has a new **Add a CI drift marker** check box (for saved Markdown
+files) that writes the marker above the inserted diagram. A generated diagram without a marker only
+produces a note in the report.
+
+#### In the app
+
+* **File > Export PR Diff Summary…** runs the same comparison: choose **Compare refs** (base and
+  head, or the working tree) or **Drift check**, this file or the workspace folder, optional SVG
+  images and an output folder. **Export** writes the files and keeps the dialog open with the result;
+  **Copy PR Markdown to Clipboard** works without exporting.
+* **PR Summary** in the Git Diagram Diff & Timeline bar copies a PR comment for the Before / After
+  pair you are looking at; its menu also offers **Save Markdown + SVG…**.
+
+Git is only read, always with an argument list and never through a shell; refs are validated and
+resolved to commit hashes first.
+
+#### GitHub Actions example
+
+The app is a Windows GUI program, so PowerShell's `&` doesn't wait for it: use
+`Start-Process … -Wait -PassThru` and `--output` (rather than stdout) in CI. `MDD_EXE` points to the
+portable build's `MermaidDiagramApp.exe`. The runner needs the Windows App SDK runtime, and WebView2
+only when you use `--svg`.
+
+```yaml
+- name: Mermaid diagram PR diff
+  shell: pwsh
+  run: |
+    $p = Start-Process $env:MDD_EXE -NoNewWindow -Wait -PassThru -ArgumentList `
+         '--diff-pr','docs','--base',"origin/${{ github.base_ref }}",'--output','out'
+    if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+- name: Diagram drift check            # exit 2 fails the job on drift
+  shell: pwsh
+  run: |
+    $p = Start-Process $env:MDD_EXE -NoNewWindow -Wait -PassThru -ArgumentList '--diff-pr','docs','--output','drift'
+    exit $p.ExitCode
+```
+
+Post `out\pr-diagram-diff.md` as a PR comment with your favourite action (for example
+`gh pr comment --body-file out/pr-diagram-diff.md`). Fetch enough history (`actions/checkout` with
+`fetch-depth: 0`) so the base branch is available.

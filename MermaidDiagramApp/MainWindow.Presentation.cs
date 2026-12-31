@@ -84,6 +84,7 @@ namespace MermaidDiagramApp
                     if (!_focusMode.IsActive) return;
                 }
                 if (!_presentation.Start(deck, startIndex, focusAlreadyActive)) return;
+                ApplyAiCopilotLayout(); // the AI Copilot panel stays hidden while presenting
                 _presentationStartedTicks = Environment.TickCount64;
 
                 DiagramInspectorFlyout.Hide();
@@ -124,6 +125,7 @@ namespace MermaidDiagramApp
             {
                 JumpToEditorLine(jumpLine.Value);
             }
+            ApplyAiCopilotLayout(); // restores the AI Copilot panel unless Focus Mode still hides it
             _logger.LogInformation("Presentation stopped");
         }
 

@@ -253,6 +253,9 @@ namespace MermaidDiagramApp
                 PopulateRecentFilesMenu();
                 InitializeBuilderWiring();
 
+                // v1.7 AI Copilot panel state + legacy key migration on the thread pool (MainWindow.AiCopilot.cs)
+                InitializeAiCopilot();
+
                 // XamlRoot is now available, so command-line files may show dialogs. They load
                 // into the editor right away, in parallel with the WebView2 initialization below.
                 _contentLoadedTcs.TrySetResult();
@@ -280,6 +283,9 @@ namespace MermaidDiagramApp
 
             // Focus Mode is full screen: put the normal window back so its size and position are saved
             ExitFocusModeBeforeClose();
+
+            // An in-flight AI Copilot request is cancelled with the window
+            CleanupAiCopilot();
 
             // Save window state before tearing anything down
             try

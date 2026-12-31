@@ -480,6 +480,13 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // Ctrl+Shift+A: AI Copilot; Ctrl+Shift+B: Workspace Explorer; Ctrl+Shift+N: Modern Diagram Studio (v1.7)
+            if (TryHandleV170Key(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
             {
@@ -539,14 +546,31 @@ namespace MermaidDiagramApp
             return true;
         }
 
-        private void AiSettings_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// Ctrl+Shift+A / Ctrl+Shift+B / Ctrl+Shift+N (v1.7). Handled here rather than as
+        /// KeyboardAccelerators so they also work while Focus Mode hides the menu bar. Not while Alt
+        /// is down, a ContentDialog is open, or presenting.
+        /// </summary>
+        private bool TryHandleV170Key(KeyRoutedEventArgs e)
         {
-            // Handle AI settings
-        }
+            if (e.Key != Windows.System.VirtualKey.A && e.Key != Windows.System.VirtualKey.B && e.Key != Windows.System.VirtualKey.N) return false;
+            if (!IsKeyDown(Windows.System.VirtualKey.Control) || !IsKeyDown(Windows.System.VirtualKey.Shift)
+                || IsKeyDown(Windows.System.VirtualKey.Menu)) return false;
+            if (IsContentDialogOpen() || _presentation.IsActive) return false;
 
-        private void AiPanelTool_Click(object sender, RoutedEventArgs e)
-        {
-            // Handle AI panel toggle
+            switch (e.Key)
+            {
+                case Windows.System.VirtualKey.A:
+                    ToggleAiCopilot();
+                    break;
+                case Windows.System.VirtualKey.B:
+                    ToggleWorkspaceExplorer();
+                    break;
+                default:
+                    _ = ShowModernDiagramStudioAsync();
+                    break;
+            }
+            return true;
         }
 
         private void DismissKeyboardTip_Click(object sender, RoutedEventArgs e)

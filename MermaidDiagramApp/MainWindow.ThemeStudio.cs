@@ -923,7 +923,7 @@ namespace MermaidDiagramApp
 
         #endregion
 
-        #region Secondary renderer pages (Split Compare, Theme Studio preview)
+        #region Secondary renderer pages (Split Compare, Theme Studio preview, Modern Diagram Studio preview)
 
         /// <summary>
         /// Starts another UnifiedRenderer.html page in <paramref name="browser"/>, sharing the
@@ -945,6 +945,10 @@ namespace MermaidDiagramApp
             ConfigureMermaidDataHost(core, location);
 
             core.WebMessageReceived += onMessage;
+
+            // v1.7 (C7): secondary previews never navigate away from the renderer page or open popups (cancel only)
+            core.NavigationStarting += SecondaryRenderer_NavigationStarting;
+            core.NewWindowRequested += SecondaryRenderer_NewWindowRequested;
             core.Navigate(new Uri($"https://{AssetsVirtualHost}/UnifiedRenderer.html"
                 + MermaidVersionResolver.BuildRendererQuery(location)).ToString());
         }

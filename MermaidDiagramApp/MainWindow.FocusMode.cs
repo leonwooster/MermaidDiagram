@@ -113,6 +113,7 @@ namespace MermaidDiagramApp
                 ApplyFocusModeChrome(focused);
                 ShowOnlyPreviewColumn();
                 UpdateOutlineVisibility();
+                ApplyAiCopilotLayout(); // hides the AI Copilot panel; restored on exit
                 SetPresenter(appWindow, focused.PresenterKind, null);
 
                 CatchUpDeferredPreview();
@@ -157,6 +158,7 @@ namespace MermaidDiagramApp
                 }
                 UpdateBuilderVisibility();
                 ApplyPanelLayout();
+                ApplyAiCopilotLayout(); // the AI Copilot panel comes back when it was open
 
                 if (_isOutlineOpen != prior.IsSidebarOpen)
                 {

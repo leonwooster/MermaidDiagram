@@ -36,7 +36,10 @@ namespace MermaidDiagramApp.Services
         SidebarList,
 
         /// <summary>TextControlBox built-ins.</summary>
-        Editor
+        Editor,
+
+        /// <summary>Only inside the AI Copilot panel (v1.7).</summary>
+        AiPanel
     }
 
     /// <summary>One key binding: key name (<c>"F5"</c>, <c>"T"</c>, <c>"Backslash"</c>, …), modifiers, command and scope.</summary>
@@ -52,7 +55,7 @@ namespace MermaidDiagramApp.Services
     }
 
     /// <summary>
-    /// Documentation of every key binding in v1.5 (§2.1 and §2.2 of the design spec) plus the
+    /// Documentation of every key binding (v1.5 §2.1/§2.2, extended in v1.7 §2.1 of the design spec) plus the
     /// conflict check in its tests. Dispatch stays in the window's <c>TryHandle*</c> chain; this
     /// list is not used to route keys.
     /// </summary>
@@ -90,6 +93,13 @@ namespace MermaidDiagramApp.Services
             W("T", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "File.ReopenClosedTab"),
             W("Tab", ShortcutModifiers.Ctrl, "Tabs.Next"),
             W("Tab", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tabs.Previous"),
+
+            // Tools / view (v1.6 entries documented in v1.7, plus the v1.7 commands)
+            W("G", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.GitDiagramHistory"),
+            W("M", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.CanvasEdit"),
+            W("A", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.AiCopilot"),
+            W("B", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.WorkspaceExplorer"),
+            W("N", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.ModernDiagramStudio"),
 
             // Page-only
             new ShortcutEntry("D", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Preview.DebugPanel", ShortcutScope.Page),
@@ -132,7 +142,11 @@ namespace MermaidDiagramApp.Services
             new ShortcutEntry("C", ShortcutModifiers.Ctrl, "Editor.Copy", ShortcutScope.Editor),
             new ShortcutEntry("V", ShortcutModifiers.Ctrl, "Editor.Paste", ShortcutScope.Editor),
             new ShortcutEntry("A", ShortcutModifiers.Ctrl, "Editor.SelectAll", ShortcutScope.Editor),
-            new ShortcutEntry("Tab", ShortcutModifiers.None, "Editor.Indent", ShortcutScope.Editor)
+            new ShortcutEntry("Tab", ShortcutModifiers.None, "Editor.Indent", ShortcutScope.Editor),
+
+            // AI Copilot panel
+            new ShortcutEntry("Enter", ShortcutModifiers.Ctrl, "AiCopilot.Run", ShortcutScope.AiPanel),
+            new ShortcutEntry("Escape", ShortcutModifiers.None, "AiCopilot.Cancel", ShortcutScope.AiPanel)
         };
 
         /// <summary>Entries active in <paramref name="scope"/>.</summary>

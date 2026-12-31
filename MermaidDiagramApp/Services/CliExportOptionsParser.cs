@@ -66,7 +66,8 @@ namespace MermaidDiagramApp.Services
             "      --diagrams-only     Export only the Mermaid diagrams of Markdown files (not with pack)\n" +
             "  -t, --theme <preset>    Diagram theme preset: id, short name or display name (default: default)\n" +
             "  -w, --watch             Keep running and re-export when the input changes (Ctrl+C to stop)\n" +
-            "      --pack-folder       With --format pack: write a folder instead of a .zip";
+            "      --pack-folder       With --format pack: write a folder instead of a .zip\n" +
+            "See also: --diff-pr (PR diagram diff / drift check; --diff-pr --help)";
 
         private static readonly string[] ExportNames = { "--export", "-e" };
         private static readonly string[] FormatNames = { "--format", "-f" };
@@ -91,6 +92,13 @@ namespace MermaidDiagramApp.Services
             }
             return false;
         }
+
+        /// <summary>
+        /// True when any argument equals <c>--diff-pr</c> (case-insensitive) before a <c>--</c>
+        /// terminator: the command is handled by <see cref="CliPrDiffOptionsParser"/> instead (v1.7).
+        /// </summary>
+        public static bool IsPrDiffCommand(IReadOnlyList<string> args) =>
+            CliPrDiffOptionsParser.IndexOfCommand(args, skipFirstArgument: false) >= 0;
 
         public static CliExportParseResult Parse(
             IReadOnlyList<string>? args,

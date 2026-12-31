@@ -329,8 +329,10 @@ namespace MermaidDiagramApp
         /// <summary>
         /// A WinExe has no console: attach to the one of the shell that started us so stdout/stderr
         /// show up in the terminal (redirected handles, e.g. in CI, are inherited as they are).
+        /// <paramref name="separatorOnStdout"/> false puts the blank separator line on stderr
+        /// (--diff-pr writes its report to stdout).
         /// </summary>
-        private static void AttachToParentConsole()
+        private static void AttachToParentConsole(bool separatorOnStdout = true)
         {
             try
             {
@@ -341,7 +343,7 @@ namespace MermaidDiagramApp
                 var stderr = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true };
                 Console.SetOut(stdout);
                 Console.SetError(stderr);
-                Console.Out.WriteLine();
+                (separatorOnStdout ? Console.Out : Console.Error).WriteLine();
             }
             catch (Exception)
             {

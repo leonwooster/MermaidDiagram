@@ -7,6 +7,9 @@
 // (MainWindow.QuickOpen.cs), and so does the Diagrams view (MainWindow.DiagramIndex.cs). The
 // sidebar switcher has four views: Files | Search | Diagrams | Outline. Git status badges on the tree rows and Compare with HEAD / Saved
 // File are in MainWindow.GitDiff.cs.
+// v1.7: the Files view is the Workspace Explorer. Its tree comes from WorkspaceExplorerService
+// snapshots (extended skip list, .gitignore, diagram counts, broken links; filter, badges and link
+// routing in MainWindow.WorkspaceExplorer.cs). Quick Open and Search keep WorkspaceIndexService.IndexFiles.
 
 using System;
 using System.Collections.Generic;
@@ -46,6 +49,7 @@ namespace MermaidDiagramApp
         private void InitializeWorkspace()
         {
             WorkspaceTreeView.ItemsSource = _workspaceTreeItems;
+            InitializeWorkspaceExplorer();
             _sidebarView = _workspaceSettings.LoadSidebarView();
             InitializeDiagramIndex();
             UpdateSidebarView();
@@ -67,6 +71,7 @@ namespace MermaidDiagramApp
             _workspaceIndexCts?.Cancel();
             _workspaceIndexCts?.Dispose();
             _workspaceIndexCts = null;
+            CleanupWorkspaceExplorer();
             CleanupGitStatus();
             CleanupQuickOpen();
             CleanupDiagramIndex();
@@ -115,6 +120,7 @@ namespace MermaidDiagramApp
             _workspaceRoot = Path.GetFullPath(folderPath);
             _workspaceFiles = Array.Empty<WorkspaceFile>();
             _workspaceTreeItems.Clear();
+            ResetWorkspaceExplorer();
             if (persist)
             {
                 _workspaceSettings.SaveLastFolder(_workspaceRoot);
@@ -133,6 +139,7 @@ namespace MermaidDiagramApp
             _workspaceFiles = Array.Empty<WorkspaceFile>();
             _workspaceIndexedUtc = DateTime.MinValue;
             _workspaceTreeItems.Clear();
+            ResetWorkspaceExplorer();
             _workspaceSettings.SaveLastFolder(null);
             UpdateWorkspaceUi();
             RefreshDiagramIndex();
@@ -141,8 +148,10 @@ namespace MermaidDiagramApp
 
         /// <summary>
         /// Re-indexes the workspace folder off the UI thread. With <paramref name="rebuildTree"/>
-        /// the Files tree is rebuilt too (expanded folders collapse); Quick Open only needs the
-        /// file list.
+        /// the Explorer rescans too (WorkspaceExplorerService: tree, diagram counts, broken links;
+        /// expanded folders collapse) and the previous tree stays visible until the new one is
+        /// ready; Quick Open only needs the file list. If the Explorer scan fails, the plain
+        /// WorkspaceIndexService tree is shown instead.
         /// </summary>
         private async Task RefreshWorkspaceAsync(bool rebuildTree)
         {
@@ -157,10 +166,13 @@ namespace MermaidDiagramApp
 
             try
             {
+                // Explorer tree (MainWindow.WorkspaceExplorer.cs); null when the scan failed
+                var snapshot = rebuildTree ? await ScanWorkspaceExplorerAsync(root, cts.Token) : null;
+
                 var (files, tree) = await Task.Run(() =>
                 {
                     var indexed = WorkspaceIndexService.IndexFiles(root, cancellationToken: cts.Token);
-                    var nodes = rebuildTree ? WorkspaceIndexService.BuildTree(root, indexed) : null;
+                    var nodes = rebuildTree && snapshot == null ? WorkspaceIndexService.BuildTree(root, indexed) : null;
                     return (indexed, nodes);
                 }, cts.Token);
 
@@ -171,14 +183,22 @@ namespace MermaidDiagramApp
 
                 _workspaceFiles = files;
                 _workspaceIndexedUtc = DateTime.UtcNow;
-                if (tree != null)
+                if (snapshot != null)
                 {
+                    ApplyExplorerSnapshot(snapshot);
+                }
+                else if (tree != null)
+                {
+                    _explorerSnapshot = null;
                     _workspaceTreeItems.Clear();
                     foreach (var node in tree)
                     {
                         _workspaceTreeItems.Add(new WorkspaceTreeItem(node));
                     }
+                }
 
+                if (rebuildTree)
+                {
                     // Git badges for the new rows, in the background (MainWindow.GitDiff.cs)
                     RefreshGitStatusSoon(immediate: true);
                 }
@@ -235,27 +255,35 @@ namespace MermaidDiagramApp
         {
             var hasFolder = _workspaceRoot != null;
             var hasFiles = _workspaceTreeItems.Count > 0;
+            var isFiltering = hasFolder && !string.IsNullOrWhiteSpace(_explorerFilterQuery);
 
             CloseFolderMenuItem.IsEnabled = hasFolder;
             WorkspaceHeader.Visibility = hasFolder ? Visibility.Visible : Visibility.Collapsed;
+            WorkspaceExplorerFilterBox.Visibility = hasFolder && (_explorerSnapshot != null || isFiltering) ? Visibility.Visible : Visibility.Collapsed;
             WorkspaceTreeView.Visibility = hasFiles ? Visibility.Visible : Visibility.Collapsed;
             WorkspaceEmptyState.Visibility = hasFiles ? Visibility.Collapsed : Visibility.Visible;
             WorkspaceOpenFolderButton.Visibility = hasFolder ? Visibility.Collapsed : Visibility.Visible;
+            WorkspaceExplorerCollapseAllButton.IsEnabled = hasFiles;
 
             if (hasFolder)
             {
                 var name = Path.GetFileName(_workspaceRoot!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                 WorkspaceFolderNameText.Text = string.IsNullOrEmpty(name) ? _workspaceRoot : name.ToUpperInvariant();
                 ToolTipService.SetToolTip(WorkspaceFolderNameText, _workspaceRoot);
-                WorkspaceEmptyText.Text = _isWorkspaceIndexing
-                    ? "Loading files…"
-                    : "No Markdown or Mermaid files in this folder";
+                WorkspaceEmptyText.Text = isFiltering && !hasFiles
+                    ? $"No files match '{_explorerFilterQuery}'"
+                    : _isWorkspaceIndexing
+                        ? "Loading files…"
+                        : "No Markdown or Mermaid files in this folder";
             }
             else
             {
                 WorkspaceFolderNameText.Text = string.Empty;
-                WorkspaceEmptyText.Text = "No folder open";
+                WorkspaceEmptyText.Text = "Open a folder to browse its Markdown and Mermaid files";
             }
+
+            UpdateBrokenLinksStrip();
+            UpdateExplorerStatusText();
         }
 
         private void WorkspaceTreeView_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
@@ -387,7 +415,8 @@ namespace MermaidDiagramApp
             DiagramsViewMenuItem.IsChecked = diagrams;
             OutlineViewMenuItem.IsChecked = outline;
 
-            SidebarTitleText.Text = files ? "Files" : search ? "Search" : diagrams ? "Diagrams" : "Outline";
+            SidebarTitleText.Text = files ? "Explorer" : search ? "Search" : diagrams ? "Diagrams" : "Outline";
+            SyncWorkspaceExplorerMenuItem();
         }
 
         private void FocusSidebarTextBox(TextBox textBox)

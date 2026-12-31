@@ -5,6 +5,10 @@
 // TS/JS, Python), a dependency graph or a folder architecture diagram. Auto picks one. The result
 // opens in a new untitled, dirty tab, so nothing is overwritten. Choices are remembered
 // (GeneratorSettingsService).
+// v1.7: "Add a CI drift marker" (enabled for a saved Markdown file) inserts the diagram into that file
+// instead, as a new fence (MermaidInsertionPlanner, one undo step) under a <!-- mermaid-drift: … -->
+// marker (DriftMarkerParser.BuildMarker) so `--diff-pr` can check it in CI. OpenSourceInNewTabAsync is
+// shared with the Studio and the AI Copilot.
 
 using System;
 using System.IO;
@@ -51,6 +55,14 @@ namespace MermaidDiagramApp
                     GenerateMaxDepthNumberBox.Value = settings.MaxDepth;
                     GenerateMaxNodesNumberBox.Value = settings.MaxNodes;
                     GenerateRespectGitIgnoreCheckBox.IsChecked = settings.RespectGitIgnore;
+
+                    // The drift marker needs a saved Markdown file to insert into (its source path is relative to it)
+                    var canAddMarker = CanInsertGeneratedDiagramWithMarker();
+                    GenerateAddDriftMarkerCheckBox.IsEnabled = canAddMarker;
+                    GenerateAddDriftMarkerCheckBox.IsChecked = false;
+                    ToolTipService.SetToolTip(GenerateAddDriftMarkerCheckBox, canAddMarker
+                        ? "Inserts the diagram into the active Markdown file under a mermaid-drift marker, so --diff-pr can check it in CI"
+                        : "Open a saved Markdown file to add a CI drift marker");
                 }
                 finally
                 {
@@ -226,6 +238,20 @@ namespace MermaidDiagramApp
                 }
 
                 var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(settings.LastFolder ?? string.Empty));
+                if (GenerateAddDriftMarkerCheckBox.IsChecked == true && GenerateAddDriftMarkerCheckBox.IsEnabled && current != null)
+                {
+                    var marker = BuildGeneratedDriftMarker(current, result.ResolvedMode);
+                    if (marker == null)
+                    {
+                        ShowGenerateError("The drift marker needs the folder and the Markdown file on the same drive");
+                        args.Cancel = true;
+                        return;
+                    }
+                    _pendingGeneratedInsert = (result.MermaidSource, marker,
+                        $"Inserted {CodebaseMermaidGeneratorService.GetDisplayName(result.ResolvedMode)} from {folderName} with a CI drift marker. Press Ctrl+Z to undo");
+                    return;
+                }
+
                 _pendingGeneratedDiagram = (result.MermaidSource,
                     $"Generated {CodebaseMermaidGeneratorService.GetDisplayName(result.ResolvedMode)} from {folderName} ({result.Stats.NodeCount} nodes). Save it to keep it");
             }
@@ -254,6 +280,86 @@ namespace MermaidDiagramApp
                 _pendingGeneratedDiagram = null;
                 DispatcherQueue.TryEnqueue(() => _ = OpenGeneratedDiagramAsync(pending.Source, pending.Note));
             }
+
+            if (_pendingGeneratedInsert is { } insert)
+            {
+                _pendingGeneratedInsert = null;
+                DispatcherQueue.TryEnqueue(() => _ = InsertGeneratedDiagramWithMarkerAsync(insert.Source, insert.Marker, insert.Note));
+            }
+        }
+
+        /// <summary>Set by Open in New Tab with "Add a CI drift marker"; inserted once the dialog has closed.</summary>
+        private (string Source, string Marker, string Note)? _pendingGeneratedInsert;
+
+        /// <summary>A drift marker needs the active tab to be a saved Markdown file.</summary>
+        private bool CanInsertGeneratedDiagramWithMarker() =>
+            _tabService.ActiveTab != null
+            && !string.IsNullOrEmpty(_currentFilePath)
+            && IsMarkdownContent(_currentContentType)
+            && !IsDiagramBuilderFile(_currentFilePath);
+
+        /// <summary>
+        /// <c>&lt;!-- mermaid-drift: source=../src mode=class --&gt;</c>: the scanned folder relative to the
+        /// active Markdown file (the parser resolves it from there), the resolved mode and non-default limits.
+        /// Null when no relative path exists (another drive).
+        /// </summary>
+        private string? BuildGeneratedDriftMarker(CodebaseGenerationOptions options, CodebaseDiagramMode resolvedMode)
+        {
+            var markdownFolder = Path.GetDirectoryName(_currentFilePath);
+            if (string.IsNullOrEmpty(markdownFolder)) return null;
+            var relative = Path.GetRelativePath(markdownFolder, Path.GetFullPath(options.RootPath));
+            if (Path.IsPathRooted(relative)) return null;
+
+            var mode = resolvedMode == CodebaseDiagramMode.Auto ? options.Mode : resolvedMode;
+            return DriftMarkerParser.BuildMarker(
+                relative.Replace('\\', '/'),
+                mode,
+                markdown: true,
+                maxDepth: options.MaxDepth != CodebaseGenerationOptions.DefaultMaxDepth ? options.MaxDepth : null,
+                maxNodes: options.MaxNodes != CodebaseGenerationOptions.DefaultMaxNodes ? options.MaxNodes : null);
+        }
+
+        /// <summary>
+        /// Inserts the generated diagram into the active Markdown file as a new fence after the caret
+        /// line, with the drift marker on the line above the fence (one undo step). When it can't go
+        /// there (the caret is inside a diagram), the diagram opens in a new tab instead.
+        /// </summary>
+        private async Task InsertGeneratedDiagramWithMarkerAsync(string source, string marker, string note)
+        {
+            try
+            {
+                var text = string.Join("\n", CodeEditor.Lines);
+                var caretLine = (CodeEditor.CursorPosition?.LineNumber ?? System.Math.Max(0, CodeEditor.CurrentLineIndex)) + 1;
+                var caretColumn = (CodeEditor.CursorPosition?.CharacterPosition ?? 0) + 1;
+                var plan = MermaidInsertionPlanner.PlanInsert(text, true, caretLine, caretColumn, source, true);
+                if (!plan.Success || plan.Edit == null)
+                {
+                    await OpenSourceInNewTabAsync(source, ContentType.Mermaid,
+                        $"{plan.Error ?? "The diagram couldn't be inserted here"}. Opened in a new tab without the drift marker");
+                    return;
+                }
+
+                // The marker goes on the line right above the inserted ```mermaid fence
+                var newLines = plan.Edit.NewLines.ToList();
+                var fenceIndex = newLines.FindIndex(l => l.TrimStart().StartsWith("```", StringComparison.Ordinal)
+                                                         || l.TrimStart().StartsWith("~~~", StringComparison.Ordinal));
+                newLines.Insert(fenceIndex < 0 ? 0 : fenceIndex, marker);
+                var edit = plan.Edit with { NewLines = newLines };
+
+                if (!TryApplySourceEdit(edit, out var error))
+                {
+                    ShowToast(error ?? "The document changed. Try again.");
+                    return;
+                }
+
+                RevealSourceLine(plan.CaretLineAfter + 1);
+                ShowStatusNote(note, TimeSpan.FromSeconds(6));
+                _logger.LogInformation($"Generated diagram inserted with a drift marker ({source.Length} chars)");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Could not insert the generated diagram: {ex.Message}", ex);
+            }
         }
 
         /// <summary>A new untitled Mermaid tab holding <paramref name="source"/>, marked dirty (never saved automatically).</summary>
@@ -272,6 +378,29 @@ namespace MermaidDiagramApp
             catch (Exception ex)
             {
                 _logger.LogError($"Could not open the generated diagram: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// A new untitled tab holding <paramref name="source"/> as <paramref name="contentType"/>, marked
+        /// dirty (never saved automatically), with an optional status note. Used by the Studio
+        /// ("Open in New Tab"), the AI Copilot ("Insert in New Tab") and the generator fallbacks.
+        /// </summary>
+        private async Task OpenSourceInNewTabAsync(string source, ContentType contentType, string? note = null)
+        {
+            try
+            {
+                SyncEditorToActiveTab();
+                var tab = _tabService.AddTab(string.Empty, source ?? string.Empty, contentType);
+                await SwitchToTabAsync(tab);
+                _tabService.MarkDirty(tab.Id, true);
+                UpdateTabDirtyIndicator(tab.Id);
+                if (!string.IsNullOrEmpty(note)) ShowStatusNote(note, TimeSpan.FromSeconds(6));
+                _logger.LogInformation($"Source opened in a new {contentType} tab ({source?.Length ?? 0} chars)");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Could not open the source in a new tab: {ex.Message}", ex);
             }
         }
 

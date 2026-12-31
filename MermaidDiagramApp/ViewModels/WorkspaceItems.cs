@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Microsoft.UI.Xaml;
+using MermaidDiagramApp.Converters;
+using MermaidDiagramApp.Models;
 using MermaidDiagramApp.Services;
 
 namespace MermaidDiagramApp.ViewModels;
@@ -19,11 +21,21 @@ public sealed class WorkspaceTreeItem : INotifyPropertyChanged
     private const string MarkdownGlyph = "";
     private const string DiagramGlyph = "";
 
-    public WorkspaceTreeItem(WorkspaceTreeNode node)
+    public WorkspaceTreeItem(WorkspaceTreeNode node) : this(node, showDiagramCounts: true)
+    {
+    }
+
+    /// <param name="showDiagramCounts">Workspace.ExplorerShowDiagramCounts: false hides the diagram-count badges.</param>
+    public WorkspaceTreeItem(WorkspaceTreeNode node, bool showDiagramCounts)
     {
         Node = node ?? throw new ArgumentNullException(nameof(node));
-        Children = node.Children.Select(child => new WorkspaceTreeItem(child)).ToList();
+        _showDiagramCounts = showDiagramCounts;
+        DiagramCount = System.Math.Max(0, node.DiagramCount);
+        BrokenLinkCount = System.Math.Max(0, node.BrokenLinkCount);
+        Children = node.Children.Select(child => new WorkspaceTreeItem(child, showDiagramCounts)).ToList();
     }
+
+    private bool _showDiagramCounts;
 
     public WorkspaceTreeNode Node { get; }
 
@@ -41,7 +53,91 @@ public sealed class WorkspaceTreeItem : INotifyPropertyChanged
         ? FolderGlyph
         : WorkspaceItemGlyphs.ForFile(Node.FullPath);
 
-    public string AccessibleName => IsFolder ? $"Folder {Name}" : Name;
+    public string AccessibleName
+    {
+        get
+        {
+            var name = IsFolder ? $"Folder {Name}" : Name;
+            var badges = BadgeAccessibleName;
+            return badges.Length == 0 ? name : $"{name}, {badges}";
+        }
+    }
+
+    // ---------- Workspace Explorer badges (v1.7) ----------
+
+    /// <summary>Mermaid diagrams in the file; for a folder, the sum over its descendants.</summary>
+    public int DiagramCount { get; private set; }
+
+    /// <summary>Broken cross-file links in the file; for a folder, the sum over its descendants.</summary>
+    public int BrokenLinkCount { get; private set; }
+
+    /// <summary>"3" (badge text); empty when there are no diagrams.</summary>
+    public string DiagramCountText => V170Display.DiagramBadge(DiagramCount);
+
+    /// <summary>The pill badge of a file with diagrams (files only).</summary>
+    public Visibility DiagramBadgeVisibility =>
+        V170Display.VisibleIf(_showDiagramCounts && !IsFolder && DiagramCount > 0);
+
+    /// <summary>A folder's total, shown as plain secondary text (folders only).</summary>
+    public Visibility FolderDiagramCountVisibility =>
+        V170Display.VisibleIf(_showDiagramCounts && IsFolder && DiagramCount > 0);
+
+    /// <summary>The broken-link glyph of a file (files only; folders roll up into the Broken links list).</summary>
+    public Visibility BrokenLinkVisibility => V170Display.VisibleIf(!IsFolder && BrokenLinkCount > 0);
+
+    /// <summary>"2 broken links"; empty when none.</summary>
+    public string BrokenLinkAccessibleName => V170Display.BrokenLinkName(BrokenLinkCount);
+
+    /// <summary>"3 diagrams, 2 broken links"; empty when there is nothing to announce.</summary>
+    public string BadgeAccessibleName
+    {
+        get
+        {
+            var parts = new List<string>(2);
+            if (DiagramCount > 0 && _showDiagramCounts) parts.Add(V170Display.DiagramBadgeName(DiagramCount));
+            if (BrokenLinkCount > 0 && !IsFolder) parts.Add(V170Display.BrokenLinkName(BrokenLinkCount));
+            return string.Join(", ", parts);
+        }
+    }
+
+    /// <summary>
+    /// Updates the diagram and broken-link counts (an incremental Explorer update after a save) and
+    /// raises PropertyChanged for every badge property. Returns true when anything changed.
+    /// </summary>
+    public bool ApplyCounts(int diagramCount, int brokenLinkCount)
+    {
+        diagramCount = System.Math.Max(0, diagramCount);
+        brokenLinkCount = System.Math.Max(0, brokenLinkCount);
+        if (DiagramCount == diagramCount && BrokenLinkCount == brokenLinkCount) return false;
+        DiagramCount = diagramCount;
+        BrokenLinkCount = brokenLinkCount;
+        RaiseBadgeChanged();
+        return true;
+    }
+
+    /// <summary>Shows or hides the diagram-count badges of this item and its descendants.</summary>
+    public void SetShowDiagramCounts(bool show)
+    {
+        foreach (var child in Children) child.SetShowDiagramCounts(show);
+        if (_showDiagramCounts == show) return;
+        _showDiagramCounts = show;
+        RaiseBadgeChanged();
+    }
+
+    private void RaiseBadgeChanged()
+    {
+        var handler = PropertyChanged;
+        if (handler == null) return;
+        foreach (var name in new[]
+                 {
+                     nameof(DiagramCount), nameof(BrokenLinkCount), nameof(DiagramCountText), nameof(DiagramBadgeVisibility),
+                     nameof(FolderDiagramCountVisibility), nameof(BrokenLinkVisibility), nameof(BrokenLinkAccessibleName),
+                     nameof(BadgeAccessibleName), nameof(AccessibleName)
+                 })
+        {
+            handler(this, new PropertyChangedEventArgs(name));
+        }
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -154,6 +250,41 @@ public readonly record struct GitStatusBadge(string Text, GitBadgeTone Tone, str
         GitFileStatus.Conflicted => new("!", GitBadgeTone.Critical, "Merge conflict"),
         _ => None
     };
+}
+
+/// <summary>
+/// One row of the Explorer's Broken links list (v1.7): "docs/architecture.md:42", the link target
+/// and the reason in plain words. Clicking it opens the source file at the line.
+/// </summary>
+public sealed class BrokenLinkItem
+{
+    public BrokenLinkItem(BrokenLinkDiagnostic diagnostic)
+    {
+        Diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
+    }
+
+    public BrokenLinkDiagnostic Diagnostic { get; }
+
+    public string FullPath => Diagnostic.SourceFullPath;
+
+    /// <summary>1-based line of the link in its source file.</summary>
+    public int Line => Diagnostic.Line;
+
+    /// <summary>"docs/architecture.md:42".</summary>
+    public string Location => $"{Diagnostic.SourceRelativePath}:{Diagnostic.Line.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
+    public string Target => Diagnostic.Target ?? string.Empty;
+
+    /// <summary>The resolver's message ("File not found: adr/0009.md"), or the reason in plain words.</summary>
+    public string ReasonText => string.IsNullOrWhiteSpace(Diagnostic.Message)
+        ? V170Display.BrokenLinkReasonText(Diagnostic.Reason)
+        : Diagnostic.Message;
+
+    public string AccessibleName => $"Broken link in {Location}: {Target}. {ReasonText}";
+
+    /// <summary>"Broken links (2)"; "Broken links" when there are none.</summary>
+    public static string HeaderText(int count) =>
+        count > 0 ? $"Broken links ({count.ToString(System.Globalization.CultureInfo.InvariantCulture)})" : "Broken links";
 }
 
 /// <summary>One Quick Open (Ctrl+P) row.</summary>
@@ -354,5 +485,89 @@ internal static class WorkspaceItemGlyphs
                || string.Equals(extension, ".mermaid", StringComparison.OrdinalIgnoreCase)
             ? ""
             : "";
+    }
+}
+
+/// <summary>
+/// Pure display and routing helpers of the Workspace Explorer (v1.7): the status line, the
+/// preview navigation guard and filter-match lookup. No WinUI types.
+/// </summary>
+public static class WorkspaceExplorerDisplay
+{
+    /// <summary>
+    /// "1,204 files (gitignored skipped) · 87 diagrams · indexed 2 s ago", plus truncation and
+    /// large-file notes. <paramref name="now"/> is the current time.
+    /// </summary>
+    public static string StatusText(WorkspaceExplorerSnapshot? snapshot, DateTimeOffset now, bool respectGitIgnore)
+    {
+        if (snapshot == null) return string.Empty;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var files = snapshot.Files.Count;
+        var diagrams = snapshot.DiagramCounts.Values.Sum();
+        var text = $"{files.ToString("N0", culture)} {(files == 1 ? "file" : "files")}";
+        if (respectGitIgnore) text += " (gitignored skipped)";
+        text += $" · {diagrams.ToString("N0", culture)} {(diagrams == 1 ? "diagram" : "diagrams")} · indexed {Age(now - snapshot.ScannedAt)}";
+        if (snapshot.Truncated) text += $" · showing the first {files.ToString("N0", culture)}";
+        if (snapshot.SkippedLargeFiles > 0) text += $" · large files skipped: {snapshot.SkippedLargeFiles.ToString(culture)}";
+        return text;
+    }
+
+    /// <summary>"2 s ago", "5 min ago", "3 h ago", "2 d ago" ("just now" under a second).</summary>
+    public static string Age(TimeSpan age)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (age < TimeSpan.FromSeconds(1)) return "just now";
+        if (age < TimeSpan.FromMinutes(1)) return ((int)age.TotalSeconds).ToString(culture) + " s ago";
+        if (age < TimeSpan.FromHours(1)) return ((int)age.TotalMinutes).ToString(culture) + " min ago";
+        if (age < TimeSpan.FromDays(1)) return ((int)age.TotalHours).ToString(culture) + " h ago";
+        return ((int)age.TotalDays).ToString(culture) + " d ago";
+    }
+
+    /// <summary>
+    /// The preview navigation guard (C7): true only for <c>https://{host}{rendererPath}</c> with any
+    /// query or fragment, e.g. <c>https://appassets/UnifiedRenderer.html?mermaid=…</c>.
+    /// </summary>
+    public static bool IsRendererPage(string? uri, string host, string rendererPath)
+    {
+        if (string.IsNullOrEmpty(uri) || !Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
+        return string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(parsed.Host, host, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(parsed.AbsolutePath, rendererPath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>"https / appassets" for logs: the scheme and host only, never the path or query.</summary>
+    public static string DescribeForLog(string? uri)
+    {
+        if (string.IsNullOrEmpty(uri) || !Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return "(unparsable)";
+        return string.IsNullOrEmpty(parsed.Host) ? parsed.Scheme : parsed.Scheme + " / " + parsed.Host;
+    }
+
+    /// <summary>The first file (depth first) of a tree: Enter in the filter box opens it.</summary>
+    public static WorkspaceTreeNode? FirstFile(IEnumerable<WorkspaceTreeNode>? nodes)
+    {
+        if (nodes == null) return null;
+        foreach (var node in nodes)
+        {
+            if (!node.IsDirectory) return node;
+            var inner = FirstFile(node.Children);
+            if (inner != null) return inner;
+        }
+        return null;
+    }
+
+    /// <summary>Every node of a tree by full path (OrdinalIgnoreCase), for in-place badge updates.</summary>
+    public static Dictionary<string, WorkspaceTreeNode> IndexByPath(IEnumerable<WorkspaceTreeNode>? nodes)
+    {
+        var map = new Dictionary<string, WorkspaceTreeNode>(StringComparer.OrdinalIgnoreCase);
+        void Walk(IEnumerable<WorkspaceTreeNode> level)
+        {
+            foreach (var node in level)
+            {
+                if (!string.IsNullOrEmpty(node.FullPath)) map[node.FullPath] = node;
+                Walk(node.Children);
+            }
+        }
+        if (nodes != null) Walk(nodes);
+        return map;
     }
 }

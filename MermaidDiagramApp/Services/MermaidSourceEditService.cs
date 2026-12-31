@@ -368,16 +368,10 @@ namespace MermaidDiagramApp.Services
             if (string.IsNullOrWhiteSpace(url)) return false;
 
             // HTML5 named entities WebUtility doesn't decode but browsers do in href attributes
-            var decoded = Html5Entities.Replace(WebUtility.HtmlDecode(url), m => m.Value.StartsWith("&colon", StringComparison.OrdinalIgnoreCase) ? ":" : string.Empty);
+            var decoded = DecodeLinkEntities(url);
             foreach (var candidate in new[] { url, decoded })
             {
-                var compact = new StringBuilder(candidate.Length);
-                foreach (var c in candidate)
-                {
-                    if (char.IsWhiteSpace(c) || char.IsControl(c) || c is '​' or '‌' or '‍' or '﻿') continue;
-                    compact.Append(char.ToLowerInvariant(c));
-                }
-                var value = compact.ToString();
+                var value = CompactForSchemeCheck(candidate);
                 if (value.Length == 0) return false;
                 if (value.StartsWith("//", StringComparison.Ordinal) || value.StartsWith("\\", StringComparison.Ordinal) || value.StartsWith("/\\", StringComparison.Ordinal)) return false;
 
@@ -392,6 +386,29 @@ namespace MermaidDiagramApp.Services
                 }
             }
             return true;
+        }
+
+        /// <summary>
+        /// <see cref="WebUtility.HtmlDecode"/> plus the HTML5 named entities browsers decode in href
+        /// attributes but WebUtility doesn't (<c>&amp;colon;</c> → ':', <c>&amp;tab;</c> / <c>&amp;newline;</c> → removed).
+        /// Shared with <see cref="CrossFileLinkResolverService"/>.
+        /// </summary>
+        internal static string DecodeLinkEntities(string url) =>
+            Html5Entities.Replace(WebUtility.HtmlDecode(url), m => m.Value.StartsWith("&colon", StringComparison.OrdinalIgnoreCase) ? ":" : string.Empty);
+
+        /// <summary>
+        /// Lower-cased <paramref name="candidate"/> without whitespace, control and zero-width characters,
+        /// so <c>java\tscript:</c> can't hide its scheme. Shared with <see cref="CrossFileLinkResolverService"/>.
+        /// </summary>
+        internal static string CompactForSchemeCheck(string candidate)
+        {
+            var compact = new StringBuilder(candidate.Length);
+            foreach (var c in candidate)
+            {
+                if (char.IsWhiteSpace(c) || char.IsControl(c) || c is '​' or '‌' or '‍' or '﻿') continue;
+                compact.Append(char.ToLowerInvariant(c));
+            }
+            return compact.ToString();
         }
 
         /// <summary>Flowchart and class diagrams support <c>click</c> links.</summary>

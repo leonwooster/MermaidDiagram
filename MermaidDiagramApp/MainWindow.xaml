@@ -384,6 +384,96 @@
             </Grid>
         </ContentDialog>
 
+        <!-- v1.7 AI Copilot: the proposal side by side (current | proposed) from MarkdownDiffService.BuildSideBySideRows.
+             Primary applies it through the same path as the panel's Apply button. MainWindow.AiCopilot.cs -->
+        <ContentDialog x:Name="AiDiffReviewDialog"
+                       Title="Review AI changes"
+                       PrimaryButtonText="Apply to Editor"
+                       CloseButtonText="Back"
+                       DefaultButton="Close"
+                       AutomationProperties.Name="Review AI changes">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
+                <x:Double x:Key="ContentDialogMaxHeight">820</x:Double>
+            </ContentDialog.Resources>
+            <Grid Width="960" Height="600" RowDefinitions="Auto,*" RowSpacing="10">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <TextBlock Text="Current" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <TextBlock Grid.Column="1" Text="Proposed" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                </Grid>
+                <Border Grid.Row="1"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
+                    <ListView x:Name="AiSideBySideList"
+                              SelectionMode="None"
+                              IsItemClickEnabled="False"
+                              Padding="0,4"
+                              AutomationProperties.Name="Current and proposed lines">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="MinHeight" Value="0"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:AiSideBySideRowItem">
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <Border Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" Visibility="{x:Bind LeftChangedVisibility}"/>
+                                    <Border Grid.Column="1" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="{x:Bind RightChangedVisibility}"/>
+                                    <Grid ColumnDefinitions="40,16,*" Padding="4,1">
+                                        <TextBlock Text="{x:Bind LeftNumberText}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   HorizontalAlignment="Right"
+                                                   Margin="0,0,6,0"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{x:Bind LeftPrefix}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{x:Bind LeftText}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                    </Grid>
+                                    <Grid Grid.Column="1" ColumnDefinitions="40,16,*" Padding="4,1">
+                                        <TextBlock Text="{x:Bind RightNumberText}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   HorizontalAlignment="Right"
+                                                   Margin="0,0,6,0"
+                                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{x:Bind RightPrefix}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{x:Bind RightText}"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Border>
+            </Grid>
+        </ContentDialog>
+
         <!-- File > Batch Export Workspace…: folder (default: the workspace) to HTML / SVG / PNG / PDF,
              with progress and a summary in the dialog. MainWindow.BatchExport.cs -->
         <ContentDialog x:Name="BatchExportDialog"
@@ -527,6 +617,12 @@
                               VerticalAlignment="Bottom"
                               Click="GenerateRespectGitIgnore_Click"/>
                 </StackPanel>
+                <!-- v1.7: insert into the active saved Markdown file with a <!- - mermaid-drift - -> marker above the fence -->
+                <CheckBox x:Name="GenerateAddDriftMarkerCheckBox"
+                          Content="Add a CI drift marker"
+                          IsEnabled="False"
+                          AutomationProperties.Name="Add a CI drift marker"
+                          ToolTipService.ToolTip="Inserts the diagram into the active Markdown file with a mermaid-drift marker, so --diff-pr can check it in CI. Needs a saved Markdown file."/>
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button x:Name="GenerateScanButton" Content="Scan" Click="GenerateScan_Click"/>
                     <ProgressRing x:Name="GenerateProgressRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed"/>
@@ -547,6 +643,337 @@
                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                            AutomationProperties.LiveSetting="Assertive"
                            Visibility="Collapsed"/>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- v1.7 Workspace Explorer: confirmation before an http(s) link from the preview opens in the
+             browser (MainWindow.WorkspaceExplorer.cs). "Don't ask again" lasts for this session only. -->
+        <ContentDialog x:Name="ExternalLinkDialog"
+                       Title="Open external link?"
+                       PrimaryButtonText="Open in Browser"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Close">
+            <StackPanel Width="460" Spacing="12">
+                <TextBlock Text="Open this link in your browser?"
+                           TextWrapping="Wrap"/>
+                <TextBlock x:Name="ExternalLinkUrlText"
+                           FontFamily="Cascadia Mono, Consolas"
+                           TextWrapping="Wrap"
+                           IsTextSelectionEnabled="True"
+                           MaxLines="4"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.Name="Link address"/>
+                <CheckBox x:Name="ExternalLinkTrustSessionCheckBox"
+                          Content="Don't ask again this session"
+                          AutomationProperties.Name="Don't ask again this session"/>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- v1.7 Tools > Modern Diagram Studio… (Ctrl+Shift+N): templates, icons and badges, and a
+             snippet builder for architecture / kanban / packet / block / sankey / timeline diagrams,
+             with a live preview. MainWindow.DiagramStudio.cs -->
+        <ContentDialog x:Name="ModernDiagramStudioDialog"
+                       Title="Modern Diagram Studio"
+                       PrimaryButtonText="Insert into Editor"
+                       SecondaryButtonText="Open in New Tab"
+                       CloseButtonText="Close"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="ModernDiagramStudioDialog_PrimaryButtonClick"
+                       SecondaryButtonClick="ModernDiagramStudioDialog_SecondaryButtonClick"
+                       Closing="ModernDiagramStudioDialog_Closing">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">1080</x:Double>
+                <x:Double x:Key="ContentDialogMaxHeight">860</x:Double>
+            </ContentDialog.Resources>
+            <Grid Width="1000" Height="620" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+                <SelectorBar x:Name="StudioSelectorBar"
+                             AutomationProperties.Name="Studio sections"
+                             SelectionChanged="StudioSelectorBar_SelectionChanged">
+                    <SelectorBarItem Text="Templates" Tag="Templates" IsSelected="True" AutomationProperties.Name="Templates"/>
+                    <SelectorBarItem Text="Icons &amp; Badges" Tag="Icons" AutomationProperties.Name="Icons and badges"/>
+                    <SelectorBarItem Text="Snippet Builder" Tag="Snippets" AutomationProperties.Name="Snippet builder"/>
+                </SelectorBar>
+
+                <Grid Grid.Row="1" ColumnDefinitions="*,260" ColumnSpacing="12">
+                    <ListView x:Name="StudioCategoryList"
+                              SelectionMode="Single"
+                              ScrollViewer.HorizontalScrollMode="Enabled"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.VerticalScrollMode="Disabled"
+                              AutomationProperties.Name="Diagram kind"
+                              SelectionChanged="StudioCategoryList_SelectionChanged">
+                        <ListView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsStackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ListView.ItemsPanel>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:StudioCategoryItem">
+                                <TextBlock Text="{x:Bind Label}"
+                                           Margin="4,0"
+                                           AutomationProperties.Name="{x:Bind AccessibleName}"/>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBox x:Name="StudioSearchBox"
+                             Grid.Column="1"
+                             VerticalAlignment="Center"
+                             PlaceholderText="Search templates, icons and snippets"
+                             AutomationProperties.Name="Search the Studio"
+                             TextChanged="StudioSearchBox_TextChanged"/>
+                </Grid>
+
+                <Grid Grid.Row="2" ColumnDefinitions="340,*" ColumnSpacing="12">
+                    <!-- Templates tab -->
+                    <ListView x:Name="StudioTemplateList"
+                              SelectionMode="Single"
+                              BorderThickness="1"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              Background="{ThemeResource LayerFillColorDefaultBrush}"
+                              CornerRadius="{ThemeResource ControlCornerRadius}"
+                              AutomationProperties.Name="Templates"
+                              SelectionChanged="StudioTemplateList_SelectionChanged">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:StudioTemplateItem">
+                                <StackPanel Padding="0,6" Spacing="2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <TextBlock Text="{x:Bind Title}"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{x:Bind KindLabel}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{x:Bind Description}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               TextWrapping="Wrap"
+                                               MaxLines="2"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <!-- Icons & Badges tab -->
+                    <Grid x:Name="StudioIconsPanel" RowDefinitions="Auto,*" RowSpacing="8" Visibility="Collapsed">
+                        <ComboBox x:Name="StudioIconCategoryComboBox"
+                                  HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Icon category"
+                                  SelectionChanged="StudioIconCategoryComboBox_SelectionChanged"/>
+                        <GridView x:Name="StudioIconList"
+                                  Grid.Row="1"
+                                  SelectionMode="None"
+                                  IsItemClickEnabled="True"
+                                  BorderThickness="1"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                  Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                  CornerRadius="{ThemeResource ControlCornerRadius}"
+                                  AutomationProperties.Name="Icons and badges"
+                                  ItemClick="StudioIconList_ItemClick">
+                            <GridView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:StudioIconItem">
+                                    <StackPanel Width="96"
+                                                Height="72"
+                                                Padding="4"
+                                                Spacing="4"
+                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                ToolTipService.ToolTip="{x:Bind Snippet}">
+                                        <TextBlock Text="{x:Bind Glyph}"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol, Segoe UI"
+                                                   FontSize="20"
+                                                   HorizontalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind Label}"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   MaxLines="2"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridView.ItemTemplate>
+                        </GridView>
+                    </Grid>
+
+                    <!-- Snippet Builder tab: the form is generated from the snippet's parameters -->
+                    <Grid x:Name="StudioSnippetsPanel" RowDefinitions="Auto,*,Auto" RowSpacing="8" Visibility="Collapsed">
+                        <ListView x:Name="StudioSnippetList"
+                                  MaxHeight="200"
+                                  SelectionMode="Single"
+                                  BorderThickness="1"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                  Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                  CornerRadius="{ThemeResource ControlCornerRadius}"
+                                  AutomationProperties.Name="Snippets"
+                                  SelectionChanged="StudioSnippetList_SelectionChanged">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:StudioSnippetItem">
+                                    <StackPanel Padding="0,4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind KindLabel}"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="StudioSnippetFieldsPanel"
+                                        Spacing="8"
+                                        Padding="0,0,12,0"
+                                        AutomationProperties.Name="Snippet fields"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="StudioSnippetErrorText"
+                                   Grid.Row="2"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   AutomationProperties.LiveSetting="Assertive"
+                                   AutomationProperties.Name="Snippet error"
+                                   Visibility="Collapsed"/>
+                    </Grid>
+
+                    <!-- Preview (secondary renderer, created on first open) and editable code -->
+                    <Grid Grid.Column="1" RowDefinitions="*,*" RowSpacing="8">
+                        <Border BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                            <Grid>
+                                <WebView2 x:Name="StudioPreviewBrowser"
+                                          x:Load="False"
+                                          AutomationProperties.Name="Diagram preview"/>
+                                <TextBlock x:Name="StudioPreviewStatusText"
+                                           Text="Loading preview…"
+                                           Margin="12"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           AutomationProperties.Name="Preview status"/>
+                            </Grid>
+                        </Border>
+                        <TextBox x:Name="StudioCodeTextBox"
+                                 Grid.Row="1"
+                                 Header="Code"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 IsSpellCheckEnabled="False"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 FontSize="13"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                 AutomationProperties.Name="Diagram code"
+                                 TextChanged="StudioCodeTextBox_TextChanged"/>
+                    </Grid>
+                </Grid>
+
+                <TextBlock x:Name="StudioInsertModeText"
+                           Grid.Row="3"
+                           TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="What Insert into Editor will do"/>
+                <TextBlock x:Name="StudioIconPackNoteText"
+                           Grid.Row="4"
+                           Text="Architecture diagrams use Mermaid's 5 built-in icons. Icon packs (logos:…) aren't bundled."
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+        </ContentDialog>
+
+        <!-- v1.7 File > Export PR Diff Summary…: Markdown (+ JSON, optional SVGs) of the diagram changes
+             between two Git refs, or a drift check of generated diagrams. Export keeps the dialog open
+             with the result. MainWindow.PrDiff.cs -->
+        <ContentDialog x:Name="PrDiffExportDialog"
+                       Title="Export PR Diff Summary"
+                       PrimaryButtonText="Export"
+                       SecondaryButtonText="Open Folder"
+                       IsSecondaryButtonEnabled="False"
+                       CloseButtonText="Close"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="PrDiffExportDialog_PrimaryButtonClick"
+                       SecondaryButtonClick="PrDiffExportDialog_SecondaryButtonClick"
+                       Closing="PrDiffExportDialog_Closing">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+            </ContentDialog.Resources>
+            <StackPanel Width="560" Spacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Compare" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <RadioButton x:Name="PrDiffCompareRefsRadio"
+                                 Content="Diagram changes between two Git refs (PR diff)"
+                                 GroupName="PrDiffMode"
+                                 IsChecked="True"
+                                 AutomationProperties.Name="Compare Git refs"
+                                 Checked="PrDiffMode_Checked"/>
+                    <RadioButton x:Name="PrDiffDriftRadio"
+                                 Content="Generated diagrams against their source code (drift check)"
+                                 GroupName="PrDiffMode"
+                                 AutomationProperties.Name="Drift check"
+                                 Checked="PrDiffMode_Checked"/>
+                </StackPanel>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <ComboBox x:Name="PrDiffBaseComboBox"
+                              Header="Base"
+                              IsEditable="True"
+                              HorizontalAlignment="Stretch"
+                              PlaceholderText="main"
+                              AutomationProperties.Name="Base ref"/>
+                    <ComboBox x:Name="PrDiffHeadComboBox"
+                              Grid.Column="1"
+                              Header="Head"
+                              IsEditable="True"
+                              HorizontalAlignment="Stretch"
+                              PlaceholderText="Working tree"
+                              AutomationProperties.Name="Head ref"/>
+                </Grid>
+                <ComboBox x:Name="PrDiffScopeComboBox"
+                          Header="Scope"
+                          MinWidth="260"
+                          SelectedIndex="0"
+                          AutomationProperties.Name="Scope">
+                    <ComboBoxItem Content="This file" Tag="File"/>
+                    <ComboBoxItem Content="Workspace folder" Tag="Workspace"/>
+                </ComboBox>
+                <CheckBox x:Name="PrDiffIncludeSvgCheckBox"
+                          Content="Include SVG images of the changed diagrams"
+                          AutomationProperties.Name="Include SVG images"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="PrDiffOutputFolderTextBox"
+                             Header="Output folder"
+                             PlaceholderText="Folder for pr-diagram-diff.md"
+                             AutomationProperties.Name="Output folder"/>
+                    <Button x:Name="PrDiffBrowseButton"
+                            Grid.Column="1"
+                            Content="Browse…"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.Name="Browse for the output folder"
+                            Click="PrDiffBrowse_Click"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="PrDiffCopyMarkdownButton"
+                            Content="Copy PR Markdown to Clipboard"
+                            AutomationProperties.Name="Copy PR Markdown to Clipboard"
+                            Click="PrDiffCopyMarkdown_Click"/>
+                    <ProgressRing x:Name="PrDiffProgressRing"
+                                  Width="16"
+                                  Height="16"
+                                  IsActive="False"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.Name="Working"/>
+                    <TextBlock x:Name="PrDiffProgressText"
+                               VerticalAlignment="Center"
+                               MaxWidth="320"
+                               TextTrimming="CharacterEllipsis"
+                               Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </StackPanel>
+                <InfoBar x:Name="PrDiffResultInfoBar"
+                         IsOpen="False"
+                         IsClosable="False"
+                         AutomationProperties.LiveSetting="Polite"
+                         AutomationProperties.Name="PR diff result"/>
             </StackPanel>
         </ContentDialog>
 
@@ -1109,6 +1536,13 @@
                         <FontIcon Glyph="&#xE8B7;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v1.7: Markdown / HTML summary of the Mermaid diagram changes between two Git refs: MainWindow.PrDiff.cs -->
+                <MenuFlyoutItem x:Name="ExportPrDiffMenuItem" Text="Export PR Diff Summary…" Click="ExportPrDiffMenuItem_Click"
+                                AutomationProperties.Name="Export PR Diff Summary">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click"/>
             </MenuBarItem>
@@ -1189,17 +1623,28 @@
             </MenuBarItem>
             <MenuBarItem Title="View">
                 <ToggleMenuFlyoutItem x:Name="BuilderTool" Text="Diagram Builder" Click="BuilderTool_Click"/>
-                <ToggleMenuFlyoutItem x:Name="AiPanelTool" Text="AI Diagram Generator" Click="AiPanelTool_Click"/>
+                <!-- v1.7 AI Copilot panel (MainWindow.AiCopilot.cs); mirrors the panel state -->
+                <ToggleMenuFlyoutItem x:Name="AiPanelTool"
+                                      Text="AI Copilot Panel"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+A"
+                                      AutomationProperties.Name="AI Copilot Panel"
+                                      Click="AiCopilotMenuItem_Click"/>
                 <MenuFlyoutSeparator/>
                 <!-- Ctrl+Shift+O itself is registered on OutlineToggleButton so it works while the menu is closed -->
                 <ToggleMenuFlyoutItem x:Name="OutlineMenuItem"
                                       Text="Sidebar"
                                       KeyboardAcceleratorTextOverride="Ctrl+Shift+O"
                                       Click="OutlineMenuItem_Click"/>
+                <!-- v1.7 Workspace Explorer (MainWindow.WorkspaceExplorer.cs); Ctrl+Shift+B is handled in MainWindow_PreviewKeyDown -->
+                <ToggleMenuFlyoutItem x:Name="WorkspaceExplorerMenuItem"
+                                      Text="Workspace Explorer"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+B"
+                                      AutomationProperties.Name="Workspace Explorer"
+                                      Click="WorkspaceExplorerMenuItem_Click"/>
                 <!-- Which view the sidebar shows; choosing one also opens the sidebar (MainWindow.Workspace.cs) -->
                 <MenuFlyoutSubItem Text="Sidebar View">
                     <RadioMenuFlyoutItem x:Name="FilesMenuItem"
-                                         Text="Files"
+                                         Text="Explorer"
                                          GroupName="SidebarView"
                                          Click="FilesMenuItem_Click"/>
                     <RadioMenuFlyoutItem x:Name="SearchViewMenuItem"
@@ -1356,6 +1801,26 @@
             <!-- v1.6 tools. Ctrl+Shift+G is handled in MainWindow_PreviewKeyDown (and forwarded from the
                  preview), so it also works while Focus Mode hides the menu bar -->
             <MenuBarItem x:Name="ToolsMenuBarItem" Title="Tools">
+                <!-- v1.7: Ctrl+Shift+A / Ctrl+Shift+N are handled in MainWindow_PreviewKeyDown (TryHandleV170Key) -->
+                <MenuFlyoutItem x:Name="AiCopilotMenuItem"
+                                Text="AI Diagram Copilot…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+A"
+                                AutomationProperties.Name="AI Diagram Copilot"
+                                Click="AiCopilotMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE99A;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="ModernDiagramStudioMenuItem"
+                                Text="Modern Diagram Studio…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+N"
+                                AutomationProperties.Name="Modern Diagram Studio"
+                                Click="ModernDiagramStudioMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8A1;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator/>
                 <MenuFlyoutItem x:Name="GenerateFromFolderMenuItem" Text="Generate from Folder…" Click="GenerateFromFolder_Click">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8B7;"/>
@@ -1377,7 +1842,8 @@
                 </MenuFlyoutItem>
             </MenuBarItem>
             <MenuBarItem Title="Help">
-                <MenuFlyoutItem Text="AI Settings" Click="AiSettings_Click"/>
+                <MenuFlyoutItem x:Name="AiSettingsMenuItem" Text="AI Copilot Settings…" Click="AiSettings_Click"
+                                AutomationProperties.Name="AI Copilot Settings"/>
                 <MenuFlyoutItem x:Name="CheckAppUpdatesMenuItem" Text="Check for App Updates…" Click="CheckAppUpdates_Click">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE895;"/>
@@ -1487,6 +1953,17 @@
                        Margin="4,0"
                        VerticalAlignment="Center"
                        Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <!-- v1.7 AI Copilot (Ctrl+Shift+A, handled in MainWindow_PreviewKeyDown): MainWindow.AiCopilot.cs -->
+            <ToggleButton x:Name="AiCopilotToggleButton"
+                          VerticalAlignment="Center"
+                          Padding="10,4"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          ToolTipService.ToolTip="AI Copilot (Ctrl+Shift+A)"
+                          AutomationProperties.Name="AI Copilot"
+                          Click="AiCopilotToggleButton_Click">
+                <FontIcon Glyph="&#xE99A;" FontSize="16"/>
+            </ToggleButton>
             <ToggleButton x:Name="OutlineToggleButton"
                           VerticalAlignment="Center"
                           Padding="10,4"
@@ -1888,11 +2365,13 @@
                     </Grid>
 
                     <!-- Files view -->
-                    <Grid x:Name="WorkspaceFilesView" Grid.Row="1" RowDefinitions="Auto,*" Visibility="Collapsed">
+                    <!-- Workspace Explorer (v1.7): header, filter, tree with diagram-count / broken-link badges,
+                         Broken links strip and status line. MainWindow.Workspace.cs + MainWindow.WorkspaceExplorer.cs -->
+                    <Grid x:Name="WorkspaceFilesView" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto,Auto" Visibility="Collapsed">
                         <Grid x:Name="WorkspaceHeader"
                               Grid.Row="0"
                               Padding="12,0,4,4"
-                              ColumnDefinitions="*,Auto,Auto"
+                              ColumnDefinitions="*,Auto,Auto,Auto"
                               Visibility="Collapsed">
                             <TextBlock x:Name="WorkspaceFolderNameText"
                                        Style="{ThemeResource CaptionTextBlockStyle}"
@@ -1908,8 +2387,16 @@
                                     Click="WorkspaceRefresh_Click">
                                 <FontIcon Glyph="&#xE72C;" FontSize="12"/>
                             </Button>
-                            <Button x:Name="WorkspaceCloseFolderButton"
+                            <Button x:Name="WorkspaceExplorerCollapseAllButton"
                                     Grid.Column="2"
+                                    Style="{StaticResource SidebarIconButtonStyle}"
+                                    ToolTipService.ToolTip="Collapse all"
+                                    AutomationProperties.Name="Collapse all folders"
+                                    Click="WorkspaceExplorerCollapseAll_Click">
+                                <FontIcon Glyph="&#xF165;" FontSize="12"/>
+                            </Button>
+                            <Button x:Name="WorkspaceCloseFolderButton"
+                                    Grid.Column="3"
                                     Style="{StaticResource SidebarIconButtonStyle}"
                                     ToolTipService.ToolTip="Close folder"
                                     AutomationProperties.Name="Close folder"
@@ -1918,8 +2405,17 @@
                             </Button>
                         </Grid>
 
+                        <TextBox x:Name="WorkspaceExplorerFilterBox"
+                                 Grid.Row="1"
+                                 Margin="8,0,8,6"
+                                 PlaceholderText="Filter files… (Ctrl+Shift+B)"
+                                 AutomationProperties.Name="Filter workspace files"
+                                 Visibility="Collapsed"
+                                 TextChanged="WorkspaceExplorerFilterBox_TextChanged"
+                                 PreviewKeyDown="WorkspaceExplorerFilterBox_PreviewKeyDown"/>
+
                         <TreeView x:Name="WorkspaceTreeView"
-                                  Grid.Row="1"
+                                  Grid.Row="2"
                                   SelectionMode="None"
                                   CanDragItems="False"
                                   CanReorderItems="False"
@@ -1959,7 +2455,7 @@
                                     <TreeViewItem ItemsSource="{x:Bind Children}"
                                                   AutomationProperties.Name="{x:Bind AccessibleName}"
                                                   ToolTipService.ToolTip="{x:Bind RelativePath}">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                                             <FontIcon Glyph="{x:Bind Glyph}"
                                                       FontSize="14"
                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -1968,9 +2464,38 @@
                                                        FontSize="13"
                                                        TextTrimming="CharacterEllipsis"
                                                        VerticalAlignment="Center"/>
+                                            <!-- Explorer (v1.7): diagram-count pill on files, the folder total as secondary text -->
+                                            <Grid Grid.Column="2" VerticalAlignment="Center">
+                                                <Border Padding="6,0"
+                                                        MinWidth="18"
+                                                        CornerRadius="8"
+                                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                        Visibility="{x:Bind DiagramBadgeVisibility, Mode=OneWay}"
+                                                        ToolTipService.ToolTip="{x:Bind BadgeAccessibleName, Mode=OneWay}"
+                                                        AutomationProperties.Name="{x:Bind BadgeAccessibleName, Mode=OneWay}">
+                                                    <TextBlock Text="{x:Bind DiagramCountText, Mode=OneWay}"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               HorizontalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </Border>
+                                                <TextBlock Text="{x:Bind DiagramCountText, Mode=OneWay}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           Visibility="{x:Bind FolderDiagramCountVisibility, Mode=OneWay}"
+                                                           AutomationProperties.Name="{x:Bind BadgeAccessibleName, Mode=OneWay}"/>
+                                            </Grid>
+                                            <!-- Explorer (v1.7): the file has broken cross-file links -->
+                                            <FontIcon Grid.Column="3"
+                                                      Glyph="&#xE7BA;"
+                                                      FontSize="12"
+                                                      VerticalAlignment="Center"
+                                                      Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                      Visibility="{x:Bind BrokenLinkVisibility, Mode=OneWay}"
+                                                      ToolTipService.ToolTip="{x:Bind BrokenLinkAccessibleName, Mode=OneWay}"
+                                                      AutomationProperties.Name="{x:Bind BrokenLinkAccessibleName, Mode=OneWay}"/>
                                             <!-- Git status badge (M / S / U / D / R / !, a dot on folders): one
                                                  layer per tone so every colour is a theme brush -->
-                                            <Grid Grid.Column="2"
+                                            <Grid Grid.Column="4"
                                                   MinWidth="14"
                                                   Margin="0,0,6,0"
                                                   VerticalAlignment="Center"
@@ -2008,9 +2533,74 @@
                             </TreeView.ItemTemplate>
                         </TreeView>
 
+                        <!-- Explorer (v1.7): broken cross-file links of the workspace (collapsed when there are none) -->
+                        <Expander x:Name="WorkspaceBrokenLinksExpander"
+                                  Grid.Row="3"
+                                  Margin="8,4,8,0"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.Name="Broken links"
+                                  Expanding="WorkspaceBrokenLinksExpander_Expanding"
+                                  Collapsed="WorkspaceBrokenLinksExpander_Collapsed">
+                            <Expander.Header>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE7BA;"
+                                              FontSize="12"
+                                              Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                    <TextBlock x:Name="WorkspaceBrokenLinksCountText"
+                                               Text="Broken links"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               VerticalAlignment="Center"
+                                               AutomationProperties.LiveSetting="Polite"
+                                               AutomationProperties.Name="Broken links"/>
+                                </StackPanel>
+                            </Expander.Header>
+                            <ListView x:Name="WorkspaceBrokenLinksList"
+                                      MaxHeight="220"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="True"
+                                      AutomationProperties.Name="Broken links list"
+                                      ItemClick="WorkspaceBrokenLinksList_ItemClick">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:BrokenLinkItem">
+                                        <StackPanel Padding="0,4"
+                                                    Spacing="2"
+                                                    AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                    ToolTipService.ToolTip="{x:Bind Target}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <TextBlock Text="{x:Bind Location}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{x:Bind Target}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Grid>
+                                            <TextBlock Text="{x:Bind ReasonText}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Expander>
+
+                        <!-- Explorer (v1.7): "1,204 files · 87 diagrams · indexed 2 s ago" -->
+                        <TextBlock x:Name="WorkspaceExplorerStatusText"
+                                   Grid.Row="4"
+                                   Margin="12,4,8,6"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.Name="Workspace status"
+                                   Visibility="Collapsed"/>
+
                         <StackPanel x:Name="WorkspaceEmptyState"
-                                    Grid.Row="0"
-                                    Grid.RowSpan="2"
+                                    Grid.Row="2"
                                     Margin="16,24,16,0"
                                     Spacing="10"
                                     HorizontalAlignment="Center"
@@ -2019,7 +2609,7 @@
                                       FontSize="20"
                                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
                             <TextBlock x:Name="WorkspaceEmptyText"
-                                       Text="No folder open"
+                                       Text="Open a folder to browse its Markdown and Mermaid files"
                                        Style="{ThemeResource CaptionTextBlockStyle}"
                                        TextAlignment="Center"
                                        TextWrapping="Wrap"
@@ -2027,6 +2617,7 @@
                             <Button x:Name="WorkspaceOpenFolderButton"
                                     Content="Open Folder…"
                                     HorizontalAlignment="Center"
+                                    AutomationProperties.Name="Open folder"
                                     Click="OpenFolder_Click"/>
                         </StackPanel>
                     </Grid>
@@ -2247,6 +2838,9 @@
                     <!-- Split Compare (MainWindow.SplitCompare.cs): appended so no Grid.Column index moves -->
                     <ColumnDefinition x:Name="CompareSplitterColumn" Width="Auto"/>
                     <ColumnDefinition x:Name="CompareColumn" Width="0" MinWidth="0"/>
+                    <!-- v1.7 AI Copilot (MainWindow.AiCopilot.cs): appended after Split Compare so no Grid.Column index moves -->
+                    <ColumnDefinition x:Name="AiCopilotSplitterColumn" Width="Auto"/>
+                    <ColumnDefinition x:Name="AiCopilotColumn" Width="0" MinWidth="0"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Removed old left AI panel; floating prompt is used instead -->
@@ -2721,6 +3315,36 @@
                                         </Flyout>
                                     </FlyoutBase.AttachedFlyout>
                                 </SplitButton>
+                                <!-- v1.7: PR Markdown for the selected Before / After (MainWindow.PrDiff.cs) -->
+                                <SplitButton x:Name="DiagramHistoryPrSummaryButton"
+                                             AutomationProperties.Name="Copy a PR summary of this diagram change"
+                                             ToolTipService.ToolTip="Copy PR Markdown for the selected Before and After"
+                                             Click="DiagramHistoryPrSummaryButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8C8;" FontSize="14"/>
+                                        <TextBlock Text="PR Summary"/>
+                                    </StackPanel>
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout Placement="Bottom">
+                                            <MenuFlyoutItem x:Name="DiagramHistoryPrCopyMenuItem"
+                                                            Text="Copy PR Markdown"
+                                                            AutomationProperties.Name="Copy PR Markdown"
+                                                            Click="DiagramHistoryPrCopy_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE8C8;"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="DiagramHistoryPrSaveMenuItem"
+                                                            Text="Save Markdown + SVG…"
+                                                            AutomationProperties.Name="Save Markdown and SVG"
+                                                            Click="DiagramHistoryPrSave_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE74E;"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                </SplitButton>
                                 <Button x:Name="DiagramHistoryExportButton"
                                         Content="Export Diff HTML…"
                                         AutomationProperties.Name="Export the diagram diff as HTML"
@@ -3131,6 +3755,521 @@
                     </Grid>
                 </Border>
 
+                <!-- v1.7 AI Diagram Copilot (MainWindow.AiCopilot.cs): right-docked, appended after Split Compare
+                     so no Grid.Column index moves. 0 px wide and Collapsed while closed. The drag handle sets the
+                     panel width itself (like CompareSplitter): a GridSplitter here would resize the 0 px compare
+                     column to its left -->
+                <Border x:Name="AiCopilotSplitter"
+                        Grid.Column="13"
+                        Width="12"
+                        Visibility="Collapsed"
+                        Background="Transparent"
+                        ManipulationMode="TranslateX"
+                        ToolTipService.ToolTip="Drag to resize the AI Copilot panel"
+                        AutomationProperties.Name="Resize AI Copilot panel"
+                        ManipulationStarted="AiCopilotSplitter_ManipulationStarted"
+                        ManipulationDelta="AiCopilotSplitter_ManipulationDelta"
+                        ManipulationCompleted="AiCopilotSplitter_ManipulationCompleted">
+                    <Border Width="2"
+                            Height="32"
+                            CornerRadius="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
+                </Border>
+
+                <Border x:Name="AiCopilotPanel"
+                        Grid.Column="14"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource LayerFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1,0,0,0"
+                        CornerRadius="0,4,4,0"
+                        AutomationProperties.Name="AI Copilot"
+                        KeyDown="AiCopilotPanel_KeyDown">
+                    <Border.Resources>
+                        <!-- Unified diff rows: one template per line kind with fixed theme brushes, picked by
+                             AiDiffLineTemplateSelector (no converters: CS1503). Colour is never the only signal:
+                             every row carries a +, − or space prefix -->
+                        <DataTemplate x:Key="AiDiffAddedTemplate" x:DataType="viewmodels:AiDiffLineItem">
+                            <Grid ColumnDefinitions="36,16,*" Padding="4,0"
+                                  Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                  AutomationProperties.Name="{x:Bind AccessibleName}">
+                                <TextBlock Text="{x:Bind RightNumberText}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           HorizontalAlignment="Right"
+                                           Margin="0,0,6,0"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{x:Bind Prefix}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{x:Bind Text}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                            </Grid>
+                        </DataTemplate>
+                        <DataTemplate x:Key="AiDiffRemovedTemplate" x:DataType="viewmodels:AiDiffLineItem">
+                            <Grid ColumnDefinitions="36,16,*" Padding="4,0"
+                                  Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                                  AutomationProperties.Name="{x:Bind AccessibleName}">
+                                <TextBlock Text="{x:Bind LeftNumberText}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           HorizontalAlignment="Right"
+                                           Margin="0,0,6,0"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{x:Bind Prefix}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{x:Bind Text}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                            </Grid>
+                        </DataTemplate>
+                        <DataTemplate x:Key="AiDiffContextTemplate" x:DataType="viewmodels:AiDiffLineItem">
+                            <Grid ColumnDefinitions="36,16,*" Padding="4,0"
+                                  Background="Transparent"
+                                  AutomationProperties.Name="{x:Bind AccessibleName}">
+                                <TextBlock Text="{x:Bind RightNumberText}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           HorizontalAlignment="Right"
+                                           Margin="0,0,6,0"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{x:Bind Prefix}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{x:Bind Text}"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Grid>
+                        </DataTemplate>
+                        <converters:AiDiffLineTemplateSelector x:Key="AiDiffLineTemplateSelector"
+                                                               AddedTemplate="{StaticResource AiDiffAddedTemplate}"
+                                                               RemovedTemplate="{StaticResource AiDiffRemovedTemplate}"
+                                                               ContextTemplate="{StaticResource AiDiffContextTemplate}"/>
+                    </Border.Resources>
+
+                    <Grid Padding="12,8" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,*,Auto">
+                        <!-- 1. Header: title, close; provider, model, settings -->
+                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="6" ColumnSpacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE99A;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                <TextBlock Text="AI Copilot" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button x:Name="AiSettingsButton"
+                                    Grid.Column="1"
+                                    Padding="6"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="AI Copilot settings"
+                                    AutomationProperties.Name="AI Copilot settings">
+                                <FontIcon Glyph="&#xE713;" FontSize="14"/>
+                                <Button.Flyout>
+                                    <Flyout x:Name="AiSettingsFlyout" Placement="LeftEdgeAlignedTop" Opening="AiSettingsFlyout_Opening">
+                                        <ScrollViewer MaxHeight="640" VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Width="360" Spacing="12" Padding="0,0,12,0">
+                                                <TextBlock Text="AI Copilot Settings" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                                <RadioButtons x:Name="AiSettingsProviderRadio"
+                                                              Header="Provider"
+                                                              MaxColumns="2"
+                                                              AutomationProperties.Name="Provider"
+                                                              SelectionChanged="AiSettingsProviderRadio_SelectionChanged">
+                                                    <x:String>OpenAI</x:String>
+                                                    <x:String>Anthropic</x:String>
+                                                    <x:String>Gemini</x:String>
+                                                    <x:String>Ollama (local)</x:String>
+                                                </RadioButtons>
+                                                <StackPanel Spacing="4">
+                                                    <TextBox x:Name="AiEndpointTextBox"
+                                                             Header="Endpoint"
+                                                             AutomationProperties.Name="Endpoint"
+                                                             TextChanged="AiEndpointTextBox_TextChanged"
+                                                             LostFocus="AiEndpointTextBox_LostFocus"/>
+                                                    <TextBlock x:Name="AiEndpointErrorText"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Visibility="Collapsed"
+                                                               AutomationProperties.Name="Endpoint error"
+                                                               AutomationProperties.LiveSetting="Polite"/>
+                                                    <TextBlock x:Name="AiEndpointWarningText"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Visibility="Collapsed"
+                                                               AutomationProperties.Name="Endpoint warning"/>
+                                                </StackPanel>
+                                                <!-- The key is read into a local only when Save is clicked, then cleared (never bound) -->
+                                                <StackPanel x:Name="AiApiKeyPanel" Spacing="6">
+                                                    <PasswordBox x:Name="AiApiKeyPasswordBox"
+                                                                 Header="API key"
+                                                                 PasswordRevealMode="Peek"
+                                                                 PlaceholderText="Paste your API key"
+                                                                 AutomationProperties.Name="API key"/>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Button x:Name="AiSaveKeyButton"
+                                                                Content="Save key"
+                                                                Style="{ThemeResource AccentButtonStyle}"
+                                                                AutomationProperties.Name="Save key"
+                                                                Click="AiSaveKey_Click"/>
+                                                        <Button x:Name="AiRemoveKeyButton"
+                                                                Content="Remove key"
+                                                                AutomationProperties.Name="Remove key"
+                                                                Click="AiRemoveKey_Click"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="AiKeyStatusText"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                               TextWrapping="Wrap"
+                                                               AutomationProperties.LiveSetting="Polite"/>
+                                                </StackPanel>
+                                                <NumberBox x:Name="AiTimeoutNumberBox"
+                                                           Header="Timeout (seconds)"
+                                                           Minimum="5"
+                                                           Maximum="300"
+                                                           SmallChange="5"
+                                                           SpinButtonPlacementMode="Compact"
+                                                           AutomationProperties.Name="Timeout in seconds"
+                                                           ValueChanged="AiTimeoutNumberBox_ValueChanged"/>
+                                                <Slider x:Name="AiTemperatureSlider"
+                                                        Header="Temperature"
+                                                        Minimum="0"
+                                                        Maximum="1"
+                                                        StepFrequency="0.1"
+                                                        SmallChange="0.1"
+                                                        AutomationProperties.Name="Temperature"
+                                                        ValueChanged="AiTemperatureSlider_ValueChanged"/>
+                                                <StackPanel Spacing="6">
+                                                    <Button x:Name="AiTestConnectionButton"
+                                                            Content="Test connection"
+                                                            AutomationProperties.Name="Test connection"
+                                                            Click="AiTestConnection_Click"/>
+                                                    <InfoBar x:Name="AiTestConnectionInfoBar"
+                                                             IsOpen="False"
+                                                             IsClosable="True"
+                                                             AutomationProperties.Name="Connection test result"
+                                                             AutomationProperties.LiveSetting="Polite"/>
+                                                </StackPanel>
+                                                <ToggleSwitch x:Name="AiShowFixButtonToggle"
+                                                              Header="Show 'Fix with AI' on diagram errors"
+                                                              AutomationProperties.Name="Show Fix with AI on diagram errors"
+                                                              Toggled="AiShowFixButtonToggle_Toggled"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                            <Button x:Name="AiCopilotCloseButton"
+                                    Grid.Column="2"
+                                    Padding="6"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="Close AI Copilot (Ctrl+Shift+A)"
+                                    AutomationProperties.Name="Close AI Copilot"
+                                    Click="AiCopilotClose_Click">
+                                <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                            </Button>
+                            <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <ComboBox x:Name="AiProviderComboBox"
+                                          MinWidth="120"
+                                          AutomationProperties.Name="AI provider"
+                                          SelectionChanged="AiProviderComboBox_SelectionChanged">
+                                    <x:String>OpenAI</x:String>
+                                    <x:String>Anthropic</x:String>
+                                    <x:String>Gemini</x:String>
+                                    <x:String>Ollama (local)</x:String>
+                                </ComboBox>
+                                <ComboBox x:Name="AiModelComboBox"
+                                          Grid.Column="1"
+                                          HorizontalAlignment="Stretch"
+                                          IsEditable="True"
+                                          AutomationProperties.Name="Model"
+                                          TextSubmitted="AiModelComboBox_TextSubmitted"
+                                          SelectionChanged="AiModelComboBox_SelectionChanged"/>
+                                <Button x:Name="AiRefreshModelsButton"
+                                        Grid.Column="2"
+                                        Padding="6"
+                                        Visibility="Collapsed"
+                                        ToolTipService.ToolTip="Refresh models from Ollama"
+                                        AutomationProperties.Name="Refresh models"
+                                        Click="AiRefreshModels_Click">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                </Button>
+                            </Grid>
+                        </Grid>
+
+                        <!-- 2. Consent strip (cloud providers, first use) / local note -->
+                        <StackPanel Grid.Row="1" Spacing="4">
+                            <InfoBar x:Name="AiConsentInfoBar"
+                                     IsOpen="False"
+                                     IsClosable="False"
+                                     Severity="Informational"
+                                     Title="Before you send"
+                                     AutomationProperties.Name="Data sharing consent">
+                                <InfoBar.Content>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                                        <Button x:Name="AiConsentContinueButton"
+                                                Content="Continue"
+                                                Style="{ThemeResource AccentButtonStyle}"
+                                                AutomationProperties.Name="Continue and send"
+                                                Click="AiConsentContinue_Click"/>
+                                        <Button x:Name="AiConsentAlwaysButton"
+                                                Content="Don't ask again"
+                                                AutomationProperties.Name="Don't ask again for this provider"
+                                                Click="AiConsentAlways_Click"/>
+                                    </StackPanel>
+                                </InfoBar.Content>
+                            </InfoBar>
+                            <TextBlock x:Name="AiLocalNoteText"
+                                       Text="Runs locally on this PC"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Visibility="Collapsed"
+                                       AutomationProperties.Name="Runs locally on this PC"/>
+                        </StackPanel>
+
+                        <!-- 3. Modes -->
+                        <SelectorBar x:Name="AiModeSelectorBar"
+                                     Grid.Row="2"
+                                     AutomationProperties.Name="Copilot mode"
+                                     SelectionChanged="AiModeSelectorBar_SelectionChanged">
+                            <SelectorBarItem x:Name="AiModeGenerateItem" Text="Generate" AutomationProperties.Name="Generate"/>
+                            <SelectorBarItem x:Name="AiModeExplainItem" Text="Explain" AutomationProperties.Name="Explain"/>
+                            <SelectorBarItem x:Name="AiModeRefactorItem" Text="Refactor" AutomationProperties.Name="Refactor"/>
+                            <SelectorBarItem x:Name="AiModeFixItem" Text="Fix Error" AutomationProperties.Name="Fix Error"/>
+                        </SelectorBar>
+
+                        <!-- 4. Context line -->
+                        <TextBlock x:Name="AiContextText"
+                                   Grid.Row="3"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.Name="Copilot context"/>
+
+                        <!-- 5. Prompt (Fix mode: the error, read-only, above an optional hint) -->
+                        <StackPanel Grid.Row="4" Spacing="6">
+                            <Border x:Name="AiFixErrorBorder"
+                                    Visibility="Collapsed"
+                                    Padding="8,6"
+                                    CornerRadius="4"
+                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                <TextBlock x:Name="AiFixErrorText"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           MaxLines="6"
+                                           IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                           AutomationProperties.Name="Mermaid error to fix"/>
+                            </Border>
+                            <TextBox x:Name="AiPromptTextBox"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MaxLength="4000"
+                                     MinHeight="72"
+                                     MaxHeight="170"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     AutomationProperties.Name="Copilot prompt"
+                                     PreviewKeyDown="AiPromptTextBox_PreviewKeyDown"/>
+                        </StackPanel>
+
+                        <!-- 6. Quick chips (filled in code per mode) -->
+                        <ScrollViewer Grid.Row="5"
+                                      HorizontalScrollBarVisibility="Auto"
+                                      HorizontalScrollMode="Enabled"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      VerticalScrollMode="Disabled">
+                            <StackPanel x:Name="AiQuickChipsPanel"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        Padding="0,0,0,6"
+                                        AutomationProperties.Name="Quick prompts"/>
+                        </ScrollViewer>
+
+                        <!-- 7. Run row -->
+                        <Grid Grid.Row="6" ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                            <Button x:Name="AiRunButton"
+                                    Content="Generate"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    ToolTipService.ToolTip="Run (Ctrl+Enter)"
+                                    AutomationProperties.Name="Run AI Copilot"
+                                    Click="AiRun_Click"/>
+                            <Button x:Name="AiCancelButton"
+                                    Grid.Column="1"
+                                    Content="Cancel"
+                                    Visibility="Collapsed"
+                                    ToolTipService.ToolTip="Cancel the request (Esc)"
+                                    AutomationProperties.Name="Cancel AI request"
+                                    Click="AiCancel_Click"/>
+                            <ProgressRing x:Name="AiProgressRing"
+                                          Grid.Column="2"
+                                          Width="18"
+                                          Height="18"
+                                          IsActive="False"
+                                          Visibility="Collapsed"
+                                          AutomationProperties.Name="AI request in progress"/>
+                            <TextBlock x:Name="AiStatusText"
+                                       Grid.Column="3"
+                                       VerticalAlignment="Center"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       AutomationProperties.Name="AI status"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </Grid>
+
+                        <!-- 8. Result area -->
+                        <Grid Grid.Row="7" RowDefinitions="Auto,*" RowSpacing="6">
+                            <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Spacing="6">
+                                    <InfoBar x:Name="AiStatusInfoBar"
+                                             IsOpen="False"
+                                             IsClosable="True"
+                                             AutomationProperties.Name="AI request result"
+                                             AutomationProperties.LiveSetting="Polite">
+                                        <InfoBar.ActionButton>
+                                            <Button x:Name="AiStatusActionButton"
+                                                    Content="Try again"
+                                                    AutomationProperties.Name="Try again"
+                                                    Click="AiStatusAction_Click"/>
+                                        </InfoBar.ActionButton>
+                                    </InfoBar>
+                                    <StackPanel x:Name="AiResultHeaderPanel" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                                        <TextBlock x:Name="AiDiffSummaryText"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   AutomationProperties.Name="Changed lines"/>
+                                        <TextBlock x:Name="AiValidationBadge"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.Name="Mermaid validation"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="AiAppliedText"
+                                               Text="Applied ✓"
+                                               FontWeight="SemiBold"
+                                               Visibility="Collapsed"
+                                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                               AutomationProperties.Name="Applied"/>
+                                    <Border x:Name="AiSafetyWarningsBorder"
+                                            Visibility="Collapsed"
+                                            Padding="8,6"
+                                            CornerRadius="4"
+                                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                        <TextBlock x:Name="AiSafetyWarningsText"
+                                                   TextWrapping="Wrap"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   AutomationProperties.Name="Safety warnings"/>
+                                    </Border>
+                                    <RichTextBlock x:Name="AiExplanationText"
+                                                   Visibility="Collapsed"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   AutomationProperties.Name="AI explanation"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <Border Grid.Row="1"
+                                    x:Name="AiDiffBorder"
+                                    Visibility="Collapsed"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4">
+                                <ListView x:Name="AiDiffList"
+                                          SelectionMode="None"
+                                          IsItemClickEnabled="False"
+                                          Padding="0,4"
+                                          ItemTemplateSelector="{StaticResource AiDiffLineTemplateSelector}"
+                                          AutomationProperties.Name="Proposed changes">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                            <Setter Property="MinHeight" Value="0"/>
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="0"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
+                                </ListView>
+                            </Border>
+                        </Grid>
+
+                        <!-- 9. Action bar -->
+                        <StackPanel Grid.Row="8" Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="AiApplyButton"
+                                        Content="Apply to Editor"
+                                        Style="{ThemeResource AccentButtonStyle}"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Apply to editor"
+                                        Click="AiApply_Click"/>
+                                <Button x:Name="AiInsertNewTabButton"
+                                        Content="Insert in New Tab"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Insert in new tab"
+                                        Click="AiInsertNewTab_Click"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="AiSideBySideButton"
+                                        Content="Side by side…"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Review side by side"
+                                        Click="AiSideBySide_Click"/>
+                                <Button x:Name="AiCopyButton"
+                                        Content="Copy"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Copy result"
+                                        Click="AiCopy_Click"/>
+                                <Button x:Name="AiInsertExplanationButton"
+                                        Content="Insert below diagram"
+                                        Visibility="Collapsed"
+                                        AutomationProperties.Name="Insert explanation below diagram"
+                                        Click="AiInsertExplanation_Click"/>
+                                <Button x:Name="AiDiscardButton"
+                                        Content="Discard"
+                                        IsEnabled="False"
+                                        AutomationProperties.Name="Discard result"
+                                        Click="AiDiscard_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Safety warnings are listed once before the first Apply (they never block it) -->
+                        <TeachingTip x:Name="AiSafetyTeachingTip"
+                                     Title="Review these warnings"
+                                     ActionButtonContent="Apply anyway"
+                                     CloseButtonContent="Back"
+                                     AutomationProperties.Name="AI safety warnings"
+                                     ActionButtonClick="AiSafetyTeachingTip_ActionButtonClick"/>
+                    </Grid>
+                </Border>
+
                 <!-- Overlay for floating panels (topmost within editor area) -->
                 <Canvas x:Name="OverlayCanvas"
                         Grid.Column="4"
@@ -3180,6 +4319,20 @@
                             <TextBlock x:Name="DiagnosticIndicatorText"
                                        FontSize="12"
                                        VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </HyperlinkButton>
+                    <!-- v1.7: opens the AI Copilot in Fix Error mode for the error above (MainWindow.AiCopilot.cs);
+                         only while there is an error and AiCopilot.ShowFixButton is on -->
+                    <HyperlinkButton x:Name="StatusFixWithAiButton"
+                                     Padding="6,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     ToolTipService.ToolTip="Fix this diagram with the AI Copilot"
+                                     AutomationProperties.Name="Fix with AI"
+                                     Click="StatusFixWithAi_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE99A;" FontSize="12"/>
+                            <TextBlock Text="Fix with AI" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </HyperlinkButton>
                 </StackPanel>

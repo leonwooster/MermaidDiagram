@@ -74,6 +74,63 @@ public static class WebMessageTypes
     public const string DiagramDiffPreferences = "diagramDiffPreferences";
 
     /// <summary>
+    /// v1.7: the user clicked a link in the preview (Markdown anchor, Mermaid <c>click</c> node or
+    /// <c>window.open</c>): docId, href (≤ 2048), source, diagramIndex?, nodeId?. The page never navigates itself.
+    /// </summary>
+    public const string WorkspaceNavigateLink = "workspaceNavigateLink";
+
+    /// <summary>v1.7: "Fix with AI" next to a diagram error banner: docId, diagramIndex, error, line?, column?, docLine, fenceLine.</summary>
+    public const string AiFixRequest = "aiFixRequest";
+
+    /// <summary>v1.7: result of a host-requested Mermaid parse check: requestId, ok, error?.</summary>
+    public const string MermaidValidation = "mermaidValidation";
+
+    /// <summary>Canvas Edit (v1.7, sequence): add a participant. docId, diagramIndex, id (≤64), alias? (≤200), kind.</summary>
+    public const string CanvasSeqAddParticipant = "canvasSeqAddParticipant";
+
+    /// <summary>Canvas Edit (sequence): add a message. docId, diagramIndex, fromId, toId (≤200), arrow, label? (≤500).</summary>
+    public const string CanvasSeqAddMessage = "canvasSeqAddMessage";
+
+    /// <summary>Canvas Edit (sequence): relabel a message. docId, diagramIndex, messageIndex, label (≤500, may be empty).</summary>
+    public const string CanvasSeqEditMessage = "canvasSeqEditMessage";
+
+    /// <summary>Canvas Edit (sequence): delete a participant and its messages. docId, diagramIndex, id.</summary>
+    public const string CanvasSeqDeleteParticipant = "canvasSeqDeleteParticipant";
+
+    /// <summary>Canvas Edit (sequence): delete one message. docId, diagramIndex, messageIndex.</summary>
+    public const string CanvasSeqDeleteMessage = "canvasSeqDeleteMessage";
+
+    /// <summary>Canvas Edit (ER): add an entity. docId, diagramIndex, name (≤64).</summary>
+    public const string CanvasErAddEntity = "canvasErAddEntity";
+
+    /// <summary>Canvas Edit (ER): add an attribute. docId, diagramIndex, entity, dataType, name, keyType?, comment?.</summary>
+    public const string CanvasErAddAttribute = "canvasErAddAttribute";
+
+    /// <summary>Canvas Edit (ER): relate two entities. docId, diagramIndex, left, right, leftCardinality, rightCardinality, identifying, label?.</summary>
+    public const string CanvasErConnect = "canvasErConnect";
+
+    /// <summary>Canvas Edit (ER): delete an entity and its relationships. docId, diagramIndex, name.</summary>
+    public const string CanvasErDeleteEntity = "canvasErDeleteEntity";
+
+    /// <summary>Canvas Edit (ER): delete one relationship. docId, diagramIndex, left, right, occurrence.</summary>
+    public const string CanvasErDeleteRelationship = "canvasErDeleteRelationship";
+
+    /// <summary>Canvas Edit (class): add a class. docId, diagramIndex, name (≤64), stereotype? (≤32).</summary>
+    public const string CanvasClassAdd = "canvasClassAdd";
+
+    /// <summary>Canvas Edit (class): add a member. docId, diagramIndex, className, visibility, signature, isMethod.</summary>
+    public const string CanvasClassAddMember = "canvasClassAddMember";
+
+    /// <summary>Canvas Edit (class): relate two classes. docId, diagramIndex, fromClass, toClass, relation, label?.</summary>
+    public const string CanvasClassConnect = "canvasClassConnect";
+
+    /// <summary>Canvas Edit (class): delete a class and its relations. docId, diagramIndex, name.</summary>
+    public const string CanvasClassDelete = "canvasClassDelete";
+
+    /// <summary>Canvas Edit (class): delete one relation. docId, diagramIndex, fromClass, toClass, occurrence.</summary>
+    public const string CanvasClassDeleteRelationship = "canvasClassDeleteRelationship";
+
+    /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.
     /// </summary>

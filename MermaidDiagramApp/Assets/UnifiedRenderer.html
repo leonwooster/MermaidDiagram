@@ -52,6 +52,11 @@
             --mdd-canvas-hit: rgba(88, 166, 255, 0.25);
             --mdd-canvas-shadow: rgba(0, 0, 0, 0.35);
             --mdd-canvas-danger: #f85149;
+
+            /* v1.7 tokens: "Fix with AI" accent and broken cross-file links */
+            --mdd-ai-accent: #a371f7;
+            --mdd-ai-accent-fill: rgba(163, 113, 247, 0.16);
+            --mdd-link-broken: #f85149;
         }
 
         body.light-theme {
@@ -78,6 +83,10 @@
             --mdd-canvas-hit: rgba(9, 105, 218, 0.20);
             --mdd-canvas-shadow: rgba(0, 0, 0, 0.14);
             --mdd-canvas-danger: #cf222e;
+
+            --mdd-ai-accent: #8250df;
+            --mdd-ai-accent-fill: rgba(130, 80, 223, 0.10);
+            --mdd-link-broken: #cf222e;
         }
 
         #content-container {
@@ -352,6 +361,44 @@
 
         body.light-theme .diagram-hover-toolbar .toolbar-separator {
             background: rgba(0, 0, 0, 0.12);
+        }
+
+        /* ------------------------------------------------------------------
+           v1.7 "Fix with AI" (a sibling button right after each error banner) and broken cross-file links.
+           Colours come from the --mdd-ai-* / --mdd-link-* tokens only.
+           ------------------------------------------------------------------ */
+        .diagram-error-ai-fix {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 10px 0;
+            padding: 4px 12px;
+            border: 1px solid var(--mdd-ai-accent);
+            border-radius: 999px;
+            background: none;
+            color: var(--mdd-ai-accent);
+            font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.12s ease;
+        }
+
+        .diagram-error-ai-fix:hover {
+            background: var(--mdd-ai-accent-fill);
+        }
+
+        .diagram-error-ai-fix:focus-visible {
+            outline: 2px solid var(--mdd-ai-accent);
+            outline-offset: 2px;
+        }
+
+        .diagram-error-ai-fix[hidden] {
+            display: none;
+        }
+
+        #content-container a.mdd-link-broken {
+            text-decoration: underline wavy var(--mdd-link-broken);
         }
 
         /* Clickable "Syntax error on line N — Click to jump to editor" line above a failed diagram */
@@ -988,6 +1035,208 @@
         }
 
         /* ------------------------------------------------------------------
+           v1.7 family-aware Canvas Edit bars (data-family on #mdd-canvas-bar) and inline forms.
+           The flowchart tool group is the v1.6 bar; the other groups swap in with a short fade.
+           ------------------------------------------------------------------ */
+        .mdd-canvas-bar[data-family] .mdd-canvas-tools {
+            display: contents;
+        }
+
+        .mdd-canvas-bar[data-family] .mdd-canvas-tools[hidden] {
+            display: none;
+        }
+
+        .mdd-canvas-bar[data-family] .mdd-canvas-tools:not([hidden]) > * {
+            animation: mdd-canvas-family-fade 0.12s ease-out;
+        }
+
+        .mdd-canvas-bar[data-family="other"] .mdd-canvas-hint {
+            color: var(--mdd-text-secondary);
+        }
+
+        .mdd-canvas-bar[data-family] .mdd-canvas-arrow-glyph {
+            font-family: var(--md-code-font-family);
+            font-size: 11px;
+            color: var(--mdd-accent);
+        }
+
+        @keyframes mdd-canvas-family-fade {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .mdd-canvas-form {
+            position: fixed;
+            z-index: 1260;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 320px;
+            padding: 10px;
+            border-radius: 8px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            box-shadow: 0 8px 24px var(--mdd-canvas-shadow);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            color: var(--text-color);
+            text-align: left;
+        }
+
+        .mdd-canvas-form[hidden] {
+            display: none;
+        }
+
+        body:has(#presentation-root:not([hidden])) .mdd-canvas-form,
+        html.diagram-lightbox-open .mdd-canvas-form,
+        html.mdd-diff-open .mdd-canvas-form {
+            display: none !important;
+        }
+
+        .mdd-canvas-form-title {
+            font-weight: 600;
+        }
+
+        .mdd-canvas-form-field {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .mdd-canvas-form-field > span {
+            color: var(--mdd-text-secondary);
+        }
+
+        .mdd-canvas-form-field.mdd-canvas-form-check {
+            flex-direction: row;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .mdd-canvas-form input[type="text"],
+        .mdd-canvas-form select {
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--mdd-surface-stroke);
+            background: var(--bg-color);
+            color: var(--text-color);
+            font: inherit;
+        }
+
+        .mdd-canvas-form input[type="text"]:focus,
+        .mdd-canvas-form select:focus {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -1px;
+        }
+
+        .mdd-canvas-form input[aria-invalid="true"] {
+            border-color: var(--mdd-canvas-danger);
+        }
+
+        .mdd-canvas-form-chips {
+            display: flex;
+            gap: 4px;
+        }
+
+        .mdd-canvas-form button {
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 4px;
+            border: 1px solid var(--mdd-surface-stroke);
+            background: none;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .mdd-canvas-form-chips button[aria-pressed="true"] {
+            background: var(--mdd-accent-subtle);
+            border-color: var(--mdd-accent);
+            color: var(--mdd-accent);
+        }
+
+        .mdd-canvas-form button:focus-visible {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -2px;
+        }
+
+        .mdd-canvas-form-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+        }
+
+        .mdd-canvas-form-actions button.ok {
+            background: var(--mdd-accent);
+            border-color: var(--mdd-accent);
+            color: var(--bg-color);
+        }
+
+        .mdd-canvas-form-error {
+            color: var(--mdd-canvas-danger);
+        }
+
+        .mdd-canvas-form-error:empty {
+            display: none;
+        }
+
+        .mdd-canvas-menu .mdd-canvas-menu-heading {
+            padding: 4px 10px 2px;
+            color: var(--mdd-text-secondary);
+            font-size: 11px;
+        }
+
+        .mdd-canvas-menu label.mdd-canvas-menu-check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 10px;
+            cursor: pointer;
+        }
+
+        /* Extended canvas targets (sequence / ER / class) */
+        html.mdd-canvas-on #content-container svg[data-canvas-family] [data-canvas-participant],
+        html.mdd-canvas-on #content-container svg[data-canvas-family] [data-canvas-message-index],
+        html.mdd-canvas-on #content-container svg[data-canvas-family] [data-canvas-entity],
+        html.mdd-canvas-on #content-container svg[data-canvas-family] [data-canvas-class] {
+            cursor: pointer;
+        }
+
+        html.mdd-canvas-on.mdd-canvas-tool-message #content-container svg[data-canvas-family="sequence"] [data-canvas-participant],
+        html.mdd-canvas-on.mdd-canvas-tool-relate #content-container svg[data-canvas-family] [data-canvas-entity],
+        html.mdd-canvas-on.mdd-canvas-tool-relate #content-container svg[data-canvas-family] [data-canvas-class] {
+            cursor: crosshair;
+        }
+
+        html.mdd-canvas-on g[data-canvas-rel-left]:hover > .mdd-canvas-hit,
+        html.mdd-canvas-on g[data-canvas-message-index]:hover > .mdd-canvas-hit {
+            stroke: var(--mdd-canvas-hit) !important;
+        }
+
+        g.mdd-canvas-selected[data-canvas-participant],
+        g.mdd-canvas-selected[data-canvas-message-index],
+        g.mdd-canvas-selected[data-canvas-entity],
+        g.mdd-canvas-selected[data-canvas-class] {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: 3px;
+        }
+
+        g.mdd-canvas-source[data-canvas-participant],
+        g.mdd-canvas-source[data-canvas-entity],
+        g.mdd-canvas-source[data-canvas-class] {
+            outline: 2px dashed var(--mdd-accent);
+            outline-offset: 3px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mdd-canvas-bar[data-family] .mdd-canvas-tools:not([hidden]) > *,
+            .diagram-error-ai-fix {
+                animation: none !important;
+                transition: none !important;
+            }
+        }
+
+        /* ------------------------------------------------------------------
            v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff)
            ------------------------------------------------------------------ */
         html.mdd-diff-open #content-container,
@@ -1211,7 +1460,8 @@
         <div id="presentation-progress" class="presentation-chrome" role="progressbar" aria-label="Presentation progress" aria-valuemin="1"></div>
     </div>
     <!-- v1.6 Canvas Edit (window.setCanvasEdit): pill bar, shape / edge-style menu, label prompt -->
-    <div id="mdd-canvas-bar" class="mdd-canvas-bar" role="toolbar" aria-label="Canvas edit" hidden>
+    <div id="mdd-canvas-bar" class="mdd-canvas-bar" role="toolbar" aria-label="Canvas edit" data-family="flowchart" hidden>
+        <div class="mdd-canvas-tools" data-tools="flowchart">
         <button type="button" data-tool="select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
         <div class="mdd-canvas-split">
             <button type="button" data-tool="add" aria-pressed="false" title="Add node (N)"><span class="glyph">&#xE710;</span>Add Node</button>
@@ -1222,6 +1472,46 @@
         <span class="mdd-canvas-separator" aria-hidden="true"></span>
         <button type="button" data-tool="shape" aria-haspopup="menu" title="Change shape (S)" disabled><span class="glyph">&#xE7C2;</span>Shape &#x25BE;</button>
         <button type="button" data-tool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        </div>
+        <!-- v1.7 family tool sets (sequence / ER / class): data-xtool buttons, data-xmenu menus -->
+        <div class="mdd-canvas-tools" data-tools="sequence" hidden>
+            <button type="button" data-xtool="select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
+            <div class="mdd-canvas-split">
+                <button type="button" data-xtool="participant" title="Add participant (P)"><span class="glyph">&#xE77B;</span>Participant</button>
+                <button type="button" data-xmenu="seq-participant" aria-haspopup="menu" aria-label="Participant kind" title="Participant kind">&#x25BE;</button>
+            </div>
+            <button type="button" data-xtool="message" aria-pressed="false" title="Add message (M)"><span class="glyph">&#xE8BD;</span>Message</button>
+            <button type="button" data-xmenu="seq-arrow" aria-haspopup="menu" aria-label="Arrow" title="Arrow"><span class="mdd-canvas-arrow-glyph" data-glyph="seq-arrow">-&gt;&gt;</span>&#x25BE;</button>
+            <span class="mdd-canvas-separator" aria-hidden="true"></span>
+            <button type="button" data-xtool="edit" title="Edit label (E)" disabled><span class="glyph">&#xE70F;</span>Edit Label</button>
+            <button type="button" data-xtool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        </div>
+        <div class="mdd-canvas-tools" data-tools="er" hidden>
+            <button type="button" data-xtool="select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
+            <button type="button" data-xtool="entity" title="Add entity (N)"><span class="glyph">&#xE710;</span>Entity</button>
+            <button type="button" data-xtool="attribute" title="Add attribute (A)" disabled><span class="glyph">&#xE8FD;</span>Attribute</button>
+            <button type="button" data-xtool="relate" aria-pressed="false" title="Relate (R)"><span class="glyph">&#xE71B;</span>Relate</button>
+            <button type="button" data-xmenu="er-cardinality" aria-haspopup="menu" aria-label="Cardinality" title="Cardinality"><span class="mdd-canvas-arrow-glyph" data-glyph="er-cardinality">||--o{</span>&#x25BE;</button>
+            <span class="mdd-canvas-separator" aria-hidden="true"></span>
+            <button type="button" data-xtool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        </div>
+        <div class="mdd-canvas-tools" data-tools="class" hidden>
+            <button type="button" data-xtool="select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
+            <div class="mdd-canvas-split">
+                <button type="button" data-xtool="class" title="Add class (N)"><span class="glyph">&#xE710;</span>Class</button>
+                <button type="button" data-xmenu="class-stereotype" aria-haspopup="menu" aria-label="Stereotype" title="Stereotype">&#x25BE;</button>
+            </div>
+            <div class="mdd-canvas-split">
+                <button type="button" data-xtool="member" title="Add member (A)" disabled><span class="glyph">&#xE8FD;</span>Member</button>
+                <button type="button" data-xmenu="class-member" aria-haspopup="menu" aria-label="Member kind" title="Member kind" disabled>&#x25BE;</button>
+            </div>
+            <div class="mdd-canvas-split">
+                <button type="button" data-xtool="relate" aria-pressed="false" title="Relate (R)"><span class="glyph">&#xE71B;</span>Relate</button>
+                <button type="button" data-xmenu="class-relation" aria-haspopup="menu" aria-label="Relation" title="Relation"><span class="mdd-canvas-arrow-glyph" data-glyph="class-relation">--&gt;</span>&#x25BE;</button>
+            </div>
+            <span class="mdd-canvas-separator" aria-hidden="true"></span>
+            <button type="button" data-xtool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        </div>
         <span class="mdd-canvas-hint" aria-live="polite"></span>
         <button type="button" data-tool="close" aria-label="Close Canvas Edit" title="Close (Ctrl+Shift+M)"><span class="glyph">&#xE711;</span></button>
     </div>
@@ -1233,6 +1523,8 @@
         <button type="button" class="cancel">Cancel</button>
         <div class="mdd-canvas-error" aria-live="assertive"></div>
     </div>
+    <!-- v1.7 inline canvas forms (openCanvasForm): participant, message, entity, attribute, class, member, relationship -->
+    <form id="mdd-canvas-form" class="mdd-canvas-form" role="dialog" aria-label="Canvas form" novalidate hidden></form>
     <!-- v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff) -->
     <div id="mdd-diff-view" class="mdd-diff-view" role="region" aria-label="Diagram diff" hidden>
         <div class="mdd-diff-legend">
@@ -1413,13 +1705,18 @@
             const isCanvasToggle = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm');
             const isCanvasUndo = canvasState.enabled && e.ctrlKey && !e.altKey && !isTextInput(e.target) &&
                 (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y');
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !FORWARDED_KEYS.has(e.key)) return;
+            // v1.7: Ctrl+Shift+A AI Copilot, Ctrl+Shift+B Workspace Explorer, Ctrl+Shift+N Modern Diagram Studio
+            const isAiCopilot = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'A' || e.key === 'a');
+            const isExplorer = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'B' || e.key === 'b');
+            const isStudio = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'N' || e.key === 'n');
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
                 key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey
-                    : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z') : e.key,
+                    : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z')
+                    : isAiCopilot ? 'A' : isExplorer ? 'B' : isStudio ? 'N' : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -1433,6 +1730,51 @@
             e.preventDefault();
             postToHost({ type: 'previewZoom', direction: e.deltaY < 0 ? 1 : -1 });
         }, { passive: false, capture: true });
+
+        // ------------------------------------------------------------------
+        // v1.7 link interception (C7): the preview never navigates
+        // ------------------------------------------------------------------
+        // Markdown <a href> and Mermaid click links (Mermaid 13 renders `click X "url"` as an SVG
+        // <a href> around the node; older output may use xlink:href) inside the preview, a
+        // presentation slide or the lightbox are posted to the host (workspaceNavigateLink), which
+        // resolves workspace files / anchors and confirms external URLs. Capture phase, so this runs
+        // before the canvas, inspector and lightbox handlers. window.open (Mermaid's _blank targets
+        // and click callbacks) is routed the same way.
+        const XLINK_NS = 'http://www.w3.org/1999/xlink';
+        const LINK_SCOPES = '#content-container, #presentation-root, #diagram-lightbox';
+        const MAX_LINK_HREF = 2048;
+
+        function linkHref(anchor) {
+            if (!anchor) return null;
+            if (anchor.hasAttribute('href')) return anchor.getAttribute('href');
+            const xlink = anchor.getAttributeNS(XLINK_NS, 'href');
+            return xlink !== null && xlink !== undefined && xlink !== '' ? xlink : null;
+        }
+
+        function findInterceptedLink(target) {
+            const element = target instanceof Element ? target : (target && target.parentElement) || null;
+            const link = element ? element.closest('a') : null;
+            if (!link || linkHref(link) === null || !link.closest(LINK_SCOPES)) return null;
+            return link;
+        }
+
+        function describeLink(link) {
+            const message = { source: link.closest('svg') ? 'mermaid' : 'markdown' };
+            // The lightbox shows a stripped clone: its diagram is the one the lightbox was opened from
+            const lightboxSvg = link.closest('#diagram-lightbox') && lightboxState.wrapper ? lightboxState.wrapper.querySelector(':scope > svg') : null;
+            const diagram = link.closest('[data-canvas-diagram]') || link.closest('.diagram-wrapper[data-diagram-index]') ||
+                (lightboxSvg && lightboxSvg.hasAttribute('data-canvas-diagram') ? lightboxSvg : null);
+            if (diagram) {
+                const index = parseInt(diagram.getAttribute('data-canvas-diagram') || diagram.getAttribute('data-diagram-index'), 10);
+                if (index >= 0) message.diagramIndex = index;
+            }
+            const inspected = link.closest('[data-inspect-id]');
+            const astNode = link.closest('[data-ast^="n:"]');
+            if (inspected) message.nodeId = inspected.getAttribute('data-inspect-id');
+            else if (astNode) message.nodeId = astNode.getAttribute('data-ast').slice(2);
+            return message;
+        }
+
 
         // ------------------------------------------------------------------
         // App theme, preview zoom and export helpers (called by the host)
@@ -1503,7 +1845,7 @@
         window.getExportDocument = function () {
             const container = getContainer();
             const clone = container.cloneNode(true);
-            clone.querySelectorAll('.diagram-hover-toolbar, #loading-placeholder, script').forEach(el => el.remove());
+            clone.querySelectorAll('.diagram-hover-toolbar, .diagram-error-ai-fix, #loading-placeholder, script').forEach(el => el.remove());
             const cssParts = [];
             for (const sheet of Array.from(document.styleSheets)) {
                 let rules;
@@ -1753,7 +2095,8 @@
             currentRenderId: null,  // renderId of the content on screen (diagramElementClick)
             generation: 0,          // bumped on every DOM swap; invalidates deferred jobs
             pendingJobs: [],        // deferred (not yet rendered) diagrams of the current content
-            forceRenderAll: false   // render every diagram eagerly (export/print)
+            forceRenderAll: false,  // render every diagram eagerly (export/print)
+            canvasMap: null         // v1.7 canvas map of the content on screen (null = v1.6 payload)
         };
 
         function enqueueRender(task) {
@@ -1785,6 +2128,9 @@
                 inspectMap: Array.isArray(o.inspectMap) ? o.inspectMap : [],
                 // Canvas Edit: flowchart edges [{d, from, to, occ, ord, line}] (MermaidCanvasEditService.SerializeEdgeMap)
                 edgeMap: Array.isArray(o.edgeMap) ? o.edgeMap : [],
+                // v1.7 Canvas Edit: sequence / ER / class items [{d, family, ...}] (MermaidExtendedCanvasEditService.SerializeCanvasMap).
+                // null when the host sent none (a v1.6 payload): the canvas then behaves exactly like v1.6.
+                canvasMap: Array.isArray(o.canvasMap) ? o.canvasMap : null,
                 // Scroll position to restore when this render switches to another document (tab)
                 scroll: scroll,
                 forceRenderAll: !!o.forceRenderAll || renderState.forceRenderAll
@@ -1847,6 +2193,7 @@
                 renderState.currentDocId = request.docId;
             }
             renderState.currentRenderId = request.renderId;
+            renderState.canvasMap = request.canvasMap;
             afterCanvasContentSwap();
         }
 
@@ -2666,9 +3013,62 @@
             if (window.__previewInteractionsInstalled) return;
             window.__previewInteractionsInstalled = true;
 
+            // v1.7 links (C7), capture phase (window, so before every document listener: canvas, inspector,
+            // lightbox): click / middle click / Enter on an intercepted link never navigates; the href goes to the host.
+            const onLinkActivation = (e) => {
+                const link = findInterceptedLink(e.target);
+                if (!link) return false;
+                e.preventDefault();
+                e.stopPropagation();
+                const info = describeLink(link);
+                postToHost({ type: 'workspaceNavigateLink', docId: renderState.currentDocId, href: String(linkHref(link)).slice(0, MAX_LINK_HREF),
+                    source: info.source, diagramIndex: info.diagramIndex, nodeId: info.nodeId });
+                return true;
+            };
+            window.addEventListener('click', onLinkActivation, true);
+            document.addEventListener('auxclick', (e) => {
+                if (e.button === 1) onLinkActivation(e);
+                else if (findInterceptedLink(e.target)) e.preventDefault();
+            }, true);
+            // Enter on a focused link: preventDefault also stops the synthetic click (one post only)
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey) onLinkActivation(e);
+            }, true);
+            // The middle-button default (autoscroll / open in a new tab) starts on mousedown
+            document.addEventListener('mousedown', (e) => {
+                if (e.button === 1 && findInterceptedLink(e.target)) e.preventDefault();
+            }, true);
+            window.open = function (url) {
+                postToHost({ type: 'workspaceNavigateLink', docId: renderState.currentDocId, href: String(url || '').slice(0, MAX_LINK_HREF), source: 'window.open' });
+                return null;
+            };
+
             document.addEventListener('click', (e) => {
                 const target = e.target instanceof Element ? e.target : null;
                 if (!target) return;
+
+                // v1.7 links: normally handled by the capture listener above; never let a link navigate
+                const link = findInterceptedLink(target);
+                if (link) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const info = describeLink(link);
+                    postToHost({ type: 'workspaceNavigateLink', docId: renderState.currentDocId, href: String(linkHref(link)).slice(0, MAX_LINK_HREF),
+                        source: info.source, diagramIndex: info.diagramIndex, nodeId: info.nodeId });
+                    return;
+                }
+
+                // v1.7 "Fix with AI": the sibling right after a banner (checked before the banner itself)
+                const aiFixButton = target.closest('.diagram-error-ai-fix');
+                if (aiFixButton) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const banner = aiFixButton.previousElementSibling;
+                    if (banner && banner.classList.contains('diagram-error-banner')) {
+                        postToHost(Object.assign({ type: 'aiFixRequest', docId: renderState.currentDocId }, readErrorBanner(banner)));
+                    }
+                    return;
+                }
 
                 const errorBanner = target.closest('.diagram-error-banner');
                 if (errorBanner) {
@@ -2746,13 +3146,13 @@
                 postToHost({ type: 'diagramAction', action: 'copySvg', svgContent: serializeSvg(svgElement) });
                 return;
             }
-            postToHost({ type: 'diagramAction', action: action, svgContent: svgElement.outerHTML });
+            postToHost({ type: 'diagramAction', action: action, svgContent: stripCanvasDecorations(svgElement.cloneNode(true)).outerHTML });
         }
 
         // Copy PNG: re-renders with the light theme (when the source is known) so the clipboard image
         // reads well on the white background the host rasterizes it onto at 2x.
         async function copyDiagramAsPng(wrapper, svgElement) {
-            let svgForClipboard = svgElement.outerHTML;
+            let svgForClipboard = stripCanvasDecorations(svgElement.cloneNode(true)).outerHTML;
             const source = wrapper.dataset.mermaidSource;
             if (source && window.mermaid) {
                 try {
@@ -2921,6 +3321,17 @@
                 lightboxState.pressTarget = null;
                 if (target === canvas && pressTarget && pressTarget.isConnected && canvas.contains(pressTarget)) {
                     target = pressTarget;
+                }
+
+                // v1.7: a Mermaid click link in the cloned SVG (the click itself was retargeted to the
+                // canvas, so the capture-phase link handler didn't see it): post it, never navigate
+                const pressedLink = lightboxState.suppressClick ? null : findInterceptedLink(target);
+                if (pressedLink) {
+                    e.preventDefault();
+                    const info = describeLink(pressedLink);
+                    postToHost({ type: 'workspaceNavigateLink', docId: renderState.currentDocId, href: String(linkHref(pressedLink)).slice(0, MAX_LINK_HREF),
+                        source: info.source, diagramIndex: info.diagramIndex, nodeId: info.nodeId });
+                    return;
                 }
 
                 // Click to Inspect inside the lightbox (stage clicks only, never after a pan drag)
@@ -3294,6 +3705,54 @@
             banner.appendChild(label);
             return banner;
         }
+
+        // v1.7 "Fix with AI": a sibling <button> right after the banner (a button can't nest in a
+        // button). Hidden unless the host enabled it (window.setAiFixAvailable); posts aiFixRequest.
+        let aiFixAvailable = false;
+
+        function createAiFixButton(diagnostic) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'diagram-error-ai-fix';
+            button.setAttribute('data-diagram-index', String(diagnostic.diagramIndex));
+            button.setAttribute('aria-label', 'Fix this diagram with AI');
+            button.title = 'Fix this diagram with AI';
+            button.textContent = '\u2728 Fix with AI';
+            button.hidden = !aiFixAvailable;
+            return button;
+        }
+
+        // Host entry point: show / hide every "Fix with AI" button (kept for later renders too).
+        window.setAiFixAvailable = function (available) {
+            aiFixAvailable = !!available;
+            document.querySelectorAll('.diagram-error-ai-fix').forEach(button => { button.hidden = !aiFixAvailable; });
+            return aiFixAvailable;
+        };
+
+        // Host entry point (AI Copilot): parse-only validation of a candidate diagram. Posts
+        // mermaidValidation {requestId, ok, error}; renders nothing and never touches the preview DOM.
+        const MAX_VALIDATION_ERROR = 2000;
+        window.mddValidateMermaid = function (requestId, code) {
+            const id = String(requestId === null || requestId === undefined ? '' : requestId).slice(0, 64);
+            const source = String(code === null || code === undefined ? '' : code);
+            return enqueueRender(async () => {
+                let ok = false;
+                let error = null;
+                try {
+                    if (typeof mermaid === 'undefined' || typeof mermaid.parse !== 'function') {
+                        throw new Error('Mermaid library is not available');
+                    }
+                    const result = await mermaid.parse(source, { suppressErrors: false });
+                    ok = result !== false;
+                    if (!ok) error = 'Mermaid could not parse this diagram';
+                } catch (err) {
+                    ok = false;
+                    error = String((err && (err.message || err.str)) || err || 'Invalid diagram');
+                }
+                postToHost({ type: 'mermaidValidation', requestId: id, ok: ok, error: ok ? null : String(error).slice(0, MAX_VALIDATION_ERROR) });
+                return ok;
+            });
+        };
 
         function readErrorBanner(banner) {
             const number = name => {
@@ -3699,6 +4158,7 @@
                     // A .mmd document is diagram 0
                     applyDiagramInspectMap(svgElement, request.inspectMap.filter(item => item && (item.d === 0 || item.d === undefined)));
                     applyDiagramEdgeMap(svgElement, request.edgeMap.filter(item => item && (item.d === 0 || item.d === undefined)), 0);
+                    if (request.canvasMap) applyExtendedCanvasMap(svgElement, request.canvasMap.find(item => item && item.d === 0) || null, 0);
                 }
                 swapContent(root, 'mermaid-mode', request);
 
@@ -3734,7 +4194,10 @@
             const root = document.createElement('div');
             const errorDiv = document.createElement('div');
             errorDiv.className = 'error';
-            if (diagnostic) errorDiv.appendChild(createErrorBanner(diagnostic));
+            if (diagnostic) {
+                errorDiv.appendChild(createErrorBanner(diagnostic));
+                errorDiv.appendChild(createAiFixButton(diagnostic));
+            }
             const detail = document.createElement('span');
             detail.className = 'diagram-error-detail';
             detail.textContent = message;
@@ -3884,6 +4347,7 @@
                     lineItems: request.lineMap.filter(item => item && item.line > line && (lineEnd === 0 || item.line < lineEnd)),
                     inspectItems: request.inspectMap.filter(item => item && item.d === i),
                     edgeItems: request.edgeMap.filter(item => item && item.d === i),
+                    canvasItem: request.canvasMap ? (request.canvasMap.find(item => item && item.d === i) || null) : undefined,
                     generation: -1,
                     done: false
                 };
@@ -3912,6 +4376,7 @@
                 applyDiagramLineMap(embeddedSvg, job.lineItems);
                 applyDiagramInspectMap(embeddedSvg, job.inspectItems);
                 applyDiagramEdgeMap(embeddedSvg, job.edgeItems || [], job.index);
+                if (job.request.canvasMap) applyExtendedCanvasMap(embeddedSvg, job.canvasItem || null, job.index);
             }
             if (div.isConnected) {
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
@@ -3926,6 +4391,7 @@
             // data-line is the opening fence (markdown-it map), so the diagram starts on the next line
             const diagnostic = describeDiagramError(error, job.source, job.index, job.line, job.line > 0 ? job.line + 1 : 0);
             errorDiv.appendChild(createErrorBanner(diagnostic));
+            errorDiv.appendChild(createAiFixButton(diagnostic));
             const detail = document.createElement('span');
             detail.className = 'diagram-error-detail';
             detail.textContent = `Mermaid diagram error: ${error.message || error}`;
@@ -4703,7 +5169,19 @@
             prompt: null,            // {kind:'add'|'connect', d, from?, to?}
             pendingSelect: null,     // {d, id}: select after the next render (a node the host just added)
             lastDiagramIndex: 0,
-            statusTimer: 0
+            statusTimer: 0,
+            // v1.7 family-aware canvas (sequence / ER / class). tool also takes 'message' / 'relate'.
+            family: 'flowchart',     // tool set on the bar: flowchart | sequence | er | class | other
+            familyPinned: false,     // true once the user clicked a diagram (its family wins)
+            seqArrow: '->>',
+            erLeft: 'exactlyOne',
+            erRight: 'zeroOrMore',
+            erIdentifying: true,
+            classRelation: 'association',
+            classStereotype: null,
+            memberIsMethod: false,
+            participantKind: 'participant',
+            form: null               // {kind, d, spec}: the open inline form (openCanvasForm)
         };
 
         function isTextInput(element) {
@@ -4728,6 +5206,13 @@
             svg.querySelectorAll('.mdd-canvas-hit').forEach(el => el.remove());
             svg.querySelectorAll('.mdd-canvas-selected, .mdd-canvas-source').forEach(el => {
                 el.classList.remove('mdd-canvas-selected', 'mdd-canvas-source');
+            });
+            // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships)
+            [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(el => {
+                if (!el.attributes) return;
+                Array.from(el.attributes).forEach(attr => {
+                    if (attr.name.startsWith('data-canvas-')) el.removeAttribute(attr.name);
+                });
             });
             return svg;
         }
@@ -4792,7 +5277,8 @@
 
         // Transparent 12px sibling paths so thin edges are easy to click (canvas mode only).
         function addCanvasHitPaths(root) {
-            root.querySelectorAll('g[data-edge-from]').forEach(group => {
+            addExtendedCanvasHitTargets(root);
+            root.querySelectorAll('g[data-edge-from], g[data-canvas-rel-left]').forEach(group => {
                 if (group.querySelector(':scope > .mdd-canvas-hit')) return;
                 const path = group.querySelector(':scope > path:not(.marker)') || group.querySelector('path:not(.marker)');
                 if (!path) return;
@@ -4883,10 +5369,23 @@
             bar.hidden = !canvasState.enabled;
             const root = document.documentElement;
             root.classList.toggle('mdd-canvas-on', canvasState.enabled);
-            ['select', 'add', 'connect'].forEach(tool => root.classList.toggle('mdd-canvas-tool-' + tool, canvasState.enabled && canvasState.tool === tool));
+            ['select', 'add', 'connect', 'message', 'relate'].forEach(tool => root.classList.toggle('mdd-canvas-tool-' + tool, canvasState.enabled && canvasState.tool === tool));
             if (!canvasState.enabled) return;
 
-            const flow = hasFlowchartDiagram();
+            // v1.7: the tool set follows the family of the current diagram (always flowchart for v1.6 payloads)
+            const family = currentCanvasDiagram().family;
+            canvasState.family = family;
+            bar.setAttribute('data-family', family);
+            bar.querySelectorAll('.mdd-canvas-tools').forEach(group => {
+                const tools = group.getAttribute('data-tools');
+                group.hidden = tools === 'flowchart' ? CANVAS_EXTENDED_FAMILIES.includes(family) : tools !== family;
+            });
+            if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
+                updateExtendedCanvasBar(bar, family);
+                return;
+            }
+
+            const flow = family === 'flowchart' && hasFlowchartDiagram();
             bar.querySelectorAll('button[data-tool="select"], button[data-tool="add"], button[data-tool="connect"]').forEach(button => {
                 button.setAttribute('aria-pressed', String(button.getAttribute('data-tool') === canvasState.tool));
                 button.disabled = !flow;
@@ -4899,7 +5398,7 @@
             if (swatch) swatch.setAttribute('data-shape', canvasState.addShape);
             const edgeGlyph = bar.querySelector('.mdd-canvas-edge-glyph');
             if (edgeGlyph) edgeGlyph.textContent = CANVAS_EDGE_GLYPHS[canvasState.edgeStyle] || CANVAS_EDGE_GLYPHS.arrow;
-            setCanvasHint(defaultCanvasHint());
+            setCanvasHint(family === 'other' ? CANVAS_UNSUPPORTED_MESSAGE : defaultCanvasHint());
         }
 
         function clearCanvasSelectionMarks() {
@@ -4915,7 +5414,7 @@
             canvasState.selection = selection;
             if (selection) {
                 canvasState.lastDiagramIndex = selection.d;
-                const element = selection.kind === 'node' ? findCanvasNode(selection.d, selection.id) : findCanvasEdge(selection);
+                const element = findCanvasSelectionElement(selection);
                 if (element) element.classList.add('mdd-canvas-selected');
                 else canvasState.selection = null;
             }
@@ -4923,7 +5422,7 @@
         }
 
         function setCanvasTool(tool) {
-            canvasState.tool = tool === 'add' || tool === 'connect' ? tool : 'select';
+            canvasState.tool = tool === 'add' || tool === 'connect' || tool === 'message' || tool === 'relate' ? tool : 'select';
             canvasState.connectFrom = null;
             clearCanvasSourceMark();
             closeCanvasMenu();
@@ -5052,7 +5551,9 @@
         function deleteCanvasSelection() {
             const selection = canvasState.selection;
             if (!selection) return false;
-            if (selection.kind === 'node') {
+            if (isExtendedSelection(selection)) {
+                postExtendedDelete(selection);
+            } else if (selection.kind === 'node') {
                 postToHost(Object.assign({ type: 'canvasDeleteNode' }, canvasMessageBase(selection.d), { nodeId: selection.id }));
             } else {
                 postToHost(Object.assign({ type: 'canvasDeleteEdge' }, canvasMessageBase(selection.d),
@@ -5079,7 +5580,7 @@
             if (isCanvasSuppressed()) return;
             const target = e.target instanceof Element ? e.target : null;
             if (!target) return;
-            if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt')) return;
+            if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt, #mdd-canvas-form')) return;
             closeCanvasMenu();
             if (target.closest('.diagram-hover-toolbar, .diagram-error-banner, a')) return;
 
@@ -5092,6 +5593,25 @@
             e.preventDefault();
             e.stopPropagation();
             const d = parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0;
+            if (isExtendedCanvasMode()) {
+                // v1.7: the clicked diagram's family picks the tool set
+                canvasState.lastDiagramIndex = d;
+                canvasState.familyPinned = true;
+                const family = svgCanvasFamily(svg);
+                if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
+                    handleExtendedCanvasClick(e, target, d, family);
+                    return;
+                }
+                if (family !== 'flowchart') {
+                    canvasState.connectFrom = null;
+                    clearCanvasSourceMark();
+                    canvasState.tool = 'select';
+                    setCanvasSelection(null);
+                    showCanvasStatus(CANVAS_UNSUPPORTED_MESSAGE, true);
+                    return;
+                }
+                if (canvasState.tool === 'message' || canvasState.tool === 'relate') setCanvasTool('select');
+            }
             if (svg.getAttribute('data-canvas-flowchart') !== 'true') {
                 showCanvasStatus('Canvas editing works on flowcharts', true);
                 return;
@@ -5143,11 +5663,15 @@
             if (e.key === 'Escape') {
                 const menu = getCanvasMenu();
                 if (menu && !menu.hidden) { closeCanvasMenu(); consume(); return; }
+                if (canvasState.form) { closeCanvasForm(); consume(); return; }
                 if (canvasState.prompt) { closeCanvasPrompt(); consume(); return; }
                 if (canvasState.tool !== 'select' || canvasState.connectFrom) { setCanvasTool('select'); consume(); return; }
                 if (canvasState.selection) { setCanvasSelection(null); consume(); return; }
                 return; // nothing pending: the host gets Esc (full screen, presentation, Focus Mode)
             }
+
+            // Keys inside an inline form belong to the form (Enter submits, Tab cycles)
+            if (e.target instanceof Element && e.target.closest('#mdd-canvas-form')) return;
 
             if (isTextInput(e.target)) {
                 if (canvasState.prompt && e.key === 'Enter' && e.target.closest && e.target.closest('#mdd-canvas-prompt')) {
@@ -5157,6 +5681,13 @@
                 return;
             }
             if (e.ctrlKey || e.altKey || e.metaKey) return;
+            // v1.7: letters act only in the matching family (sequence / ER / class tool sets)
+            const family = currentCanvasDiagram().family;
+            if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
+                if (handleExtendedCanvasKey(e.key, family)) consume();
+                return;
+            }
+            if (family === 'other') return;
             if (!hasFlowchartDiagram()) return;
 
             switch (e.key) {
@@ -5185,6 +5716,10 @@
                 e.stopPropagation();
                 const tool = button.getAttribute('data-tool');
                 const menu = button.getAttribute('data-menu');
+                const xmenu = button.getAttribute('data-xmenu');
+                const xtool = button.getAttribute('data-xtool');
+                if (xmenu) { openExtendedCanvasMenu(xmenu, button); return; }
+                if (xtool) { runExtendedCanvasTool(xtool); return; }
                 if (menu) { openCanvasMenu(menu, button); return; }
                 switch (tool) {
                     case 'select': case 'add': case 'connect': setCanvasTool(tool); break;
@@ -5200,6 +5735,7 @@
             prompt.querySelector('button.ok').addEventListener('click', (e) => { e.stopPropagation(); submitCanvasPrompt(); });
             prompt.querySelector('button.cancel').addEventListener('click', (e) => { e.stopPropagation(); closeCanvasPrompt(); });
             prompt.querySelector('input').addEventListener('input', () => { prompt.querySelector('.mdd-canvas-error').textContent = ''; });
+            installCanvasForm();
             document.addEventListener('click', handleCanvasClick, true);
             window.addEventListener('keydown', handleCanvasKeydown, true);
         }
@@ -5208,9 +5744,9 @@
         function afterCanvasContentSwap() {
             if (!canvasState.enabled) return;
             closeCanvasMenu();
-            canvasState.connectFrom = canvasState.connectFrom && findCanvasNode(canvasState.connectFrom.d, canvasState.connectFrom.id)
+            canvasState.connectFrom = canvasState.connectFrom && findCanvasConnectSource(canvasState.connectFrom)
                 ? canvasState.connectFrom : null;
-            if (canvasState.connectFrom) findCanvasNode(canvasState.connectFrom.d, canvasState.connectFrom.id).classList.add('mdd-canvas-source');
+            if (canvasState.connectFrom) findCanvasConnectSource(canvasState.connectFrom).classList.add('mdd-canvas-source');
             const pending = canvasState.pendingSelect;
             if (pending && findCanvasNode(pending.d, pending.id)) {
                 canvasState.pendingSelect = null;
@@ -5218,7 +5754,7 @@
                 return;
             }
             const selection = canvasState.selection;
-            if (selection && selection.kind === 'node' && findCanvasNode(selection.d, selection.id)) {
+            if (selection && (selection.kind === 'node' || isExtendedSelection(selection)) && findCanvasSelectionElement(selection)) {
                 setCanvasSelection(selection);
             } else {
                 setCanvasSelection(null);
@@ -5231,6 +5767,12 @@
             const o = options && typeof options === 'object' ? options : {};
             if (CANVAS_SHAPES.includes(o.shape)) canvasState.addShape = o.shape;
             if (CANVAS_EDGE_STYLES.includes(o.edgeStyle)) canvasState.edgeStyle = o.edgeStyle;
+            // v1.7 saved defaults (CanvasSettingsService Canvas.SeqArrow / ErLeft / ErRight / ErIdentifying / ClassRelation)
+            if (SEQ_ARROWS.includes(o.seqArrow)) canvasState.seqArrow = o.seqArrow;
+            if (ER_CARDINALITIES.includes(o.erLeft)) canvasState.erLeft = o.erLeft;
+            if (ER_CARDINALITIES.includes(o.erRight)) canvasState.erRight = o.erRight;
+            if (typeof o.erIdentifying === 'boolean') canvasState.erIdentifying = o.erIdentifying;
+            if (CLASS_RELATIONS.includes(o.classRelation)) canvasState.classRelation = o.classRelation;
             const wasEnabled = canvasState.enabled;
             canvasState.enabled = !!enabled;
             if (canvasState.enabled) {
@@ -5238,6 +5780,7 @@
                     canvasState.tool = 'select';
                     canvasState.selection = null;
                     canvasState.connectFrom = null;
+                    canvasState.familyPinned = false;
                 }
                 addCanvasHitPaths(getContainer());
                 updateCanvasBar();
@@ -5245,10 +5788,11 @@
             } else {
                 closeCanvasMenu();
                 closeCanvasPrompt();
+                closeCanvasForm();
                 clearCanvasSelectionMarks();
                 clearCanvasSourceMark();
                 removeCanvasHitPaths();
-                Object.assign(canvasState, { tool: 'select', selection: null, connectFrom: null, pendingSelect: null });
+                Object.assign(canvasState, { tool: 'select', selection: null, connectFrom: null, pendingSelect: null, familyPinned: false });
                 showCanvasStatus('', false);
                 updateCanvasBar();
             }
@@ -5277,9 +5821,933 @@
         window.getCanvasState = function () {
             return JSON.parse(JSON.stringify({
                 enabled: canvasState.enabled, tool: canvasState.tool, addShape: canvasState.addShape, edgeStyle: canvasState.edgeStyle,
-                selection: canvasState.selection, connectFrom: canvasState.connectFrom, prompt: canvasState.prompt
+                selection: canvasState.selection, connectFrom: canvasState.connectFrom, prompt: canvasState.prompt,
+                family: canvasState.family, seqArrow: canvasState.seqArrow, erLeft: canvasState.erLeft, erRight: canvasState.erRight,
+                erIdentifying: canvasState.erIdentifying, classRelation: canvasState.classRelation, classStereotype: canvasState.classStereotype,
+                memberIsMethod: canvasState.memberIsMethod, participantKind: canvasState.participantKind,
+                form: canvasState.form ? { kind: canvasState.form.kind, d: canvasState.form.d } : null
             }));
         };
+
+        // ------------------------------------------------------------------
+        // v1.7 family-aware Canvas Edit: sequence, ER and class diagrams
+        // ------------------------------------------------------------------
+        // The host sends canvasMap (MermaidExtendedCanvasEditService.SerializeCanvasMap) next to edgeMap.
+        // applyExtendedCanvasMap tags participants / messages / entities / classes / relationships with
+        // data-canvas-* (Mermaid 13 data-ast first, else document order against the host's list), the bar
+        // swaps its tool set by family, and inline forms (openCanvasForm) post typed canvasSeq* /
+        // canvasEr* / canvasClass* messages. The host re-validates every value against the editor text.
+        // Without canvasMap (a v1.6 payload) none of this runs and the canvas is the v1.6 flowchart bar.
+        const CANVAS_FAMILIES = ['flowchart', 'sequence', 'er', 'class'];
+        const CANVAS_EXTENDED_FAMILIES = ['sequence', 'er', 'class'];
+        const CANVAS_UNSUPPORTED_MESSAGE = 'Canvas editing supports flowchart, sequence, ER and class diagrams';
+        const SEQ_ARROWS = ['->>', '-->>', '->', '-->', '-x', '--x'];
+        const SEQ_ARROW_LABELS = { '->>': 'Solid async  ->>', '-->>': 'Dotted async  -->>', '->': 'Solid  ->', '-->': 'Dotted  -->', '-x': 'Solid cross  -x', '--x': 'Dotted cross  --x' };
+        const ER_CARDINALITIES = ['exactlyOne', 'zeroOrOne', 'oneOrMore', 'zeroOrMore'];
+        const ER_CARDINALITY_LABELS = { exactlyOne: 'Exactly one', zeroOrOne: 'Zero or one', oneOrMore: 'One or more', zeroOrMore: 'Zero or more' };
+        const ER_LEFT_SYMBOLS = { exactlyOne: '||', zeroOrOne: '|o', oneOrMore: '}|', zeroOrMore: '}o' };
+        const ER_RIGHT_SYMBOLS = { exactlyOne: '||', zeroOrOne: 'o|', oneOrMore: '|{', zeroOrMore: 'o{' };
+        const CLASS_RELATIONS = ['inheritance', 'composition', 'aggregation', 'association', 'dependency', 'realization'];
+        const CLASS_RELATION_LABELS = { inheritance: 'Inheritance  <|--', composition: 'Composition  *--', aggregation: 'Aggregation  o--', association: 'Association  -->', dependency: 'Dependency  ..>', realization: 'Realization  <|..' };
+        const CLASS_RELATION_GLYPHS = { inheritance: '<|--', composition: '*--', aggregation: 'o--', association: '-->', dependency: '..>', realization: '<|..' };
+        const CLASS_STEREOTYPES = ['interface', 'abstract', 'enumeration', 'service'];
+        const MEMBER_VISIBILITIES = ['+', '-', '#', '~'];
+        const ER_KEY_TYPES = ['PK', 'FK', 'UK'];
+        const SEQ_RESERVED_IDS = new Set(['end', 'participant', 'actor', 'as', 'loop', 'alt', 'else', 'opt', 'par', 'and', 'rect', 'note', 'over',
+            'left', 'right', 'of', 'activate', 'deactivate', 'box', 'critical', 'break', 'option', 'create', 'destroy', 'autonumber', 'title']);
+        const CANVAS_NAME_RULES = {
+            participant: /^[A-Za-z_][A-Za-z0-9_]*$/,
+            entity: /^[A-Za-z_][A-Za-z0-9_-]*$/,
+            attributeType: /^[A-Za-z][A-Za-z0-9_()\[\],.-]*$/,
+            attributeName: /^[A-Za-z_*][A-Za-z0-9_-]*$/,
+            className: /^[A-Za-z_][A-Za-z0-9_]*(~[A-Za-z0-9_, <>]+~)?$/
+        };
+        const CANVAS_MAX_NAME = 64;
+
+        // True when the content on screen came with a host canvasMap (v1.7 host); false for v1.6 payloads.
+        function isExtendedCanvasMode() {
+            return Array.isArray(renderState.canvasMap);
+        }
+
+        function canvasMapItem(diagramIndex) {
+            if (!Array.isArray(renderState.canvasMap)) return null;
+            return renderState.canvasMap.find(item => item && item.d === diagramIndex) || null;
+        }
+
+        function canvasFamilyFromRole(svgElement) {
+            if (isFlowchartSvg(svgElement)) return 'flowchart';
+            const role = (svgElement.getAttribute('aria-roledescription') || '').toLowerCase();
+            if (role === 'sequence') return 'sequence';
+            if (role === 'er') return 'er';
+            if (role === 'class' || role === 'classdiagram') return 'class';
+            return 'other';
+        }
+
+        function svgCanvasFamily(svgElement) {
+            if (!svgElement) return 'other';
+            const family = svgElement.getAttribute('data-canvas-family');
+            if (family) return family;
+            return svgElement.getAttribute('data-canvas-flowchart') === 'true' ? 'flowchart' : 'other';
+        }
+
+        function astValue(element, prefix) {
+            const ast = element.getAttribute('data-ast') || '';
+            return ast.startsWith(prefix) ? ast.slice(prefix.length) : null;
+        }
+
+        function uniqueElements(list) {
+            return list.filter((element, i, all) => all.indexOf(element) === i);
+        }
+
+        // Tags one rendered sequence / ER / class diagram from its host canvas map item (null: family from
+        // aria-roledescription, elements tagged but messages / relationships left unselectable, R2).
+        function applyExtendedCanvasMap(svg, item, d) {
+            if (!svg) return 0;
+            const index = Number.isInteger(d) ? d : 0;
+            const mapped = item && typeof item === 'object' && CANVAS_EXTENDED_FAMILIES.includes(item.family) ? item : null;
+            const family = mapped ? mapped.family : canvasFamilyFromRole(svg);
+            svg.setAttribute('data-canvas-diagram', String(index));
+            svg.setAttribute('data-canvas-family', family);
+            svg.setAttribute('data-canvas-mapped', mapped ? 'true' : 'false');
+            let tagged = 0;
+            if (family === 'sequence') tagged = tagSequenceDiagram(svg, mapped, index);
+            else if (family === 'er') tagged = tagBoxDiagram(svg, mapped, index, 'data-canvas-entity', mapped ? mapped.entities : null, mapped ? mapped.relationships : null);
+            else if (family === 'class') tagged = tagBoxDiagram(svg, mapped, index, 'data-canvas-class', mapped ? mapped.classes : null, mapped ? mapped.relations : null);
+            if (canvasState.enabled) {
+                addCanvasHitPaths(svg);
+                updateCanvasBar();
+            }
+            return tagged;
+        }
+
+        function tagSequenceDiagram(svg, mapped, d) {
+            let tagged = 0;
+            const participants = mapped && Array.isArray(mapped.participants) ? mapped.participants.filter(p => p && typeof p.id === 'string') : [];
+            const known = new Set(participants.map(p => p.id));
+            uniqueElements(Array.from(svg.querySelectorAll('g.participant, g[data-ast^="p:"]'))).forEach(group => {
+                const id = astValue(group, 'p:') || group.getAttribute('data-inspect-id') || group.getAttribute('data-id');
+                if (!id || (known.size > 0 && !known.has(id))) return;
+                group.setAttribute('data-canvas-participant', id);
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            if (!mapped) return tagged;
+            // Messages: Mermaid 13 draws them in source order (R2); data-ast "m:from>to" keeps same-pair order
+            const messages = Array.isArray(mapped.messages)
+                ? mapped.messages.filter(m => m && Number.isInteger(m.i) && typeof m.from === 'string' && typeof m.to === 'string') : [];
+            const used = new Set();
+            const seenPairs = new Map();
+            uniqueElements(Array.from(svg.querySelectorAll('g.message, g[data-ast^="m:"]'))).forEach((group, ordinal) => {
+                let message = null;
+                const match = DATA_AST_EDGE_PATTERN.exec(group.getAttribute('data-ast') || '');
+                if (match) {
+                    const key = match[1] + '\u001f' + match[2];
+                    const k = seenPairs.get(key) || 0;
+                    seenPairs.set(key, k + 1);
+                    message = messages.filter(m => m.from === match[1] && m.to === match[2])[k] || null;
+                } else {
+                    message = messages[ordinal] || null;
+                }
+                if (!message || used.has(message.i)) return;
+                used.add(message.i);
+                group.setAttribute('data-canvas-message-index', String(message.i));
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            return tagged;
+        }
+
+        // ER entities / class boxes (g.node data-ast "n:Name") and their relationship edges
+        // (g.edge data-ast "e:left>right#k", k = 1-based duplicate; else document order).
+        function tagBoxDiagram(svg, mapped, d, attribute, boxes, relations) {
+            let tagged = 0;
+            const names = new Set((Array.isArray(boxes) ? boxes : []).filter(b => b && typeof b.name === 'string').map(b => b.name));
+            uniqueElements(Array.from(svg.querySelectorAll('g.node'))).forEach(group => {
+                const name = astValue(group, 'n:') || group.getAttribute('data-inspect-id') || group.getAttribute('data-id');
+                if (!name || (names.size > 0 && !names.has(name))) return;
+                group.setAttribute(attribute, name);
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            if (!mapped) return tagged;
+            const list = (Array.isArray(relations) ? relations : []).filter(r => r && typeof r.left === 'string' && typeof r.right === 'string');
+            const used = new Set();
+            uniqueElements(Array.from(svg.querySelectorAll('g.edgePaths > g, g.edge')))
+                .filter(group => group.querySelector('path'))
+                .forEach((group, ordinal) => {
+                    let relation = null;
+                    const match = DATA_AST_EDGE_PATTERN.exec(group.getAttribute('data-ast') || '');
+                    if (match) {
+                        const occ = match[3] ? Math.max(0, parseInt(match[3], 10) - 1) : 0;
+                        relation = list.find(r => r.left === match[1] && r.right === match[2] && (r.occ | 0) === occ) || null;
+                    }
+                    if (!relation && !match) relation = list[ordinal] || null;
+                    if (!relation || used.has(relation)) return;
+                    used.add(relation);
+                    group.setAttribute('data-canvas-rel-left', relation.left);
+                    group.setAttribute('data-canvas-rel-right', relation.right);
+                    group.setAttribute('data-canvas-rel-occ', String(relation.occ | 0));
+                    group.setAttribute('data-diagram-index', String(d));
+                    tagged++;
+                });
+            return tagged;
+        }
+
+        // Wide transparent strokes over sequence lifelines and message lines (canvas mode only).
+        function addExtendedCanvasHitTargets(root) {
+            const add = (group, source) => {
+                if (!source || group.querySelector(':scope > .mdd-canvas-hit')) return;
+                const tag = source.tagName.toLowerCase();
+                const hit = document.createElementNS('http://www.w3.org/2000/svg', tag === 'line' ? 'line' : 'path');
+                if (tag === 'line') ['x1', 'y1', 'x2', 'y2'].forEach(a => hit.setAttribute(a, source.getAttribute(a) || '0'));
+                else hit.setAttribute('d', source.getAttribute('d') || '');
+                hit.setAttribute('class', 'mdd-canvas-hit');
+                hit.setAttribute('aria-hidden', 'true');
+                group.appendChild(hit);
+            };
+            root.querySelectorAll('g[data-canvas-participant]').forEach(group => add(group, group.querySelector(':scope > line.actor-line')));
+            root.querySelectorAll('g[data-canvas-message-index]').forEach(group => add(group, group.querySelector(':scope > line, :scope > path')));
+        }
+
+        // The diagram whose tool set the bar shows: selection / pending connect / open form, else the
+        // last clicked diagram, else the first diagram of a supported family.
+        function currentCanvasDiagram() {
+            if (!isExtendedCanvasMode()) return { family: 'flowchart', d: canvasState.lastDiagramIndex, svg: null };
+            const anchor = canvasState.selection || canvasState.connectFrom || canvasState.form;
+            let svg = anchor ? findCanvasSvg(anchor.d) : null;
+            if (!svg && canvasState.familyPinned) svg = findCanvasSvg(canvasState.lastDiagramIndex);
+            if (!svg) svg = canvasDiagrams().find(s => CANVAS_FAMILIES.includes(svgCanvasFamily(s))) || null;
+            if (!svg) return { family: 'other', d: canvasState.lastDiagramIndex, svg: null };
+            const family = svgCanvasFamily(svg);
+            return { family: CANVAS_FAMILIES.includes(family) ? family : 'other', d: parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0, svg: svg };
+        }
+
+        function isExtendedSelection(selection) {
+            return !!selection && ['participant', 'message', 'entity', 'class', 'relationship'].includes(selection.kind);
+        }
+
+        function findTagged(svg, attribute, value) {
+            if (!svg) return null;
+            return Array.from(svg.querySelectorAll('[' + attribute + ']')).find(el => el.getAttribute(attribute) === String(value)) || null;
+        }
+
+        function findCanvasItemElement(diagramIndex, id) {
+            const svg = findCanvasSvg(diagramIndex);
+            return findTagged(svg, 'data-canvas-participant', id) || findTagged(svg, 'data-canvas-entity', id) || findTagged(svg, 'data-canvas-class', id);
+        }
+
+        function findCanvasConnectSource(connectFrom) {
+            return findCanvasNode(connectFrom.d, connectFrom.id) || findCanvasItemElement(connectFrom.d, connectFrom.id);
+        }
+
+        function findCanvasSelectionElement(selection) {
+            if (selection.kind === 'node') return findCanvasNode(selection.d, selection.id);
+            if (selection.kind === 'edge') return findCanvasEdge(selection);
+            const svg = findCanvasSvg(selection.d);
+            switch (selection.kind) {
+                case 'participant': return findTagged(svg, 'data-canvas-participant', selection.id);
+                case 'entity': return findTagged(svg, 'data-canvas-entity', selection.id);
+                case 'class': return findTagged(svg, 'data-canvas-class', selection.id);
+                case 'message': return findTagged(svg, 'data-canvas-message-index', selection.i);
+                case 'relationship':
+                    return svg ? Array.from(svg.querySelectorAll('[data-canvas-rel-left]')).find(g =>
+                        g.getAttribute('data-canvas-rel-left') === selection.left && g.getAttribute('data-canvas-rel-right') === selection.right &&
+                        g.getAttribute('data-canvas-rel-occ') === String(selection.occ | 0)) || null : null;
+            }
+            return null;
+        }
+
+        function erCardinalityGlyph() {
+            return ER_LEFT_SYMBOLS[canvasState.erLeft] + (canvasState.erIdentifying ? '--' : '..') + ER_RIGHT_SYMBOLS[canvasState.erRight];
+        }
+
+        function extendedCanvasHint(family) {
+            const selection = canvasState.selection;
+            const from = canvasState.connectFrom;
+            if (family === 'sequence') {
+                if (canvasState.tool === 'message') return from ? `Click the receiver (from ${from.id})` : 'Click the sender participant';
+                if (selection && selection.kind === 'participant') return `Participant ${selection.id} selected`;
+                if (selection && selection.kind === 'message') return `Message ${(selection.i | 0) + 1} selected (E edits the label)`;
+                return 'Click a participant or a message';
+            }
+            const noun = family === 'er' ? 'entity' : 'class';
+            if (canvasState.tool === 'relate') return from ? `Click the second ${noun} (from ${from.id})` : `Click the first ${noun}`;
+            if (selection && selection.kind === noun) return `${family === 'er' ? 'Entity' : 'Class'} ${selection.id} selected`;
+            if (selection && selection.kind === 'relationship') return `Relationship ${selection.left} → ${selection.right} selected`;
+            return `Click ${family === 'er' ? 'an entity' : 'a class'} or a relationship`;
+        }
+
+        function updateExtendedCanvasBar(bar, family) {
+            const group = bar.querySelector(`.mdd-canvas-tools[data-tools="${family}"]`);
+            if (!group) return;
+            const selection = canvasState.selection;
+            const connectTool = family === 'sequence' ? 'message' : 'relate';
+            group.querySelectorAll('button[data-xtool="select"], button[data-xtool="' + connectTool + '"]').forEach(button => {
+                button.setAttribute('aria-pressed', String(button.getAttribute('data-xtool') === canvasState.tool));
+            });
+            group.querySelector('button[data-xtool="delete"]').disabled = !isExtendedSelection(selection);
+            if (family === 'sequence') {
+                group.querySelector('button[data-xtool="edit"]').disabled = !selection || selection.kind !== 'message';
+                group.querySelector('[data-glyph="seq-arrow"]').textContent = canvasState.seqArrow;
+            } else if (family === 'er') {
+                group.querySelector('button[data-xtool="attribute"]').disabled = !selection || selection.kind !== 'entity';
+                group.querySelector('[data-glyph="er-cardinality"]').textContent = erCardinalityGlyph();
+            } else {
+                const noClass = !selection || selection.kind !== 'class';
+                group.querySelector('button[data-xtool="member"]').disabled = noClass;
+                group.querySelector('button[data-xmenu="class-member"]').disabled = noClass;
+                group.querySelector('[data-glyph="class-relation"]').textContent = CLASS_RELATION_GLYPHS[canvasState.classRelation];
+            }
+            setCanvasHint(extendedCanvasHint(family));
+        }
+
+        function postCanvasPreferences() {
+            postToHost({
+                type: 'canvasPreferences', shape: canvasState.addShape, edgeStyle: canvasState.edgeStyle,
+                seqArrow: canvasState.seqArrow, erLeft: canvasState.erLeft, erRight: canvasState.erRight,
+                erIdentifying: canvasState.erIdentifying, classRelation: canvasState.classRelation
+            });
+        }
+
+        function beginExtendedConnect(diagramIndex, id) {
+            const element = findCanvasItemElement(diagramIndex, id);
+            if (!element) return false;
+            canvasState.connectFrom = { d: diagramIndex, id: String(id) };
+            canvasState.lastDiagramIndex = diagramIndex;
+            clearCanvasSourceMark();
+            element.classList.add('mdd-canvas-source');
+            updateCanvasBar();
+            return true;
+        }
+
+        function handleExtendedCanvasClick(e, target, d, family) {
+            const connectTool = family === 'sequence' ? 'message' : 'relate';
+            if (canvasState.tool !== 'select' && canvasState.tool !== connectTool) setCanvasTool('select');
+            const itemAttribute = family === 'sequence' ? 'data-canvas-participant' : family === 'er' ? 'data-canvas-entity' : 'data-canvas-class';
+            const item = target.closest('[' + itemAttribute + ']');
+            const itemId = item ? item.getAttribute(itemAttribute) : null;
+
+            if (canvasState.tool === connectTool) {
+                if (!itemId) return;
+                if (!canvasState.connectFrom) {
+                    beginExtendedConnect(d, itemId);
+                    return;
+                }
+                if (canvasState.connectFrom.d !== d) {
+                    showCanvasStatus(family === 'sequence' ? 'Connect participants within one diagram' : `Connect ${family === 'er' ? 'entities' : 'classes'} within one diagram`, true);
+                    return;
+                }
+                openExtendedConnectForm(family, d, canvasState.connectFrom.id, itemId, e.clientX, e.clientY);
+                return;
+            }
+
+            if (item) {
+                setCanvasSelection({ kind: family === 'sequence' ? 'participant' : family === 'er' ? 'entity' : 'class', d: d, id: itemId });
+                if (clickToInspectEnabled && item.hasAttribute('data-inspect-id')) postDiagramElementClick(item, 'preview');
+                return;
+            }
+            const message = family === 'sequence' ? target.closest('[data-canvas-message-index]') : null;
+            if (message) {
+                setCanvasSelection({ kind: 'message', d: d, i: parseInt(message.getAttribute('data-canvas-message-index'), 10) | 0 });
+                return;
+            }
+            const relation = family !== 'sequence' ? target.closest('[data-canvas-rel-left]') : null;
+            if (relation) {
+                setCanvasSelection({
+                    kind: 'relationship', d: d,
+                    left: relation.getAttribute('data-canvas-rel-left'), right: relation.getAttribute('data-canvas-rel-right'),
+                    occ: parseInt(relation.getAttribute('data-canvas-rel-occ'), 10) | 0
+                });
+                return;
+            }
+            setCanvasSelection(null);
+        }
+
+        // V / P / M / E / N / A / R / Del: only the letters of the current family. True when handled.
+        function handleExtendedCanvasKey(key, family) {
+            const k = key.length === 1 ? key.toLowerCase() : key;
+            if (k === 'v') { setCanvasTool('select'); return true; }
+            if (k === 'Delete' || k === 'Backspace') return deleteCanvasSelection();
+            if (family === 'sequence') {
+                if (k === 'p') return openParticipantForm();
+                if (k === 'm') { setCanvasTool('message'); return true; }
+                if (k === 'e') return openEditMessageForm();
+                return false;
+            }
+            if (k === 'r') { setCanvasTool('relate'); return true; }
+            if (family === 'er') {
+                if (k === 'n') return openEntityForm();
+                if (k === 'a') return openAttributeForm();
+                return false;
+            }
+            if (k === 'n') return openClassForm();
+            if (k === 'a') return openMemberForm();
+            return false;
+        }
+
+        function runExtendedCanvasTool(tool) {
+            switch (tool) {
+                case 'select': setCanvasTool('select'); break;
+                case 'message': case 'relate': setCanvasTool(tool); break;
+                case 'participant': openParticipantForm(); break;
+                case 'edit': openEditMessageForm(); break;
+                case 'entity': openEntityForm(); break;
+                case 'attribute': openAttributeForm(); break;
+                case 'class': openClassForm(); break;
+                case 'member': openMemberForm(); break;
+                case 'delete': deleteCanvasSelection(); break;
+            }
+        }
+
+        // Posts the delete for a sequence / ER / class selection (the host cascades and makes it one undo step).
+        function postExtendedDelete(selection) {
+            const base = canvasMessageBase(selection.d);
+            const item = canvasMapItem(selection.d);
+            const family = svgCanvasFamily(findCanvasSvg(selection.d));
+            const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+            let note = null;
+            switch (selection.kind) {
+                case 'participant': {
+                    postToHost(Object.assign({ type: 'canvasSeqDeleteParticipant' }, base, { id: selection.id }));
+                    const count = item && Array.isArray(item.messages) ? item.messages.filter(m => m.from === selection.id || m.to === selection.id).length : 0;
+                    note = `Deleted ${selection.id} and ${plural(count, 'message')}. Press Ctrl+Z to undo.`;
+                    break;
+                }
+                case 'message':
+                    postToHost(Object.assign({ type: 'canvasSeqDeleteMessage' }, base, { messageIndex: selection.i | 0 }));
+                    break;
+                case 'entity': {
+                    postToHost(Object.assign({ type: 'canvasErDeleteEntity' }, base, { name: selection.id }));
+                    const count = item && Array.isArray(item.relationships) ? item.relationships.filter(r => r.left === selection.id || r.right === selection.id).length : 0;
+                    note = `Deleted ${selection.id} and ${plural(count, 'relationship')}. Press Ctrl+Z to undo.`;
+                    break;
+                }
+                case 'class': {
+                    postToHost(Object.assign({ type: 'canvasClassDelete' }, base, { name: selection.id }));
+                    const count = item && Array.isArray(item.relations) ? item.relations.filter(r => r.left === selection.id || r.right === selection.id).length : 0;
+                    note = `Deleted ${selection.id} and ${plural(count, 'relationship')}. Press Ctrl+Z to undo.`;
+                    break;
+                }
+                case 'relationship':
+                    if (family === 'class') {
+                        postToHost(Object.assign({ type: 'canvasClassDeleteRelationship' }, base, { fromClass: selection.left, toClass: selection.right, occurrence: selection.occ | 0 }));
+                    } else {
+                        postToHost(Object.assign({ type: 'canvasErDeleteRelationship' }, base, { left: selection.left, right: selection.right, occurrence: selection.occ | 0 }));
+                    }
+                    break;
+            }
+            if (note) showCanvasStatus(note, false);
+        }
+
+        // ---- menus (participant kind, arrow, cardinality, stereotype, member kind, relation) ----
+        function addMenuItem(menu, label, checked, onChoose) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', String(!!checked));
+            item.textContent = label;
+            item.addEventListener('click', (e) => { e.stopPropagation(); onChoose(); });
+            menu.appendChild(item);
+            return item;
+        }
+
+        function addMenuHeading(menu, text) {
+            const heading = document.createElement('div');
+            heading.className = 'mdd-canvas-menu-heading';
+            heading.setAttribute('role', 'presentation');
+            heading.textContent = text;
+            menu.appendChild(heading);
+        }
+
+        function openExtendedCanvasMenu(kind, anchor) {
+            const menu = getCanvasMenu();
+            if (!menu || !anchor) return;
+            if (!menu.hidden && menu.getAttribute('data-kind') === kind) { closeCanvasMenu(); return; }
+            menu.replaceChildren();
+            menu.setAttribute('data-kind', kind);
+            const choose = fn => () => { closeCanvasMenu(); fn(); };
+            switch (kind) {
+                case 'seq-participant':
+                    [['participant', 'Participant'], ['actor', 'Actor']].forEach(([value, label]) =>
+                        addMenuItem(menu, label, canvasState.participantKind === value, choose(() => { canvasState.participantKind = value; openParticipantForm(); })));
+                    break;
+                case 'seq-arrow':
+                    SEQ_ARROWS.forEach(value => addMenuItem(menu, SEQ_ARROW_LABELS[value], canvasState.seqArrow === value, choose(() => {
+                        canvasState.seqArrow = value;
+                        postCanvasPreferences();
+                        updateCanvasBar();
+                    })));
+                    break;
+                case 'er-cardinality': {
+                    const pick = (side, value) => () => {
+                        canvasState[side] = value;
+                        postCanvasPreferences();
+                        updateCanvasBar();
+                        menu.querySelectorAll(`button[data-side="${side}"]`).forEach(b => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === value)));
+                    };
+                    addMenuHeading(menu, 'Left side');
+                    ER_CARDINALITIES.forEach(value => {
+                        const item = addMenuItem(menu, `${ER_CARDINALITY_LABELS[value]}  ${ER_LEFT_SYMBOLS[value]}`, canvasState.erLeft === value, pick('erLeft', value));
+                        item.setAttribute('data-side', 'erLeft');
+                        item.setAttribute('data-value', value);
+                    });
+                    addMenuHeading(menu, 'Right side');
+                    ER_CARDINALITIES.forEach(value => {
+                        const item = addMenuItem(menu, `${ER_CARDINALITY_LABELS[value]}  ${ER_RIGHT_SYMBOLS[value]}`, canvasState.erRight === value, pick('erRight', value));
+                        item.setAttribute('data-side', 'erRight');
+                        item.setAttribute('data-value', value);
+                    });
+                    const check = document.createElement('label');
+                    check.className = 'mdd-canvas-menu-check';
+                    const box = document.createElement('input');
+                    box.type = 'checkbox';
+                    box.checked = canvasState.erIdentifying;
+                    box.setAttribute('data-value', 'identifying');
+                    box.addEventListener('click', (e) => e.stopPropagation());
+                    box.addEventListener('change', () => {
+                        canvasState.erIdentifying = box.checked;
+                        postCanvasPreferences();
+                        updateCanvasBar();
+                    });
+                    check.appendChild(box);
+                    check.appendChild(document.createTextNode('Identifying (solid line)'));
+                    check.addEventListener('click', (e) => e.stopPropagation());
+                    menu.appendChild(check);
+                    break;
+                }
+                case 'class-stereotype':
+                    addMenuItem(menu, 'No stereotype', !canvasState.classStereotype, choose(() => { canvasState.classStereotype = null; openClassForm(); }));
+                    CLASS_STEREOTYPES.forEach(value => addMenuItem(menu, `«${value}»`, canvasState.classStereotype === value,
+                        choose(() => { canvasState.classStereotype = value; openClassForm(); })));
+                    break;
+                case 'class-member':
+                    addMenuItem(menu, 'Field', !canvasState.memberIsMethod, choose(() => { canvasState.memberIsMethod = false; openMemberForm(); }));
+                    addMenuItem(menu, 'Method', canvasState.memberIsMethod, choose(() => { canvasState.memberIsMethod = true; openMemberForm(); }));
+                    break;
+                case 'class-relation':
+                    CLASS_RELATIONS.forEach(value => addMenuItem(menu, CLASS_RELATION_LABELS[value], canvasState.classRelation === value, choose(() => {
+                        canvasState.classRelation = value;
+                        postCanvasPreferences();
+                        setCanvasTool('relate');
+                    })));
+                    break;
+                default:
+                    return;
+            }
+            menu.querySelectorAll('button').forEach(b => { if (!b.hasAttribute('data-value')) b.setAttribute('data-value', b.textContent); });
+            const rect = anchor.getBoundingClientRect();
+            menu.style.left = Math.round(Math.min(rect.left, window.innerWidth - 200)) + 'px';
+            menu.style.top = Math.round(rect.bottom + 6) + 'px';
+            menu.hidden = false;
+            const checked = menu.querySelector('[aria-checked="true"]') || menu.querySelector('button');
+            if (checked) checked.focus({ preventScroll: true });
+        }
+
+        // ---- inline forms (openCanvasForm) ----
+        // spec: { kind, title, d, submitLabel, fields: [{ name, label, type: 'text'|'select'|'checkbox'|'chips',
+        //         value, options: [[value, label]], maxLength, placeholder, validate(value, values) → error|null }],
+        //         x?, y?, build(values) → host message, after?(values) }
+        function getCanvasForm() { return document.getElementById('mdd-canvas-form'); }
+
+        function openCanvasForm(spec) {
+            const form = getCanvasForm();
+            if (!form || !spec || !canvasState.enabled) return false;
+            closeCanvasMenu();
+            closeCanvasPrompt();
+            form.replaceChildren();
+            form.setAttribute('data-form', spec.kind);
+            form.setAttribute('aria-label', spec.title);
+            const title = document.createElement('div');
+            title.className = 'mdd-canvas-form-title';
+            title.textContent = spec.title;
+            form.appendChild(title);
+            spec.fields.forEach(field => {
+                let wrapper;
+                if (field.type === 'checkbox') {
+                    wrapper = document.createElement('label');
+                    wrapper.className = 'mdd-canvas-form-field mdd-canvas-form-check';
+                    const box = document.createElement('input');
+                    box.type = 'checkbox';
+                    box.name = field.name;
+                    box.checked = !!field.value;
+                    wrapper.appendChild(box);
+                    const text = document.createElement('span');
+                    text.textContent = field.label;
+                    wrapper.appendChild(text);
+                } else if (field.type === 'chips') {
+                    wrapper = document.createElement('div');
+                    wrapper.className = 'mdd-canvas-form-field';
+                    const text = document.createElement('span');
+                    text.textContent = field.label;
+                    wrapper.appendChild(text);
+                    const chips = document.createElement('div');
+                    chips.className = 'mdd-canvas-form-chips';
+                    chips.setAttribute('role', 'group');
+                    chips.setAttribute('aria-label', field.label);
+                    chips.setAttribute('data-name', field.name);
+                    const selected = Array.isArray(field.value) ? field.value : [];
+                    field.options.forEach(([value, label]) => {
+                        const chip = document.createElement('button');
+                        chip.type = 'button';
+                        chip.setAttribute('data-chip', value);
+                        chip.setAttribute('aria-pressed', String(selected.includes(value)));
+                        chip.textContent = label;
+                        chip.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true'));
+                        });
+                        chips.appendChild(chip);
+                    });
+                    wrapper.appendChild(chips);
+                } else {
+                    wrapper = document.createElement('label');
+                    wrapper.className = 'mdd-canvas-form-field';
+                    const text = document.createElement('span');
+                    text.textContent = field.label;
+                    wrapper.appendChild(text);
+                    let input;
+                    if (field.type === 'select') {
+                        input = document.createElement('select');
+                        field.options.forEach(([value, label]) => {
+                            const option = document.createElement('option');
+                            option.value = value;
+                            option.textContent = label;
+                            input.appendChild(option);
+                        });
+                        input.value = field.value || field.options[0][0];
+                    } else {
+                        input = document.createElement('input');
+                        input.type = 'text';
+                        input.spellcheck = false;
+                        input.autocomplete = 'off';
+                        if (field.maxLength) input.maxLength = field.maxLength;
+                        if (field.placeholder) input.placeholder = field.placeholder;
+                        input.value = field.value || '';
+                        input.addEventListener('input', () => {
+                            input.removeAttribute('aria-invalid');
+                            const error = form.querySelector(`.mdd-canvas-form-error[data-error-for="${field.name}"]`);
+                            if (error) error.textContent = '';
+                        });
+                    }
+                    input.name = field.name;
+                    wrapper.appendChild(input);
+                }
+                form.appendChild(wrapper);
+                const error = document.createElement('div');
+                error.className = 'mdd-canvas-form-error';
+                error.setAttribute('data-error-for', field.name);
+                error.setAttribute('aria-live', 'assertive');
+                form.appendChild(error);
+            });
+            const actions = document.createElement('div');
+            actions.className = 'mdd-canvas-form-actions';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'cancel';
+            cancel.textContent = 'Cancel';
+            const ok = document.createElement('button');
+            ok.type = 'submit';
+            ok.className = 'ok';
+            ok.textContent = spec.submitLabel || 'Add';
+            actions.appendChild(cancel);
+            actions.appendChild(ok);
+            form.appendChild(actions);
+
+            canvasState.form = { kind: spec.kind, d: spec.d | 0, spec: spec };
+            form.hidden = false;
+            const width = form.offsetWidth || 320;
+            const height = form.offsetHeight || 160;
+            let x = spec.x, y = spec.y;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                const bar = getCanvasBar();
+                const rect = bar && !bar.hidden ? bar.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, bottom: 12 };
+                x = rect.left + rect.width / 2 - width / 2;
+                y = rect.bottom + 2;
+            }
+            form.style.left = Math.round(Math.max(8, Math.min(x, window.innerWidth - width - 8))) + 'px';
+            form.style.top = Math.round(Math.max(8, Math.min(y + 8, window.innerHeight - height - 8))) + 'px';
+            const first = form.querySelector('input[type="text"], select, input, button');
+            if (first) first.focus({ preventScroll: true });
+            updateCanvasBar();
+            return true;
+        }
+
+        function closeCanvasForm() {
+            const form = getCanvasForm();
+            const wasOpen = !!canvasState.form;
+            canvasState.form = null;
+            if (form && !form.hidden) {
+                form.hidden = true;
+                form.replaceChildren();
+            }
+            return wasOpen;
+        }
+
+        function readCanvasForm(form, spec) {
+            const values = {};
+            spec.fields.forEach(field => {
+                if (field.type === 'chips') {
+                    values[field.name] = Array.from(form.querySelectorAll(`.mdd-canvas-form-chips[data-name="${field.name}"] button[aria-pressed="true"]`))
+                        .map(chip => chip.getAttribute('data-chip'));
+                    return;
+                }
+                const input = form.querySelector(`[name="${field.name}"]`);
+                if (!input) return;
+                values[field.name] = field.type === 'checkbox' ? input.checked : field.type === 'select' ? input.value : input.value.trim();
+            });
+            return values;
+        }
+
+        // Validates (same rules as the C# services; the host stays authoritative) and posts. False when invalid.
+        function submitCanvasForm() {
+            const state = canvasState.form;
+            const form = getCanvasForm();
+            if (!state || !form) return false;
+            const spec = state.spec;
+            const values = readCanvasForm(form, spec);
+            let firstInvalid = null;
+            spec.fields.forEach(field => {
+                const message = field.validate ? field.validate(values[field.name], values) : null;
+                const error = form.querySelector(`.mdd-canvas-form-error[data-error-for="${field.name}"]`);
+                if (error) error.textContent = message || '';
+                const input = form.querySelector(`[name="${field.name}"]`);
+                if (input && input.type === 'text') {
+                    if (message) input.setAttribute('aria-invalid', 'true');
+                    else input.removeAttribute('aria-invalid');
+                }
+                if (message && !firstInvalid) firstInvalid = input || form.querySelector(`.mdd-canvas-form-chips[data-name="${field.name}"] button`);
+            });
+            if (firstInvalid) {
+                firstInvalid.focus({ preventScroll: true });
+                return false;
+            }
+            const message = spec.build(values);
+            if (!message) return false;
+            postToHost(message);
+            closeCanvasForm();
+            if (spec.after) spec.after(values);
+            updateCanvasBar();
+            return true;
+        }
+
+        function installCanvasForm() {
+            const form = getCanvasForm();
+            if (!form) return;
+            form.addEventListener('submit', (e) => { e.preventDefault(); submitCanvasForm(); });
+            form.addEventListener('click', (e) => {
+                const button = e.target instanceof Element ? e.target.closest('button.cancel') : null;
+                if (button) { e.preventDefault(); closeCanvasForm(); updateCanvasBar(); }
+            });
+            form.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !(e.target instanceof HTMLButtonElement)) {
+                    e.preventDefault();
+                    submitCanvasForm();
+                } else if (e.key === 'Tab') {
+                    const items = Array.from(form.querySelectorAll('input, select, button')).filter(el => !el.disabled);
+                    if (items.length === 0) return;
+                    const first = items[0], last = items[items.length - 1];
+                    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+                }
+            });
+        }
+
+        // ---- validation helpers (mirror MermaidExtendedCanvasEditService) ----
+        function requiredName(value, pattern, rule, what) {
+            if (!value) return `Enter ${what}`;
+            if (value.length > CANVAS_MAX_NAME) return `Use at most ${CANVAS_MAX_NAME} characters`;
+            if (!pattern.test(value)) return rule;
+            return null;
+        }
+
+        function optionalText(max) {
+            return value => (value && value.length > max ? `Use at most ${max} characters` : null);
+        }
+
+        function mapNames(d, listName, key) {
+            const item = canvasMapItem(d);
+            return item && Array.isArray(item[listName]) ? item[listName].filter(x => x && typeof x[key] === 'string').map(x => x[key]) : [];
+        }
+
+        function taggedNames(d, attribute) {
+            const svg = findCanvasSvg(d);
+            return svg ? Array.from(svg.querySelectorAll('[' + attribute + ']')).map(el => el.getAttribute(attribute)) : [];
+        }
+
+        function bareClassName(name) {
+            const tilde = name.indexOf('~');
+            return tilde >= 0 ? name.slice(0, tilde) : name;
+        }
+
+        // ---- sequence forms ----
+        function openParticipantForm() {
+            const current = currentCanvasDiagram();
+            if (current.family !== 'sequence') return false;
+            const d = current.d;
+            const existing = new Set(mapNames(d, 'participants', 'id').concat(taggedNames(d, 'data-canvas-participant')));
+            return openCanvasForm({
+                kind: 'participant', title: canvasState.participantKind === 'actor' ? 'Add actor' : 'Add participant', d: d, submitLabel: 'Add',
+                fields: [
+                    { name: 'id', label: 'Id', type: 'text', maxLength: CANVAS_MAX_NAME, placeholder: 'e.g. Alice',
+                        validate: value => requiredName(value, CANVAS_NAME_RULES.participant, 'Use letters, digits and _ (start with a letter or _)', 'an id')
+                            || (SEQ_RESERVED_IDS.has(value.toLowerCase()) ? `'${value}' is a reserved word in Mermaid` : null)
+                            || (existing.has(value) ? `Participant '${value}' already exists` : null) },
+                    { name: 'alias', label: 'Alias (optional)', type: 'text', maxLength: 200, placeholder: 'Shown instead of the id', validate: optionalText(200) },
+                    { name: 'kind', label: 'Kind', type: 'select', value: canvasState.participantKind, options: [['participant', 'Participant'], ['actor', 'Actor']] }
+                ],
+                build: values => {
+                    const message = Object.assign({ type: 'canvasSeqAddParticipant' }, canvasMessageBase(d), { id: values.id, kind: values.kind === 'actor' ? 'actor' : 'participant' });
+                    if (values.alias) message.alias = values.alias;
+                    return message;
+                },
+                after: values => { canvasState.participantKind = values.kind === 'actor' ? 'actor' : 'participant'; }
+            });
+        }
+
+        function openEditMessageForm() {
+            const selection = canvasState.selection;
+            if (!selection || selection.kind !== 'message') return false;
+            const item = canvasMapItem(selection.d);
+            const entry = item && Array.isArray(item.messages) ? item.messages.find(m => m && m.i === selection.i) : null;
+            const d = selection.d, index = selection.i | 0;
+            return openCanvasForm({
+                kind: 'editMessage', title: entry ? `Edit label: ${entry.from} ${entry.arrow} ${entry.to}` : 'Edit message label', d: d, submitLabel: 'Save',
+                fields: [{ name: 'label', label: 'Label', type: 'text', maxLength: 500, value: entry ? String(entry.label || '') : '', validate: optionalText(500) }],
+                build: values => Object.assign({ type: 'canvasSeqEditMessage' }, canvasMessageBase(d), { messageIndex: index, label: values.label || '' })
+            });
+        }
+
+        function openExtendedConnectForm(family, d, from, to, clientX, clientY) {
+            const done = () => {
+                canvasState.connectFrom = null;
+                clearCanvasSourceMark();
+            };
+            if (family === 'sequence') {
+                return openCanvasForm({
+                    kind: 'message', title: `Message ${from} ${canvasState.seqArrow} ${to}`, d: d, submitLabel: 'Add', x: clientX, y: clientY,
+                    fields: [{ name: 'label', label: 'Label (optional)', type: 'text', maxLength: 500, validate: optionalText(500) }],
+                    build: values => {
+                        const message = Object.assign({ type: 'canvasSeqAddMessage' }, canvasMessageBase(d), { fromId: from, toId: to, arrow: canvasState.seqArrow });
+                        if (values.label) message.label = values.label;
+                        return message;
+                    },
+                    after: done
+                });
+            }
+            if (family === 'er') {
+                return openCanvasForm({
+                    kind: 'erRelationship', title: `${from} ${erCardinalityGlyph()} ${to}`, d: d, submitLabel: 'Relate', x: clientX, y: clientY,
+                    fields: [{ name: 'label', label: 'Label (optional)', type: 'text', maxLength: 200, validate: optionalText(200) }],
+                    build: values => {
+                        const message = Object.assign({ type: 'canvasErConnect' }, canvasMessageBase(d), {
+                            left: from, right: to, leftCardinality: canvasState.erLeft, rightCardinality: canvasState.erRight, identifying: !!canvasState.erIdentifying
+                        });
+                        if (values.label) message.label = values.label;
+                        return message;
+                    },
+                    after: done
+                });
+            }
+            return openCanvasForm({
+                kind: 'classRelationship', title: `${from} ${CLASS_RELATION_GLYPHS[canvasState.classRelation]} ${to} (${canvasState.classRelation})`, d: d, submitLabel: 'Relate', x: clientX, y: clientY,
+                fields: [{ name: 'label', label: 'Label (optional)', type: 'text', maxLength: 200, validate: optionalText(200) }],
+                build: values => {
+                    const message = Object.assign({ type: 'canvasClassConnect' }, canvasMessageBase(d), { fromClass: from, toClass: to, relation: canvasState.classRelation });
+                    if (values.label) message.label = values.label;
+                    return message;
+                },
+                after: done
+            });
+        }
+
+        // ---- ER forms ----
+        function openEntityForm() {
+            const current = currentCanvasDiagram();
+            if (current.family !== 'er') return false;
+            const d = current.d;
+            const existing = new Set(mapNames(d, 'entities', 'name').concat(taggedNames(d, 'data-canvas-entity')));
+            return openCanvasForm({
+                kind: 'entity', title: 'Add entity', d: d, submitLabel: 'Add',
+                fields: [{ name: 'name', label: 'Name', type: 'text', maxLength: CANVAS_MAX_NAME, placeholder: 'e.g. CUSTOMER',
+                    validate: value => requiredName(value, CANVAS_NAME_RULES.entity, 'Use letters, digits, _ and - (start with a letter)', 'a name')
+                        || (existing.has(value) ? `Entity '${value}' already exists` : null) }],
+                build: values => Object.assign({ type: 'canvasErAddEntity' }, canvasMessageBase(d), { name: values.name })
+            });
+        }
+
+        function openAttributeForm() {
+            const selection = canvasState.selection;
+            if (!selection || selection.kind !== 'entity') return false;
+            const d = selection.d, entity = selection.id;
+            const item = canvasMapItem(d);
+            const record = item && Array.isArray(item.entities) ? item.entities.find(e => e && e.name === entity) : null;
+            const names = new Set(record && Array.isArray(record.attributes) ? record.attributes.map(a => String(a).trim().split(/\s+/).pop()) : []);
+            return openCanvasForm({
+                kind: 'attribute', title: `Add attribute to ${entity}`, d: d, submitLabel: 'Add',
+                fields: [
+                    { name: 'dataType', label: 'Type', type: 'text', maxLength: CANVAS_MAX_NAME, placeholder: 'e.g. string',
+                        validate: value => requiredName(value, CANVAS_NAME_RULES.attributeType, 'Types use letters, digits and _()[],.- (start with a letter)', 'a type') },
+                    { name: 'name', label: 'Name', type: 'text', maxLength: CANVAS_MAX_NAME, placeholder: 'e.g. email',
+                        validate: value => requiredName(value, CANVAS_NAME_RULES.attributeName, 'Names use letters, digits, _ and - (start with a letter, _ or *)', 'a name')
+                            || (names.has(value) ? `Attribute '${value}' already exists` : null) },
+                    { name: 'keys', label: 'Keys', type: 'chips', options: ER_KEY_TYPES.map(k => [k, k]), value: [] },
+                    { name: 'comment', label: 'Comment (optional)', type: 'text', maxLength: 200, validate: optionalText(200) }
+                ],
+                build: values => {
+                    const message = Object.assign({ type: 'canvasErAddAttribute' }, canvasMessageBase(d), { entity: entity, dataType: values.dataType, name: values.name });
+                    const keys = ER_KEY_TYPES.filter(k => (values.keys || []).includes(k));
+                    if (keys.length > 0) message.keyType = keys.join(', ');
+                    if (values.comment) message.comment = values.comment;
+                    return message;
+                }
+            });
+        }
+
+        // ---- class forms ----
+        function openClassForm() {
+            const current = currentCanvasDiagram();
+            if (current.family !== 'class') return false;
+            const d = current.d;
+            const existing = new Set(mapNames(d, 'classes', 'name').concat(taggedNames(d, 'data-canvas-class')));
+            const stereotype = canvasState.classStereotype;
+            return openCanvasForm({
+                kind: 'class', title: stereotype ? `Add class «${stereotype}»` : 'Add class', d: d, submitLabel: 'Add',
+                fields: [{ name: 'name', label: 'Name', type: 'text', maxLength: CANVAS_MAX_NAME, placeholder: 'e.g. OrderService or List~T~',
+                    validate: value => requiredName(value, CANVAS_NAME_RULES.className, 'Use letters, digits and _ (start with a letter); generics as Name~T~', 'a name')
+                        || (existing.has(bareClassName(value)) ? `Class '${bareClassName(value)}' already exists` : null) }],
+                build: values => {
+                    const message = Object.assign({ type: 'canvasClassAdd' }, canvasMessageBase(d), { name: values.name });
+                    if (stereotype) message.stereotype = stereotype;
+                    return message;
+                }
+            });
+        }
+
+        function openMemberForm() {
+            const selection = canvasState.selection;
+            if (!selection || selection.kind !== 'class') return false;
+            const d = selection.d, className = selection.id;
+            return openCanvasForm({
+                kind: 'member', title: `Add ${canvasState.memberIsMethod ? 'method' : 'field'} to ${className}`, d: d, submitLabel: 'Add',
+                fields: [
+                    { name: 'visibility', label: 'Visibility', type: 'select', value: '+', options: [['+', '+ public'], ['-', '- private'], ['#', '# protected'], ['~', '~ package']] },
+                    { name: 'signature', label: 'Signature', type: 'text', maxLength: 200, placeholder: canvasState.memberIsMethod ? 'e.g. save(order) bool' : 'e.g. String name',
+                        validate: (value, values) => {
+                            if (!value) return 'Enter a member signature';
+                            if (value.length > 200) return 'Use at most 200 characters';
+                            if (/[{}\r\n]/.test(value)) return "Signatures can't contain { or }";
+                            if (!values.isMethod && value.includes('(')) return "Fields can't contain parentheses";
+                            return null;
+                        } },
+                    { name: 'isMethod', label: 'Method', type: 'checkbox', value: canvasState.memberIsMethod }
+                ],
+                build: values => Object.assign({ type: 'canvasClassAddMember' }, canvasMessageBase(d), {
+                    className: className, visibility: MEMBER_VISIBILITIES.includes(values.visibility) ? values.visibility : '+',
+                    signature: values.signature, isMethod: !!values.isMethod
+                }),
+                after: values => { canvasState.memberIsMethod = !!values.isMethod; }
+            });
+        }
 
         // ------------------------------------------------------------------
         // v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff)

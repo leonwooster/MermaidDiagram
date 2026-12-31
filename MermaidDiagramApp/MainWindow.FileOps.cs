@@ -243,6 +243,9 @@ namespace MermaidDiagramApp
             // Search and Diagrams sidebar views follow saved files (MainWindow.QuickOpen.cs / DiagramIndex.cs)
             RerunWorkspaceSearchIfActive();
             RefreshDiagramIndex();
+
+            // Workspace Explorer badges and broken links follow saved workspace files (MainWindow.WorkspaceExplorer.cs)
+            UpdateWorkspaceExplorerFile(filePath, content);
             await _fileOperationsService.AddRecentFileAsync(filePath);
             PopulateRecentFilesMenu();
             return true;

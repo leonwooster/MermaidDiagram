@@ -34,6 +34,14 @@ namespace MermaidDiagramApp.Services.Logging
             return result;
         }
 
+        /// <summary>
+        /// Pattern-based secret redaction for log text (API keys, bearer tokens, credential headers,
+        /// query parameters and JSON properties; spec §3.1.6). Delegates to
+        /// <see cref="AiSecretRedactor.RedactPatterns"/>. Returns an empty string for null input and
+        /// never throws. Unlike <see cref="Sanitize"/> it does not truncate or touch SVG markup.
+        /// </summary>
+        public static string RedactSecrets(string? text) => AiSecretRedactor.RedactPatterns(text);
+
         // A complete <svg>...</svg> element, or an unterminated one running to the end of the text.
         [GeneratedRegex(@"<svg\b[\s\S]*?(?:</svg\s*>|$)", RegexOptions.IgnoreCase)]
         private static partial Regex SvgRegex();

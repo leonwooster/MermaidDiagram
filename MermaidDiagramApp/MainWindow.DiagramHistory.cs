@@ -329,6 +329,7 @@ namespace MermaidDiagramApp
             DiagramHistoryRestoreButton.IsEnabled = canRestore;
             DiagramHistoryRestoreDiagramMenuItem.IsEnabled = canRestore && pair?.BeforeCode != null;
             DiagramHistoryExportButton.IsEnabled = pair != null;
+            DiagramHistoryPrSummaryButton.IsEnabled = pair != null;
 
             if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
 
@@ -636,6 +637,118 @@ namespace MermaidDiagramApp
                 ShowToast("The diff could not be exported");
             }
         }
+
+        #region PR Summary (v1.7)
+
+        /// <summary>PR Summary (default action): copies the PR Markdown of the selected Before / After.</summary>
+        private void DiagramHistoryPrSummaryButton_Click(SplitButton sender, SplitButtonClickEventArgs args) => _ = CopyDiagramHistoryPrSummaryAsync();
+
+        private void DiagramHistoryPrCopy_Click(object sender, RoutedEventArgs e) => _ = CopyDiagramHistoryPrSummaryAsync();
+
+        /// <summary>
+        /// A one-file PR report from the history's loaded Before / After texts (no git re-run), the
+        /// same Markdown as <c>--diff-pr</c>. Null when no history is open.
+        /// </summary>
+        private async Task<PrDiffReport?> BuildDiagramHistoryPrReportAsync()
+        {
+            if (!_isDiagramHistoryOpen || _diagramHistoryLocation == null) return null;
+            var ct = _diagramHistoryCts?.Token ?? CancellationToken.None;
+            var beforeTag = SelectedComboTag(DiagramHistoryBeforeComboBox);
+            var afterTag = SelectedComboTag(DiagramHistoryAfterComboBox) ?? DiagramHistoryWorking;
+            var before = await GetDiagramHistoryTextAsync(beforeTag, ct);
+            var after = await GetDiagramHistoryTextAsync(afterTag, ct);
+
+            string? HashOf(string? tag) => _diagramHistoryCommits.FirstOrDefault(c => c.Hash == tag)?.Hash;
+            var afterIsCommit = HashOf(afterTag) != null;
+            return BuildSingleFilePrReport(
+                _diagramHistoryLocation.RepositoryRoot,
+                _diagramHistoryLocation.RelativePath,
+                DescribeDiagramHistorySide(beforeTag),
+                HashOf(beforeTag),
+                afterIsCommit ? DescribeDiagramHistorySide(afterTag) : null,
+                HashOf(afterTag),
+                before == null ? null : NormalizeNewlines(before),
+                after == null ? null : NormalizeNewlines(after));
+        }
+
+        private async Task CopyDiagramHistoryPrSummaryAsync()
+        {
+            try
+            {
+                var report = await BuildDiagramHistoryPrReportAsync();
+                if (report == null) return;
+                var markdown = PrDiffReportBuilder.BuildMarkdown(report);
+                if (!await _clipboardService.CopyTextToClipboardAsync(markdown))
+                {
+                    ShowToast("The PR summary could not be copied");
+                    return;
+                }
+                var changed = report.Totals.DiagramsChanged;
+                ShowToast(changed == 0
+                    ? "PR summary copied (no diagram changes)"
+                    : $"PR summary copied ({changed} {(changed == 1 ? "diagram" : "diagrams")} changed)");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"PR summary failed: {ex.Message}", ex);
+                ShowToast("The PR summary could not be created");
+            }
+        }
+
+        /// <summary>
+        /// Save Markdown + SVG…: pr-diagram-diff.md in a chosen folder, with the diff overlay's
+        /// before / after SVGs of the selected diagram (window.getDiagramDiffSvgs) in diagrams/.
+        /// </summary>
+        private async void DiagramHistoryPrSave_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var report = await BuildDiagramHistoryPrReportAsync();
+                var pair = SelectedDiagramHistoryPair;
+                if (report == null) return;
+
+                var folder = await PickBatchFolderAsync("DiagramHistoryPrSummary");
+                if (folder == null) return;
+
+                var svgPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+                var file = report.Files.FirstOrDefault();
+                if (file != null && pair != null && file.Diagrams.Any(d => d.Index == pair.Index)
+                    && _isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+                {
+                    var json = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(
+                        "JSON.stringify(window.getDiagramDiffSvgs ? window.getDiagramDiffSvgs() : {})");
+                    var inner = JsonSerializer.Deserialize<string>(json);
+                    if (!string.IsNullOrEmpty(inner))
+                    {
+                        using var doc = JsonDocument.Parse(inner);
+                        foreach (var (name, side) in new[] { ("before", PrDiffSide.Before), ("after", PrDiffSide.After) })
+                        {
+                            if (!doc.RootElement.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String) continue;
+                            var svg = value.GetString();
+                            if (string.IsNullOrWhiteSpace(svg)) continue;
+                            var relative = PrDiffReportBuilder.SvgFileName(file.Path, pair.Index, side);
+                            var target = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+                            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                            await File.WriteAllTextAsync(target, svg, new UTF8Encoding(false));
+                            svgPaths[PrDiffReportBuilder.SvgKey(file.Path, pair.Index, side)] = relative;
+                        }
+                    }
+                }
+
+                var markdown = PrDiffReportBuilder.BuildMarkdown(report, new PrDiffReportOptions { SvgPaths = svgPaths.Count > 0 ? svgPaths : null });
+                var markdownPath = Path.Combine(folder, PrDiffReportBuilder.MarkdownFileName);
+                await File.WriteAllTextAsync(markdownPath, markdown, new UTF8Encoding(false));
+                _logger.LogInformation($"PR summary saved to {markdownPath} ({svgPaths.Count} SVG)");
+                ShowStatusNote("PR summary saved", folderToOpen: folder);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"PR summary save failed: {ex.Message}", ex);
+                ShowToast("The PR summary could not be saved");
+            }
+        }
+
+        #endregion
 
         private string DiffFileNamePart(string? tag) => tag switch
         {

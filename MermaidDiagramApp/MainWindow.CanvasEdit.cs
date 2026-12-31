@@ -59,10 +59,24 @@ namespace MermaidDiagramApp
                 {
                     ["shape"] = _canvasSettings.LoadDefaultShape().ToString().ToLowerInvariant(),
                     ["edgeStyle"] = _canvasSettings.LoadEdgeStyle().ToString().ToLowerInvariant(),
-                    ["firstUse"] = firstUse
+                    ["firstUse"] = firstUse,
+                    // v1.7 sequence / ER / class tool defaults (MainWindow.CanvasEditExtended.cs)
+                    ["seqArrow"] = _canvasSettings.LoadSeqArrow(),
+                    ["erLeft"] = ExtendedCanvasWebMessages.GetErCardinalityName(_canvasSettings.LoadErLeft()),
+                    ["erRight"] = ExtendedCanvasWebMessages.GetErCardinalityName(_canvasSettings.LoadErRight()),
+                    ["erIdentifying"] = _canvasSettings.LoadErIdentifying(),
+                    ["classRelation"] = ExtendedCanvasWebMessages.GetClassRelationName(_canvasSettings.LoadClassRelation())
                 });
                 await PreviewBrowser.ExecuteScriptAsync(
                     $"window.setCanvasEdit && window.setCanvasEdit({(enabled ? "true" : "false")}, {options})");
+
+                // The render payload's canvasMap is only built while Canvas Edit is on: re-render once
+                // so the page can tag sequence / ER / class elements
+                if (enabled)
+                {
+                    _lastPreviewedCode = null;
+                    SchedulePreviewRender();
+                }
             }
             catch (Exception ex)
             {
@@ -82,9 +96,14 @@ namespace MermaidDiagramApp
         private void HandleCanvasPreferences(WebMessage message)
         {
             var prefs = CanvasWebMessages.ReadPreferences(message);
-            if (prefs == null) return;
-            if (MermaidCanvasEditService.TryParseShape(prefs.Shape, out var shape)) _canvasSettings.SaveDefaultShape(shape);
-            if (MermaidCanvasEditService.TryParseEdgeStyle(prefs.EdgeStyle, out var style)) _canvasSettings.SaveEdgeStyle(style);
+            if (prefs != null)
+            {
+                if (MermaidCanvasEditService.TryParseShape(prefs.Shape, out var shape)) _canvasSettings.SaveDefaultShape(shape);
+                if (MermaidCanvasEditService.TryParseEdgeStyle(prefs.EdgeStyle, out var style)) _canvasSettings.SaveEdgeStyle(style);
+            }
+
+            // v1.7 sequence / ER / class tool preferences (same message, optional fields)
+            HandleExtendedCanvasPreferences(message);
         }
 
         /// <summary>The render payload's edge map (data-edge-* tags in the page); "[]" on any failure.</summary>

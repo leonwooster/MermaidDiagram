@@ -14,6 +14,31 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 1.7.0
+
+- **AI Diagram Copilot & Error Auto-Fixer** – **Tools > AI Diagram Copilot…** (`Ctrl+Shift+A`), **View > AI Copilot Panel** or the toolbar toggle opens a docked panel on the right with four modes: **Generate** a diagram from a description, **Explain** the diagram under the cursor, **Refactor** it ("group services by layer", "left-to-right", …) or **Fix Error**. Bring your own key for **OpenAI**, **Anthropic** or **Google Gemini**, or run fully offline with a local **Ollama** model. Every result is shown as a line diff, checked with Mermaid 13 and scanned for unsafe content before you click **Apply to Editor** (one undo step), **Insert in New Tab** or **Copy**. A **Fix with AI** button appears on preview error banners and in the status bar. Keys are stored encrypted with Windows DPAPI in `Data\ai-secrets.dat` (never in `settings.json`), cloud providers ask for consent before the first request, and a plain-text key from the old `ai-config.json` is migrated and removed automatically.
+- **Workspace Explorer & cross-file links** – the sidebar **Files** view becomes the **Explorer** (`Ctrl+Shift+B`, **View > Workspace Explorer**): an instant filter box, a diagram-count badge on every file and folder, a warning icon on files with broken links and a **Broken links** strip that lists each `file:line`, target and reason. Clicking a Markdown link or a Mermaid `click` node in the preview opens the linked `.md`/`.mmd` file in a tab and jumps to `#heading`, `#diagram-2` or `#L42`; web links ask before opening your browser, and links outside the workspace or with unsafe schemes are blocked. The preview itself never navigates away.
+- **Canvas editing for sequence, ER and class diagrams** – the Canvas Edit toolbar (`Ctrl+Shift+M`) now adapts to the diagram under the pointer. Sequence diagrams get **Participant/Actor**, **Message** (six arrow styles), **Edit Label** and **Delete**; ER diagrams get **Entity**, **Attribute** (type, name, PK/FK/UK, comment), **Relate** with both cardinalities and identifying/non-identifying lines; class diagrams get **Class** (with stereotypes), **Member** (field or method with visibility) and six **Relate** kinds. Small inline forms validate input, and every action is still one undo step in the source.
+- **Modern Diagram Studio** – **Tools > Modern Diagram Studio…** (`Ctrl+Shift+N`) is a gallery of ready-to-use **architecture**, **kanban**, **packet**, **block**, **sankey** and **timeline** templates with a live preview and editable code, an **Icons & Badges** tab and a **Snippet Builder** that generates valid lines from a small form. **Insert into Editor** always tells you where the code goes (a new ```` ```mermaid ```` fence at the cursor, or into the matching diagram); **Open in New Tab** starts a new file.
+- **PR diagram diff & CI drift check (`--diff-pr`)** – `MermaidDiagramApp.exe --diff-pr docs --base origin/main` lists every Mermaid diagram changed since a branch, tag or commit as a GitHub-ready Markdown comment (or JSON) with added, removed and modified nodes and edges, highlighted before/after sources and optional SVG images (`--svg`). Without `--base` it runs a **drift check**: diagrams marked with `<!-- mermaid-drift: source=src mode=class -->` (for example from **Generate from Folder…**, which can now add the marker) are regenerated from the code and compared, so CI fails with exit code `2` when a committed diagram no longer matches. **File > Export PR Diff Summary…** and **PR Summary** in the Diagram History bar do the same in the app. Git runs read-only, without a shell.
+
+New in `Data\settings.json`: `AiCopilot.*`, `Workspace.Explorer*`, `Workspace.BrokenLinksExpanded`, `Studio.*`, `PrDiff.*` and new `Canvas.*` tool keys. `session.json` is unchanged. API keys live only in the DPAPI-encrypted `Data\ai-secrets.dat`.
+
+### PR diagram diff on the command line in 1.7.0 (`--diff-pr`)
+
+```powershell
+MermaidDiagramApp.exe --diff-pr [<file|folder>] --base <ref> [--head <ref>] [--output <dir>] [--format markdown|json] [--fail-on-drift] [--svg]
+MermaidDiagramApp.exe --diff-pr [<file|folder>] [--source-dir <dir> [--mode auto|er|class|dependency|folder] [--diagram <n>]] [--output <dir>] [--format markdown|json] [--svg]
+
+# Diagrams changed in docs\ since origin/main, as a PR comment (report on stdout)
+MermaidDiagramApp.exe --diff-pr docs --base origin/main > pr-diagrams.md
+
+# Drift check of every marked diagram; exit code 2 when one is out of date
+MermaidDiagramApp.exe --diff-pr docs --output drift
+```
+
+Exit codes for `--diff-pr`: `0` clean, `1` invalid arguments or an error, `2` drift (or diagram changes with `--fail-on-drift`). They differ from `--export`, where `2` means an invalid command line.
+
 ## What's new in 1.6.0
 
 - **Canvas Edit toolbar** – **View > Canvas Edit Toolbar** (`Ctrl+Shift+M`) puts a small toolbar over the preview for flowcharts: **Add Node** (pick a shape: rectangle, rounded, decision, database or circle, then click a diagram and type a label), **Connect** two nodes (arrow, dotted or thick, with an optional edge label), **Shape** to change the selected node's shape and **Delete** (`Del`) a node with its edges or a single edge. Keys while it is on: `V` select, `N` add, `C` connect, `S` shape, `Esc` cancel. Every action edits the Mermaid source as one undo step (`Ctrl+Z` / `Ctrl+Y` work from the preview too); Mermaid still lays the diagram out. The Diagram Inspector popover gains **Shape**, **Connect to…** and **Delete node** for flowchart nodes.

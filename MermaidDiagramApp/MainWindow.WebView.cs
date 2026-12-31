@@ -86,6 +86,9 @@ namespace MermaidDiagramApp
                     // Current theme palette and the saved preview zoom before the first render
                     await ApplyPreviewAppearanceAsync();
 
+                    // v1.7 "Fix with AI" buttons on error banners follow AiCopilot.ShowFixButton
+                    await PushAiFixAvailableAsync();
+
                     // Files opened at startup are already in the editor (they load in parallel
                     // with WebView2 initialization); render whatever the active tab holds now.
                     _lastPreviewedCode = null;
@@ -144,6 +147,8 @@ namespace MermaidDiagramApp
                 // Single JSON message bridge for every JS -> C# message (ready, render results,
                 // forwarded shortcuts, click-to-navigate, diagram actions, logs).
                 coreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
+                coreWebView2.NavigationStarting += PreviewBrowser_NavigationStarting;
+                coreWebView2.NewWindowRequested += PreviewBrowser_NewWindowRequested;
 
                 // Handle navigation results (errors are logged; success double-checks readiness)
                 PreviewBrowser.NavigationCompleted += PreviewBrowser_NavigationCompleted;
@@ -449,6 +454,36 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(HandleCanvasExit);
                     break;
 
+                // v1.7 sequence / ER / class Canvas Edit (MainWindow.CanvasEditExtended.cs)
+                case WebMessageTypes.CanvasSeqAddParticipant: DispatcherQueue.TryEnqueue(() => HandleCanvasSeqAddParticipant(message)); break;
+                case WebMessageTypes.CanvasSeqAddMessage: DispatcherQueue.TryEnqueue(() => HandleCanvasSeqAddMessage(message)); break;
+                case WebMessageTypes.CanvasSeqEditMessage: DispatcherQueue.TryEnqueue(() => HandleCanvasSeqEditMessage(message)); break;
+                case WebMessageTypes.CanvasSeqDeleteParticipant: DispatcherQueue.TryEnqueue(() => HandleCanvasSeqDeleteParticipant(message)); break;
+                case WebMessageTypes.CanvasSeqDeleteMessage: DispatcherQueue.TryEnqueue(() => HandleCanvasSeqDeleteMessage(message)); break;
+                case WebMessageTypes.CanvasErAddEntity: DispatcherQueue.TryEnqueue(() => HandleCanvasErAddEntity(message)); break;
+                case WebMessageTypes.CanvasErAddAttribute: DispatcherQueue.TryEnqueue(() => HandleCanvasErAddAttribute(message)); break;
+                case WebMessageTypes.CanvasErConnect: DispatcherQueue.TryEnqueue(() => HandleCanvasErConnect(message)); break;
+                case WebMessageTypes.CanvasErDeleteEntity: DispatcherQueue.TryEnqueue(() => HandleCanvasErDeleteEntity(message)); break;
+                case WebMessageTypes.CanvasErDeleteRelationship: DispatcherQueue.TryEnqueue(() => HandleCanvasErDeleteRelationship(message)); break;
+                case WebMessageTypes.CanvasClassAdd: DispatcherQueue.TryEnqueue(() => HandleCanvasClassAdd(message)); break;
+                case WebMessageTypes.CanvasClassAddMember: DispatcherQueue.TryEnqueue(() => HandleCanvasClassAddMember(message)); break;
+                case WebMessageTypes.CanvasClassConnect: DispatcherQueue.TryEnqueue(() => HandleCanvasClassConnect(message)); break;
+                case WebMessageTypes.CanvasClassDelete: DispatcherQueue.TryEnqueue(() => HandleCanvasClassDelete(message)); break;
+                case WebMessageTypes.CanvasClassDeleteRelationship: DispatcherQueue.TryEnqueue(() => HandleCanvasClassDeleteRelationship(message)); break;
+
+                // v1.7 cross-file links (MainWindow.WorkspaceExplorer.cs) and AI Copilot (MainWindow.AiCopilot.cs)
+                case WebMessageTypes.WorkspaceNavigateLink:
+                    DispatcherQueue.TryEnqueue(() => HandleWorkspaceNavigateLink(message));
+                    break;
+
+                case WebMessageTypes.AiFixRequest:
+                    DispatcherQueue.TryEnqueue(() => HandleAiFixRequest(message));
+                    break;
+
+                case WebMessageTypes.MermaidValidation:
+                    DispatcherQueue.TryEnqueue(() => HandleMermaidValidation(message));
+                    break;
+
                 // v1.6 Git Diagram Diff & Timeline (MainWindow.DiagramHistory.cs)
                 case WebMessageTypes.DiagramDiffExit:
                     DispatcherQueue.TryEnqueue(CloseDiagramHistory);
@@ -693,6 +728,21 @@ namespace MermaidDiagramApp
                 case "M" when key.CtrlKey && key.ShiftKey && !key.AltKey:
                     // Canvas Edit toolbar (MainWindow.CanvasEdit.cs)
                     DispatcherQueue.TryEnqueue(ToggleCanvasEdit);
+                    break;
+
+                case "A" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // AI Copilot panel (MainWindow.AiCopilot.cs)
+                    DispatcherQueue.TryEnqueue(ToggleAiCopilot);
+                    break;
+
+                case "B" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Workspace Explorer (MainWindow.WorkspaceExplorer.cs)
+                    DispatcherQueue.TryEnqueue(ToggleWorkspaceExplorer);
+                    break;
+
+                case "N" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Modern Diagram Studio (MainWindow.DiagramStudio.cs)
+                    DispatcherQueue.TryEnqueue(() => _ = ShowModernDiagramStudioAsync());
                     break;
 
                 case "Z" when key.CtrlKey && !key.AltKey:

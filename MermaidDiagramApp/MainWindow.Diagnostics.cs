@@ -100,6 +100,10 @@ namespace MermaidDiagramApp
         private void UpdateDiagnosticIndicator()
         {
             var diagnostic = _activeDiagnostic;
+
+            // v1.7 "Fix with AI" next to the indicator: only with an error and AiCopilot.ShowFixButton on
+            StatusFixWithAiButton.Visibility = _activeDiagnostic != null && IsAiFixButtonEnabled() ? Visibility.Visible : Visibility.Collapsed;
+
             if (diagnostic == null)
             {
                 DiagnosticIndicatorButton.Visibility = Visibility.Collapsed;
