@@ -12,6 +12,7 @@
 //   MainWindow.Builder.cs       — Visual builder panel visibility and canvas wiring
 //   MainWindow.FindReplace.cs   — Find & Replace bar above the editor (Ctrl+F / Ctrl+H / F3)
 //   MainWindow.Outline.cs       — Collapsible Markdown outline rail (Ctrl+Shift+O)
+//   MainWindow.ViewLayout.cs    — Remembers the Outline / panel layout toggles across launches
 //   MainWindow.ScrollSync.cs    — Synchronized scrolling initialization and scroll-to-line
 //   MainWindow.MarkdownToWord.cs — Markdown-to-Word export dialogs and progress
 //   MainWindow.CommandLine.cs   — Opening files from the command line / Explorer / other instances
@@ -180,6 +181,9 @@ namespace MermaidDiagramApp
             InitializeFindReplace();
             InitializeOutline();
 
+            // Saved Outline / panel layout toggles, applied before any file is opened
+            RestoreViewLayout();
+
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
             {
@@ -237,6 +241,9 @@ namespace MermaidDiagramApp
             {
                 _logger.LogWarning($"Failed to save window state: {ex.Message}");
             }
+
+            // Outline / panel layout toggles (also saved on every change); picks up splitter drags
+            SaveViewLayout(captureSplitWidths: true);
 
             try
             {

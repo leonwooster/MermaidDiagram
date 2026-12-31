@@ -64,10 +64,14 @@ Write-Host "  dotnet:  $dotnet"
 Write-Host "  Output:  $OutputDir"
 Write-Host ""
 
-# Clean the output directory to ensure fresh timestamps on all files.
+# Clean the output directory to ensure fresh timestamps on all files. The Data folder is kept:
+# it holds the user's settings (Outline / panel layout toggles, etc.), recent files and logs
+# if the app has been run from this folder.
 if (Test-Path $OutputDir) {
-    Write-Host "  Cleaning previous output..." -ForegroundColor Yellow
-    Remove-Item "$OutputDir\*" -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "  Cleaning previous output (keeping Data\)..." -ForegroundColor Yellow
+    Get-ChildItem -Path $OutputDir -Force |
+        Where-Object { $_.Name -ne 'Data' } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 & $dotnet publish $project `

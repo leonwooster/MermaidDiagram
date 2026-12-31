@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace MermaidDiagramApp.Services
 {
     /// <summary>
@@ -10,5 +12,16 @@ namespace MermaidDiagramApp.Services
 
         /// <summary>Sets a value by key and persists it.</summary>
         void Set(string key, object value);
+
+        /// <summary>
+        /// Sets several values. Stores that persist to disk override this to write only once.
+        /// </summary>
+        void SetMany(IEnumerable<KeyValuePair<string, object>> values)
+        {
+            foreach (var pair in values)
+            {
+                Set(pair.Key, pair.Value);
+            }
+        }
     }
 }

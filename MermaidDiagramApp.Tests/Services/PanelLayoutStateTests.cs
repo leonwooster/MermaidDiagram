@@ -260,4 +260,49 @@ public class PanelLayoutStateTests
     }
 
     #endregion
+
+    #region Restore (saved layout at startup)
+
+    [Theory]
+    [InlineData(PanelLayoutMode.Split)]
+    [InlineData(PanelLayoutMode.EditorOnly)]
+    [InlineData(PanelLayoutMode.PreviewOnly)]
+    public void Restore_SetsModeAndSplitWidths(PanelLayoutMode mode)
+    {
+        var state = new PanelLayoutState();
+
+        state.Restore(mode, PanelWidth.Star(4), PanelWidth.Star(6));
+
+        Assert.Equal(mode, state.Mode);
+        Assert.Equal(PanelWidth.Star(4), state.SplitEditorWidth);
+        Assert.Equal(PanelWidth.Star(6), state.SplitPreviewWidth);
+    }
+
+    [Fact]
+    public void Restore_UndefinedMode_FallsBackToSplit()
+    {
+        var state = new PanelLayoutState();
+        state.SetMode(PanelLayoutMode.EditorOnly, Editor, Preview);
+
+        state.Restore((PanelLayoutMode)42, Editor, Preview);
+
+        Assert.Equal(PanelLayoutMode.Split, state.Mode);
+    }
+
+    [Theory]
+    [InlineData(0, 6, PanelWidthUnit.Star)]
+    [InlineData(4, 0, PanelWidthUnit.Pixel)]
+    [InlineData(0, 0, PanelWidthUnit.Auto)]
+    public void Restore_UnusableSplitWidths_KeepsDefaults(double editor, double preview, PanelWidthUnit unit)
+    {
+        var state = new PanelLayoutState();
+
+        state.Restore(PanelLayoutMode.PreviewOnly, new PanelWidth(editor, unit), new PanelWidth(preview, unit));
+
+        Assert.Equal(PanelLayoutMode.PreviewOnly, state.Mode);
+        Assert.Equal(PanelLayoutState.DefaultEditorWidth, state.SplitEditorWidth);
+        Assert.Equal(PanelLayoutState.DefaultPreviewWidth, state.SplitPreviewWidth);
+    }
+
+    #endregion
 }

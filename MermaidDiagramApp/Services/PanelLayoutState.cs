@@ -180,6 +180,23 @@ namespace MermaidDiagramApp.Services
         }
 
         /// <summary>
+        /// Puts the state back to a previously saved mode and split widths (app startup).
+        /// Unknown modes fall back to Split; collapsed or Auto split widths are ignored and the
+        /// current split widths are kept.
+        /// </summary>
+        public void Restore(PanelLayoutMode mode, PanelWidth splitEditorWidth, PanelWidth splitPreviewWidth)
+        {
+            Mode = Enum.IsDefined(mode) ? mode : PanelLayoutMode.Split;
+
+            if (splitEditorWidth.Unit != PanelWidthUnit.Auto && splitPreviewWidth.Unit != PanelWidthUnit.Auto
+                && !splitEditorWidth.IsCollapsed && !splitPreviewWidth.IsCollapsed)
+            {
+                SplitEditorWidth = splitEditorWidth;
+                SplitPreviewWidth = splitPreviewWidth;
+            }
+        }
+
+        /// <summary>
         /// Advances to the next mode in the cycle and returns it.
         /// </summary>
         public PanelLayoutMode Cycle(PanelWidth currentEditorWidth, PanelWidth currentPreviewWidth)

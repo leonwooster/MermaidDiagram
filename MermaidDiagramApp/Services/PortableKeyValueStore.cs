@@ -56,27 +56,81 @@ namespace MermaidDiagramApp.Services
             return false;
         }
 
-        /// <summary>Sets a value by key and persists the store to disk.</summary>
+        /// <summary>Sets a value by key and persists the store to disk (skipped if unchanged).</summary>
         public void Set(string key, object value)
         {
             lock (_gate)
             {
-                var json = JsonSerializer.SerializeToElement(value);
-                _values[key] = json;
-                Save();
+                if (SetInMemory(key, value))
+                {
+                    Save();
+                }
             }
         }
 
+        /// <summary>Sets several values and persists the store with a single write.</summary>
+        public void SetMany(IEnumerable<KeyValuePair<string, object>> values)
+        {
+            lock (_gate)
+            {
+                var changed = false;
+                foreach (var pair in values)
+                {
+                    changed |= SetInMemory(pair.Key, pair.Value);
+                }
+
+                if (changed)
+                {
+                    Save();
+                }
+            }
+        }
+
+        /// <summary>Updates the cached value; returns false when it already had that value.</summary>
+        private bool SetInMemory(string key, object value)
+        {
+            var json = JsonSerializer.SerializeToElement(value);
+            if (_values.TryGetValue(key, out var existing)
+                && existing.ValueKind == json.ValueKind
+                && existing.GetRawText() == json.GetRawText())
+            {
+                return false;
+            }
+
+            _values[key] = json;
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the whole store atomically: the JSON goes to a temp file first, which then replaces
+        /// the settings file, so a crash or power loss mid-write never leaves a truncated file.
+        /// </summary>
         private void Save()
         {
+            var tempPath = _filePath + ".tmp";
             try
             {
+                var directory = Path.GetDirectoryName(_filePath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
                 var json = JsonSerializer.Serialize(_values, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_filePath, json);
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, _filePath, overwrite: true);
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"PortableKeyValueStore save failed: {ex.Message}");
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch
+                {
+                    // Best effort
+                }
             }
         }
 
@@ -87,6 +141,11 @@ namespace MermaidDiagramApp.Services
                 if (File.Exists(filePath))
                 {
                     var json = File.ReadAllText(filePath);
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        return new Dictionary<string, JsonElement>();
+                    }
+
                     var parsed = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
                     if (parsed != null)
                     {
@@ -99,7 +158,25 @@ namespace MermaidDiagramApp.Services
                 System.Diagnostics.Debug.WriteLine($"PortableKeyValueStore load failed: {ex.Message}");
             }
 
+            // Unreadable or corrupt: keep a copy before the next save replaces it, so the user's
+            // other settings can still be recovered by hand.
+            BackUpCorruptFile(filePath);
             return new Dictionary<string, JsonElement>();
+        }
+
+        private static void BackUpCorruptFile(string filePath)
+        {
+            try
+            {
+                if (File.Exists(filePath))
+                {
+                    File.Copy(filePath, filePath + ".corrupt", overwrite: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"PortableKeyValueStore backup failed: {ex.Message}");
+            }
         }
     }
 }

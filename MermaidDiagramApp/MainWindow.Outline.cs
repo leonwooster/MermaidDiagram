@@ -75,6 +75,7 @@ namespace MermaidDiagramApp
         {
             _isOutlineOpen = open;
             UpdateOutlineVisibility();
+            SaveViewLayout();
 
             if (open)
             {

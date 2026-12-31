@@ -63,8 +63,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; GroupDescription: "File associations:"; Flags: checkedonce
 
 [Files]
-; Recursively include the entire published portable build.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; Recursively include the entire published portable build. The Data folder is excluded: it holds
+; per-user state (settings.json with the Outline / panel layout toggles, recent files, logs) that
+; appears in SourceDir if the build was ever run from there, and must never overwrite the
+; installed user's own Data folder on upgrade.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\Data,\Data\*"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
 ; Start Menu shortcut

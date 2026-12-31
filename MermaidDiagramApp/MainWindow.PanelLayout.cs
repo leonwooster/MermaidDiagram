@@ -61,6 +61,7 @@ namespace MermaidDiagramApp
             if (_panelLayout.SetMode(mode, ToPanelWidth(EditorColumn.Width), ToPanelWidth(PreviewColumn.Width)))
             {
                 ApplyPanelLayout();
+                SaveViewLayout();
             }
             else
             {
