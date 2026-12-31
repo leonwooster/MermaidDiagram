@@ -5,18 +5,22 @@ namespace MermaidDiagramApp.Tests.Services;
 
 /// <summary>
 /// <see cref="CrossFileLinkResolverService"/>: containment, scheme blocking (including disguised
-/// schemes), anchors, symlink escape and case handling. Uses fake file-system delegates and Linux
-/// paths so the rules run on any OS.
+/// schemes), anchors, symlink escape and case handling. Uses fake file-system delegates and Linux-style
+/// paths; the resolver works on <see cref="Path.GetFullPath(string)"/> output (/ws → C:\ws on Windows),
+/// so the fakes and expected paths go through <see cref="N"/> and the rules run identically on any OS.
 /// </summary>
 public class CrossFileLinkResolverServiceTests
 {
     private const string Root = "/ws";
     private const string Active = "/ws/docs/a.md";
 
-    private static readonly HashSet<string> ExistingFiles = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> ExistingFiles = new(new[]
     {
         "/ws/docs/a.md", "/ws/docs/b.md", "/ws/guide.md", "/ws/docs/sub/c.mmd", "/ws/docs/my file.md", "/ws/docs/b.png"
-    };
+    }.Select(N), StringComparer.Ordinal);
+
+    /// <summary>The platform's full path for a Linux-style test path.</summary>
+    private static string N(string path) => Path.GetFullPath(path);
 
     private static CrossFileLinkResolverService Resolver(Func<string, string?>? links = null, StringComparison comparison = StringComparison.Ordinal) =>
         new(path => ExistingFiles.Contains(path), links ?? (_ => null), comparison);
@@ -31,7 +35,7 @@ public class CrossFileLinkResolverServiceTests
     {
         var r = Resolve("b.md");
         Assert.Equal(CrossFileLinkKind.LocalFile, r.Kind);
-        Assert.Equal("/ws/docs/b.md", r.FullPath);
+        Assert.Equal(N("/ws/docs/b.md"), r.FullPath);
         Assert.Equal("docs/b.md", r.RelativePath);
         Assert.Null(r.Reason);
         Assert.Null(r.BrokenReason);
@@ -50,7 +54,7 @@ public class CrossFileLinkResolverServiceTests
     {
         var r = Resolve(target);
         Assert.Equal(CrossFileLinkKind.LocalFile, r.Kind);
-        Assert.Equal(expected, r.FullPath);
+        Assert.Equal(N(expected), r.FullPath);
     }
 
     [Fact]
@@ -58,7 +62,7 @@ public class CrossFileLinkResolverServiceTests
     {
         var r = Resolve("/docs/b.md");
         Assert.Equal(CrossFileLinkKind.LocalFile, r.Kind);
-        Assert.Equal("/ws/docs/b.md", r.FullPath);
+        Assert.Equal(N("/ws/docs/b.md"), r.FullPath);
     }
 
     [Fact]
@@ -99,7 +103,7 @@ public class CrossFileLinkResolverServiceTests
         Assert.Equal(CrossFileLinkKind.Broken, r.Kind);
         Assert.Equal(BrokenLinkReason.FileNotFound, r.BrokenReason);
         Assert.Equal("Not found: adr/0009.md", r.Reason);
-        Assert.Equal("/ws/docs/adr/0009.md", r.FullPath);
+        Assert.Equal(N("/ws/docs/adr/0009.md"), r.FullPath);
     }
 
     [Fact]
@@ -165,7 +169,7 @@ public class CrossFileLinkResolverServiceTests
     [Fact]
     public void SymlinkEscape_IsBlocked()
     {
-        var resolver = Resolver(path => path == "/ws/docs/b.md" ? "/etc/secret.md" : null);
+        var resolver = Resolver(path => path == N("/ws/docs/b.md") ? N("/etc/secret.md") : null);
         var r = resolver.Resolve("b.md", Active, Root);
         Assert.Equal(CrossFileLinkKind.Blocked, r.Kind);
         Assert.Equal(BrokenLinkReason.OutsideWorkspace, r.BrokenReason);
@@ -174,14 +178,14 @@ public class CrossFileLinkResolverServiceTests
     [Fact]
     public void SymlinkedFolderEscape_IsBlocked()
     {
-        var resolver = Resolver(path => path == "/ws/docs/sub" ? "/outside/real" : null);
+        var resolver = Resolver(path => path == N("/ws/docs/sub") ? N("/outside/real") : null);
         Assert.Equal(CrossFileLinkKind.Blocked, resolver.Resolve("sub/c.mmd", Active, Root).Kind);
     }
 
     [Fact]
     public void SymlinkInsideWorkspace_IsAllowed()
     {
-        var resolver = Resolver(path => path == "/ws/docs/b.md" ? "/ws/guide.md" : null);
+        var resolver = Resolver(path => path == N("/ws/docs/b.md") ? N("/ws/guide.md") : null);
         Assert.Equal(CrossFileLinkKind.LocalFile, resolver.Resolve("b.md", Active, Root).Kind);
     }
 
@@ -409,7 +413,7 @@ public class CrossFileLinkResolverServiceTests
     public void FragmentPercentDecodingDoesNotAffectPath()
     {
         var r = Resolve("b.md#a%23b");
-        Assert.Equal("/ws/docs/b.md", r.FullPath);
+        Assert.Equal(N("/ws/docs/b.md"), r.FullPath);
         Assert.Equal("a#b", r.Anchor);
     }
 

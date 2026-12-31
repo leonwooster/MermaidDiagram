@@ -52,7 +52,7 @@ public class WorkspaceLinkValidationTests
         Assert.Equal(5, d.Column);
         Assert.Equal("adr/0009.md", d.Target);
         Assert.Equal("a.md", d.SourceRelativePath);
-        Assert.Equal(Root + "/a.md", d.SourceFullPath);
+        Assert.Equal(Path.GetFullPath(Root + "/a.md"), d.SourceFullPath);
     }
 
     [Fact]

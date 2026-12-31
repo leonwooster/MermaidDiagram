@@ -141,7 +141,7 @@ public sealed class WorkspaceExplorerService
                     truncated = true;
                     break;
                 }
-                files.Add(new WorkspaceFile(entry.FullPath, relative));
+                files.Add(new WorkspaceFile(NormalizeFullPath(entry.FullPath), relative));
                 if (files.Count % ProgressInterval == 0) progress?.Report(files.Count);
             }
         }
@@ -160,7 +160,7 @@ public sealed class WorkspaceExplorerService
 
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var links = new List<CrossFileLink>();
-        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var texts = new Dictionary<string, string>(StringComparer.FromComparison(_resolver.PathComparison));
         var skippedLarge = 0;
         foreach (var file in files)
         {
@@ -322,7 +322,7 @@ public sealed class WorkspaceExplorerService
                                                            Func<string, string?> readText, CrossFileLinkResolverService resolver)
     {
         var diagnostics = new List<BrokenLinkDiagnostic>();
-        var textCache = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var textCache = new Dictionary<string, string?>(StringComparer.FromComparison(resolver.PathComparison));
 
         string? Read(string path)
         {
@@ -648,6 +648,22 @@ public sealed class WorkspaceExplorerService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Canonical form of a file-source path (separators, "..") so snapshot paths compare equal to
+    /// the resolver's <see cref="Path.GetFullPath(string)"/> output and to <see cref="UpdateFile"/> paths.
+    /// </summary>
+    private static string NormalizeFullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
+        {
+            return path;
         }
     }
 

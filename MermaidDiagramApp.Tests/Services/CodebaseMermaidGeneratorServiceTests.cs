@@ -63,9 +63,14 @@ internal sealed class InMemoryCodebaseFileSource : ICodebaseFileSource
 
     public string? ReadText(string fullPath, long maxBytes)
     {
+        // Callers may pass Root as given or after Path.GetFullPath (C:\virtual\shop on Windows)
         var relative = fullPath.Replace('\\', '/');
-        var prefix = Root + "/";
-        if (relative.StartsWith(prefix, StringComparison.Ordinal)) relative = relative.Substring(prefix.Length);
+        foreach (var prefix in new[] { Root + "/", Path.GetFullPath(Root).Replace('\\', '/').TrimEnd('/') + "/" })
+        {
+            if (!relative.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            relative = relative.Substring(prefix.Length);
+            break;
+        }
         ReadFiles.Add(relative);
         if (!_files.TryGetValue(relative, out var content)) return null;
         if (content.Length > maxBytes) return null;

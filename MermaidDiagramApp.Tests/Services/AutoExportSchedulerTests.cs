@@ -81,13 +81,22 @@ public sealed class AutoExportSchedulerTests
     {
         using var scheduler = Create();
 
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         scheduler.Trigger(PathA, AutoExportTrigger.Save, "h1");
         Assert.True(scheduler.IsBusy(PathA));
         Assert.Empty(_exports);
 
-        await Task.Delay(Settle);
+        // Poll instead of one fixed sleep: a loaded CI machine can start the run late, never early
+        await WaitUntilAsync(() => !_exports.IsEmpty && !scheduler.IsBusy(PathA), TimeSpan.FromSeconds(5));
         Assert.Single(_exports);
         Assert.False(scheduler.IsBusy(PathA));
+        Assert.True(stopwatch.Elapsed >= Debounce - TimeSpan.FromMilliseconds(20), $"ran after {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(10);
     }
 
     [Fact]
