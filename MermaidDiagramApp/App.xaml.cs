@@ -241,6 +241,16 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => new SearchOptionsSettingsService());
             services.AddSingleton(_ => new WorkspaceSettingsService());
 
+            // v1.6: Canvas Edit, Git Diagram Diff & Timeline, Generate from Folder, Watch & Auto-Export
+            // and High-DPI copy settings, plus the Git history reader and the codebase generator
+            services.AddSingleton(_ => new CanvasSettingsService());
+            services.AddSingleton(_ => new GitHistorySettingsService());
+            services.AddSingleton(_ => new GeneratorSettingsService());
+            services.AddSingleton(_ => new AutoExportSettingsService());
+            services.AddSingleton(_ => new DiagramCopySettingsService());
+            services.AddSingleton(_ => new GitDiagramHistoryService());
+            services.AddSingleton(_ => new CodebaseMermaidGeneratorService());
+
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();
 

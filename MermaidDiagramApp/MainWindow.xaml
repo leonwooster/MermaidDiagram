@@ -263,6 +263,7 @@
                        SecondaryButtonText="Copy as Unified Diff"
                        CloseButtonText="Close"
                        DefaultButton="Close"
+                       PrimaryButtonClick="GitDiffDialog_PrimaryButtonClick"
                        SecondaryButtonClick="GitDiffDialog_SecondaryButtonClick"
                        Closed="GitDiffDialog_Closed">
             <ContentDialog.Resources>
@@ -422,7 +423,7 @@
                 </Grid>
                 <RadioButtons x:Name="BatchExportFormatRadio"
                               Header="Format"
-                              MaxColumns="5"
+                              MaxColumns="4"
                               SelectedIndex="0"
                               SelectionChanged="BatchExportFormatRadio_SelectionChanged">
                     <x:String>HTML</x:String>
@@ -430,6 +431,8 @@
                     <x:String>PNG</x:String>
                     <x:String>PDF</x:String>
                     <x:String>Slide deck</x:String>
+                    <x:String>PowerPoint (.pptx)</x:String>
+                    <x:String>Portable Markdown Pack</x:String>
                 </RadioButtons>
                 <!-- Diagram theme preset for every output (defaults to the active preset); PNG / PDF
                      backgrounds follow its export variant. Items filled in MainWindow.BatchExport.cs -->
@@ -460,6 +463,193 @@
                                          Click="BatchExportOpenFolder_Click"/>
                     </InfoBar.ActionButton>
                 </InfoBar>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- Tools > Generate from Folder…: an offline scan of a source folder (no network, no external tools)
+             into an ER / class / dependency / folder diagram, opened in a new untitled tab.
+             MainWindow.CodebaseGenerator.cs -->
+        <ContentDialog x:Name="GenerateFromFolderDialog"
+                       Title="Generate Diagram from Folder"
+                       PrimaryButtonText="Open in New Tab"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="GenerateFromFolderDialog_PrimaryButtonClick"
+                       Closing="GenerateFromFolderDialog_Closing">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+            </ContentDialog.Resources>
+            <StackPanel Width="560" Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="GenerateFolderPathTextBox"
+                             Header="Folder"
+                             PlaceholderText="Source folder to scan"
+                             AutomationProperties.Name="Folder to scan"
+                             TextChanged="GenerateOption_Changed"/>
+                    <Button x:Name="GenerateBrowseButton"
+                            Grid.Column="1"
+                            Content="Browse…"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.Name="Browse for the folder to scan"
+                            Click="GenerateBrowse_Click"/>
+                </Grid>
+                <ComboBox x:Name="GenerateModeComboBox"
+                          Header="Diagram"
+                          MinWidth="260"
+                          AutomationProperties.Name="Diagram type"
+                          SelectionChanged="GenerateMode_SelectionChanged">
+                    <ComboBoxItem Content="Auto (detect)" Tag="Auto"/>
+                    <ComboBoxItem Content="ER Diagram" Tag="ErDiagram"/>
+                    <ComboBoxItem Content="Class Diagram" Tag="ClassDiagram"/>
+                    <ComboBoxItem Content="Dependency Graph" Tag="DependencyGraph"/>
+                    <ComboBoxItem Content="Folder Architecture" Tag="FolderArchitecture"/>
+                </ComboBox>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <NumberBox x:Name="GenerateMaxDepthNumberBox"
+                               Header="Max depth"
+                               Minimum="1"
+                               Maximum="20"
+                               Value="6"
+                               SpinButtonPlacementMode="Inline"
+                               AutomationProperties.Name="Maximum folder depth"
+                               ValueChanged="GenerateNumber_ValueChanged"/>
+                    <NumberBox x:Name="GenerateMaxNodesNumberBox"
+                               Header="Max nodes"
+                               Minimum="10"
+                               Maximum="500"
+                               Value="150"
+                               SpinButtonPlacementMode="Inline"
+                               AutomationProperties.Name="Maximum diagram nodes"
+                               ValueChanged="GenerateNumber_ValueChanged"/>
+                    <CheckBox x:Name="GenerateRespectGitIgnoreCheckBox"
+                              Content="Respect .gitignore"
+                              IsChecked="True"
+                              VerticalAlignment="Bottom"
+                              Click="GenerateRespectGitIgnore_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="GenerateScanButton" Content="Scan" Click="GenerateScan_Click"/>
+                    <ProgressRing x:Name="GenerateProgressRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed"/>
+                    <TextBlock x:Name="GenerateStatsText"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="460"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <TextBlock x:Name="GenerateWarningsText"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="Collapsed"/>
+                <TextBlock x:Name="GenerateErrorText"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           AutomationProperties.LiveSetting="Assertive"
+                           Visibility="Collapsed"/>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- Tools > Watch & Auto-Export…: re-export the active (or every open) document on save and on
+             disk change. Enabled state is session-only. MainWindow.AutoExport.cs -->
+        <ContentDialog x:Name="AutoExportDialog"
+                       Title="Watch &amp; Auto-Export"
+                       PrimaryButtonText="Save"
+                       SecondaryButtonText="Export Now"
+                       CloseButtonText="Close"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="AutoExportDialog_PrimaryButtonClick"
+                       SecondaryButtonClick="AutoExportDialog_SecondaryButtonClick">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+            </ContentDialog.Resources>
+            <StackPanel Width="540" Spacing="12">
+                <ToggleSwitch x:Name="AutoExportEnabledToggle"
+                              Header="Re-export automatically"
+                              OnContent="On"
+                              OffContent="Off"
+                              AutomationProperties.Name="Re-export automatically"/>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Watch" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <RadioButton x:Name="AutoExportScopeActiveRadio" Content="Active tab" GroupName="AutoExportScope" IsChecked="True"/>
+                        <RadioButton x:Name="AutoExportScopeAllRadio" Content="All open tabs" GroupName="AutoExportScope"/>
+                    </StackPanel>
+                </StackPanel>
+                <ComboBox x:Name="AutoExportFormatComboBox"
+                          Header="Format"
+                          MinWidth="260"
+                          AutomationProperties.Name="Export format"
+                          SelectionChanged="AutoExportFormat_SelectionChanged">
+                    <ComboBoxItem Content="PNG (2x)" Tag="Png"/>
+                    <ComboBoxItem Content="SVG" Tag="Svg"/>
+                    <ComboBoxItem Content="HTML" Tag="Html"/>
+                    <ComboBoxItem Content="Slide Deck (HTML)" Tag="Deck"/>
+                    <ComboBoxItem Content="PowerPoint (.pptx)" Tag="Pptx"/>
+                    <ComboBoxItem Content="Portable Markdown Pack" Tag="Pack"/>
+                </ComboBox>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="AutoExportFolderTextBox"
+                             Header="Output"
+                             PlaceholderText="Defaults to an 'exports' folder next to the document"
+                             AutomationProperties.Name="Output folder"/>
+                    <Button x:Name="AutoExportBrowseButton"
+                            Grid.Column="1"
+                            Content="Browse…"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.Name="Browse for the output folder"
+                            Click="AutoExportBrowse_Click"/>
+                </Grid>
+                <ComboBox x:Name="AutoExportThemeComboBox"
+                          Header="Theme"
+                          MinWidth="260"
+                          DisplayMemberPath="Name"
+                          AutomationProperties.Name="Diagram theme"/>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="When" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Name="AutoExportOnSaveCheckBox" Content="I save" IsChecked="True"/>
+                        <CheckBox x:Name="AutoExportOnExternalCheckBox" Content="The file changes on disk" IsChecked="True"/>
+                    </StackPanel>
+                </StackPanel>
+                <CheckBox x:Name="AutoExportPackFolderCheckBox" Content="Pack as a folder instead of .zip (Pack only)" IsEnabled="False"/>
+                <TextBlock x:Name="AutoExportLastRunText"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock x:Name="AutoExportErrorText"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           AutomationProperties.LiveSetting="Assertive"
+                           Visibility="Collapsed"/>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- File > Export Portable Markdown Pack…: the document with each diagram as an image plus an
+             assets folder, as one .zip or a folder. MainWindow.PortablePack.cs -->
+        <ContentDialog x:Name="PortablePackDialog"
+                       Title="Export Portable Markdown Pack"
+                       PrimaryButtonText="Export…"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary">
+            <StackPanel Width="420" Spacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Layout" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <RadioButton x:Name="PortablePackZipRadio" Content="Single .zip file" GroupName="PortablePackLayout" IsChecked="True"/>
+                    <RadioButton x:Name="PortablePackFolderRadio" Content="Folder (doc.md + assets/)" GroupName="PortablePackLayout"/>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Images" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                    <RadioButton x:Name="PortablePackPngRadio" Content="PNG (2x)" GroupName="PortablePackImages" IsChecked="True"/>
+                    <RadioButton x:Name="PortablePackSvgRadio" Content="SVG" GroupName="PortablePackImages"/>
+                </StackPanel>
+                <CheckBox x:Name="PortablePackCopyImagesCheckBox" Content="Copy local images into assets/" IsChecked="True"/>
+                <TextBlock Text="Mermaid diagrams become images; everything else stays as it is."
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"/>
             </StackPanel>
         </ContentDialog>
 
@@ -901,6 +1091,18 @@
                         <FontIcon Glyph="&#xE8A1;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- One slide per diagram as a 16:9 PowerPoint deck: MainWindow.PptxExport.cs -->
+                <MenuFlyoutItem x:Name="ExportPptxMenuItem" Text="Export PowerPoint Deck (.pptx)…" Click="ExportPptx_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8A1;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <!-- The Markdown with diagrams as images + an assets folder (zip or folder): MainWindow.PortablePack.cs -->
+                <MenuFlyoutItem x:Name="ExportPortablePackMenuItem" Text="Export Portable Markdown Pack…" Click="ExportPortablePack_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xF012;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <!-- Every Markdown / Mermaid file of a folder as HTML / SVG / PNG / PDF: MainWindow.BatchExport.cs -->
                 <MenuFlyoutItem x:Name="BatchExportMenuItem" Text="Batch Export Workspace…" Click="BatchExport_Click">
                     <MenuFlyoutItem.Icon>
@@ -935,11 +1137,22 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
-                <MenuFlyoutItem Text="Copy as Image" Click="CopyAsImage_Click">
+                <!-- High-DPI PNG (2x/3x/4x, optionally transparent) or SVG of the diagram most in view,
+                     per the options below; pure Markdown falls back to a viewport capture (MainWindow.Clipboard.cs) -->
+                <MenuFlyoutItem x:Name="CopyDiagramImageMenuItem" Text="Copy Diagram Image (High-DPI)" Click="CopyAsImage_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Key="C" Modifiers="Control,Shift"/>
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
+                <MenuFlyoutSubItem x:Name="CopyImageOptionsMenu" Text="High-DPI Copy Options">
+                    <RadioMenuFlyoutItem x:Name="CopyScale2xMenuItem" Text="2x (default)" GroupName="CopyScale" Tag="scale:2" IsChecked="True" Click="CopyImageOption_Click"/>
+                    <RadioMenuFlyoutItem x:Name="CopyScale3xMenuItem" Text="3x" GroupName="CopyScale" Tag="scale:3" Click="CopyImageOption_Click"/>
+                    <RadioMenuFlyoutItem x:Name="CopyScale4xMenuItem" Text="4x" GroupName="CopyScale" Tag="scale:4" Click="CopyImageOption_Click"/>
+                    <ToggleMenuFlyoutItem x:Name="CopyTransparentMenuItem" Text="Transparent Background" Tag="transparent" Click="CopyImageOption_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <RadioMenuFlyoutItem x:Name="CopyFormatPngMenuItem" Text="Copy as PNG" GroupName="CopyFormat" Tag="format:png" IsChecked="True" Click="CopyImageOption_Click"/>
+                    <RadioMenuFlyoutItem x:Name="CopyFormatSvgMenuItem" Text="Copy as SVG" GroupName="CopyFormat" Tag="format:svg" Click="CopyImageOption_Click"/>
+                </MenuFlyoutSubItem>
                 <!-- Enabled while the preview shows a diagram (MainWindow.Clipboard.cs) -->
                 <MenuFlyoutItem x:Name="CopyDiagramPngMenuItem" Text="Copy Diagram as PNG (2x)" IsEnabled="False" Click="CopyDiagramPng_Click">
                     <MenuFlyoutItem.Icon>
@@ -1047,6 +1260,12 @@
                                       Text="Click to Inspect Diagram Elements"
                                       IsChecked="True"
                                       Click="ClickToInspectMenuItem_Click"/>
+                <!-- Ctrl+Shift+M is handled in MainWindow_PreviewKeyDown (and forwarded from the preview).
+                     Session-only: off at every launch (MainWindow.CanvasEdit.cs) -->
+                <ToggleMenuFlyoutItem x:Name="CanvasEditMenuItem"
+                                      Text="Canvas Edit Toolbar"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+M"
+                                      Click="CanvasEditMenuItem_Click"/>
                 <!-- App theme, then the diagram theme presets (radio items added in code by
                      RefreshDiagramThemePresetMenu) and Theme Studio. MainWindow.ThemeStudio.cs -->
                 <MenuFlyoutSubItem x:Name="ThemeMenuSubItem" Text="Theme">
@@ -1134,6 +1353,29 @@
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
             </MenuBarItem>
+            <!-- v1.6 tools. Ctrl+Shift+G is handled in MainWindow_PreviewKeyDown (and forwarded from the
+                 preview), so it also works while Focus Mode hides the menu bar -->
+            <MenuBarItem x:Name="ToolsMenuBarItem" Title="Tools">
+                <MenuFlyoutItem x:Name="GenerateFromFolderMenuItem" Text="Generate from Folder…" Click="GenerateFromFolder_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8B7;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="GitDiagramHistoryMenuItem"
+                                Text="Git Diagram Diff &amp; Timeline"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+G"
+                                Click="GitDiagramHistory_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE81C;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem x:Name="WatchAutoExportMenuItem" Text="Watch &amp; Auto-Export…" Click="WatchAutoExport_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE895;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+            </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem Text="AI Settings" Click="AiSettings_Click"/>
                 <MenuFlyoutItem x:Name="CheckAppUpdatesMenuItem" Text="Check for App Updates…" Click="CheckAppUpdates_Click">
@@ -1188,6 +1430,16 @@
                         <MenuFlyoutItem x:Name="ToolbarExportSlideDeckMenuItem" Text="Slide Deck (HTML)…" Click="ExportSlideDeck_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE8A1;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="ToolbarExportPptxMenuItem" Text="PowerPoint Deck (.pptx)…" Click="ExportPptx_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8A1;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="ToolbarExportPackMenuItem" Text="Portable Markdown Pack…" Click="ExportPortablePack_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xF012;"/>
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator/>
@@ -1493,15 +1745,21 @@
                      Closed="ExternalChangeInfoBar_Closed">
                 <InfoBar.ActionButton>
                     <Button x:Name="ExternalChangePrimaryButton"
-                            Content="Reload from disk"
+                            Content="Reload"
                             Style="{ThemeResource AccentButtonStyle}"
                             Click="ExternalChangePrimaryButton_Click"/>
                 </InfoBar.ActionButton>
                 <InfoBar.Content>
-                    <Button x:Name="ExternalChangeSecondaryButton"
-                            Content="Keep my changes"
-                            Margin="0,0,0,12"
-                            Click="ExternalChangeSecondaryButton_Click"/>
+                    <!-- Keep Mine + Compare (disk vs editor text diff; Compare is hidden for the deleted variant) -->
+                    <StackPanel x:Name="ExternalChangeActionsPanel" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                        <Button x:Name="ExternalChangeSecondaryButton"
+                                Content="Keep Mine"
+                                Click="ExternalChangeSecondaryButton_Click"/>
+                        <Button x:Name="ExternalChangeCompareButton"
+                                Content="Compare"
+                                AutomationProperties.Name="Compare the file on disk with your edits"
+                                Click="ExternalChangeCompare_Click"/>
+                    </StackPanel>
                 </InfoBar.Content>
             </InfoBar>
 
@@ -2262,6 +2520,11 @@
                                        Background="Transparent"/>
 
                 <Grid Grid.Column="6">
+                    <!-- Row 0: the Diagram History bar (Ctrl+Shift+G, collapsed when closed); row 1: the preview -->
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
                     <!-- Diagram Inspector popover: shown at the clicked diagram element (MainWindow.Inspector.cs) -->
                     <FlyoutBase.AttachedFlyout>
                         <Flyout x:Name="DiagramInspectorFlyout" Placement="BottomEdgeAlignedLeft" Closed="DiagramInspectorFlyout_Closed">
@@ -2315,6 +2578,28 @@
                                            Style="{ThemeResource CaptionTextBlockStyle}"
                                            TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <!-- Flowchart nodes only, whether or not Canvas Edit is on (MainWindow.Inspector.cs) -->
+                                <StackPanel x:Name="InspectorCanvasActionsPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                    <DropDownButton x:Name="InspectorShapeDropDown" Content="Shape" AutomationProperties.Name="Change node shape">
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout Placement="Bottom">
+                                                <MenuFlyoutItem Text="Rectangle  [ ]" Tag="rect" Click="InspectorShape_Click"/>
+                                                <MenuFlyoutItem Text="Rounded  ( )" Tag="rounded" Click="InspectorShape_Click"/>
+                                                <MenuFlyoutItem Text="Decision  { }" Tag="diamond" Click="InspectorShape_Click"/>
+                                                <MenuFlyoutItem Text="Database  [( )]" Tag="database" Click="InspectorShape_Click"/>
+                                                <MenuFlyoutItem Text="Circle  (( ))" Tag="circle" Click="InspectorShape_Click"/>
+                                            </MenuFlyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                    <Button x:Name="InspectorConnectButton"
+                                            Content="Connect to…"
+                                            AutomationProperties.Name="Connect this node to another node"
+                                            Click="InspectorConnect_Click"/>
+                                    <Button x:Name="InspectorDeleteNodeButton"
+                                            Content="Delete node"
+                                            AutomationProperties.Name="Delete this node and its edges"
+                                            Click="InspectorDeleteNode_Click"/>
+                                </StackPanel>
                                 <TextBlock x:Name="InspectorErrorText"
                                            Visibility="Collapsed"
                                            TextWrapping="Wrap"
@@ -2332,10 +2617,131 @@
                             </StackPanel>
                         </Flyout>
                     </FlyoutBase.AttachedFlyout>
-                    <WebView2 x:Name="PreviewBrowser"/>
+                    <!-- Git Diagram Diff & Timeline (Ctrl+Shift+G, Tools menu): MainWindow.DiagramHistory.cs.
+                         Its own Auto row, never an overlay on the WebView2. Badges pair colour with +/−/~ and words -->
+                    <Border x:Name="DiagramHistoryBar"
+                            Grid.Row="0"
+                            Visibility="Collapsed"
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="12,8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE81C;" FontSize="16"/>
+                                <TextBlock Text="Diagram History" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+                                <DropDownButton x:Name="DiagramHistoryTimelineButton" AutomationProperties.Name="Commit timeline">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ProgressRing x:Name="DiagramHistoryProgressRing" Width="14" Height="14" IsActive="False" Visibility="Collapsed"/>
+                                        <TextBlock Text="Timeline"/>
+                                    </StackPanel>
+                                    <DropDownButton.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedLeft">
+                                            <ListView x:Name="DiagramHistoryTimelineList"
+                                                      Width="420"
+                                                      MaxHeight="420"
+                                                      SelectionMode="Single"
+                                                      IsItemClickEnabled="True"
+                                                      AutomationProperties.Name="Commits that changed this file"
+                                                      ItemClick="DiagramHistoryTimelineList_ItemClick">
+                                                <ListView.ItemTemplate>
+                                                    <DataTemplate x:DataType="viewmodels:GitCommitItem">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,6">
+                                                            <Ellipse Width="8" Height="8" Fill="{ThemeResource AccentFillColorDefaultBrush}" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                                <TextBlock Text="{x:Bind Subject}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{x:Bind MetaLine}"
+                                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListView.ItemTemplate>
+                                            </ListView>
+                                        </Flyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ComboBox x:Name="DiagramHistoryBeforeComboBox" Header="Before" MinWidth="220"
+                                          AutomationProperties.Name="Before version"
+                                          SelectionChanged="DiagramHistorySide_SelectionChanged"/>
+                                <FontIcon Glyph="&#xE72A;" FontSize="12" VerticalAlignment="Bottom" Margin="0,0,0,10"/>
+                                <ComboBox x:Name="DiagramHistoryAfterComboBox" Header="After" MinWidth="220"
+                                          AutomationProperties.Name="After version"
+                                          SelectionChanged="DiagramHistorySide_SelectionChanged"/>
+                                <ComboBox x:Name="DiagramHistoryDiagramComboBox" Header="Diagram" MinWidth="160" Visibility="Collapsed"
+                                          AutomationProperties.Name="Diagram to compare"
+                                          SelectionChanged="DiagramHistoryDiagram_SelectionChanged"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                                            AutomationProperties.LiveSetting="Polite">
+                                    <Border x:Name="DiagramHistoryAddedBadge"
+                                            Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            Padding="6,2">
+                                        <TextBlock x:Name="DiagramHistoryAddedText" Foreground="{ThemeResource SystemFillColorSuccessBrush}" FontSize="12"/>
+                                    </Border>
+                                    <Border x:Name="DiagramHistoryRemovedBadge"
+                                            Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            Padding="6,2">
+                                        <TextBlock x:Name="DiagramHistoryRemovedText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" FontSize="12"/>
+                                    </Border>
+                                    <Border x:Name="DiagramHistoryModifiedBadge"
+                                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            Padding="6,2">
+                                        <TextBlock x:Name="DiagramHistoryModifiedText" Foreground="{ThemeResource SystemFillColorCautionBrush}" FontSize="12"/>
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                                <SplitButton x:Name="DiagramHistoryRestoreButton"
+                                             Content="Restore to Editor"
+                                             AutomationProperties.Name="Restore this diagram to the editor"
+                                             Click="DiagramHistoryRestoreButton_Click">
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem x:Name="DiagramHistoryRestoreDiagramMenuItem" Text="Restore this diagram" Click="DiagramHistoryRestore_Click"/>
+                                            <MenuFlyoutItem x:Name="DiagramHistoryRestoreFileMenuItem" Text="Restore whole file" Click="DiagramHistoryRestoreFile_Click"/>
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                    <FlyoutBase.AttachedFlyout>
+                                        <Flyout x:Name="DiagramHistoryRestoreConfirmFlyout" Placement="BottomEdgeAlignedRight">
+                                            <StackPanel Width="300" Spacing="12">
+                                                <TextBlock x:Name="DiagramHistoryRestoreConfirmText" TextWrapping="Wrap"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                                    <Button x:Name="DiagramHistoryRestoreConfirmButton"
+                                                            Content="Replace"
+                                                            Style="{ThemeResource AccentButtonStyle}"
+                                                            Click="DiagramHistoryRestoreConfirm_Click"/>
+                                                    <Button Content="Cancel" Click="DiagramHistoryRestoreCancel_Click"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </FlyoutBase.AttachedFlyout>
+                                </SplitButton>
+                                <Button x:Name="DiagramHistoryExportButton"
+                                        Content="Export Diff HTML…"
+                                        AutomationProperties.Name="Export the diagram diff as HTML"
+                                        Click="DiagramHistoryExport_Click"/>
+                                <Button x:Name="DiagramHistoryCloseButton"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        AutomationProperties.Name="Close diagram history"
+                                        ToolTipService.ToolTip="Close (Esc)"
+                                        Click="DiagramHistoryClose_Click">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <WebView2 x:Name="PreviewBrowser" Grid.Row="1"/>
 
                     <!-- Loading indicator overlay -->
                     <Grid x:Name="PreviewLoadingOverlay"
+                          Grid.Row="1"
                           Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                           Visibility="Visible">
                         <StackPanel HorizontalAlignment="Center"
@@ -2355,6 +2761,7 @@
                 
                     <!-- Refresh Button (always visible) -->
                     <Button x:Name="FloatingRefreshButton"
+                            Grid.Row="1"
                             Content="⟳"
                             Width="40"
                             Height="40"
@@ -2375,6 +2782,7 @@
                 
                     <!-- Zoom Controls (visible in full-screen mode) -->
                     <StackPanel x:Name="ZoomControlsPanel"
+                                Grid.Row="1"
                                 Orientation="Vertical"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Bottom"
@@ -2802,6 +3210,24 @@
                 <StackPanel Grid.Column="2" 
                             Orientation="Horizontal" 
                             Spacing="12">
+                    <!-- Watch & Auto-Export is on (session-only): click opens the dialog. Critical tokens
+                         after a failed run (MainWindow.AutoExport.cs) -->
+                    <Button x:Name="AutoExportBadge"
+                            Visibility="Collapsed"
+                            Padding="8,2"
+                            BorderThickness="0"
+                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                            AutomationProperties.Name="Auto-export status"
+                            AutomationProperties.LiveSetting="Polite"
+                            ToolTipService.ToolTip="Watch &amp; Auto-Export"
+                            Click="AutoExportBadge_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="AutoExportBadgeIcon" Glyph="&#xE895;" FontSize="12"/>
+                            <TextBlock x:Name="AutoExportBadgeText" Text="Auto-export" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RenderModeOverrideButton"
                             Content="Rendering Mode"
                             FontSize="12"

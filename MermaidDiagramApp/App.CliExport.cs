@@ -1,14 +1,22 @@
 // App.CliExport.cs
 // Headless export from the command line, without showing a window:
-//   MermaidDiagramApp.exe --export <file.md|file.mmd|folder> --format <html|svg|png|pdf> [--output <path>] [--diagrams-only]
+//   MermaidDiagramApp.exe --export <file.md|file.mmd|folder> --format <html|svg|png|pdf|deck|pptx|pack> [--output <path>]
+//                         [--diagrams-only] [--theme <preset>] [--watch] [--pack-folder]
 // The app is a WinExe, so it attaches to the parent console (AttachConsole) to print progress and
 // the summary. Exit codes: 0 = everything exported, 1 = something failed (or nothing to export),
 // 2 = invalid command line. HTML needs no browser engine (Mermaid is inlined from the bundled
 // mermaid.min.js); SVG, PDF (and PNG, rasterized from the SVG) use a hidden WebView2 parented to a
 // window that is never activated. Parsing lives in CliExportOptionsParser, the export in
-// BatchExportService (the same pipeline as File > Batch Export Workspace…).
+// BatchExportService (the same pipeline as File > Batch Export Workspace…). With --watch (v1.6) the
+// process keeps running after the first export and re-exports each changed file
+// (ExternalFileWatchService, which skips the output folder) until Ctrl+C; the hidden renderer is
+// reused for the whole session.
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -81,7 +89,8 @@ namespace MermaidDiagramApp
             OffscreenWebView2Renderer? renderer = null;
             try
             {
-                var request = parsed.ToRequest()!;
+                // --pack-folder: a {stem}.pack folder instead of {stem}.pack.zip
+                var request = parsed.ToRequest()! with { PackAsFolder = parsed.PackAsFolder };
                 var formatName = request.Format.ToString().ToUpperInvariant();
                 Console.Out.WriteLine($"Exporting {request.InputPath} as {formatName}{(request.DiagramsOnly ? " (diagrams only)" : string.Empty)}…");
 
@@ -137,6 +146,20 @@ namespace MermaidDiagramApp
                 }
                 _logger.Log(LogLevel.Information,
                     $"Headless export finished: {summary.SucceededCount} exported, {summary.FailedCount} failed, {summary.SkippedCount} skipped (exit code {exitCode})");
+
+                if (parsed.Watch)
+                {
+                    // A format that needs the renderer can't be watched without it
+                    if (renderer == null && request.Format is not (BatchExportFormat.Html or BatchExportFormat.Deck))
+                    {
+                        Console.Error.WriteLine("--watch stopped: the diagram renderer is not available.");
+                        exitCode = CliExportOptionsParser.ExitExportFailed;
+                    }
+                    else
+                    {
+                        exitCode = await RunCliWatchLoopAsync(request, new BatchExportService(exporter), summary);
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -158,6 +181,124 @@ namespace MermaidDiagramApp
             }
 
             ExitCli(exitCode);
+        }
+
+        /// <summary>
+        /// <c>--watch</c>: re-exports each changed input file (one at a time) until Ctrl+C, or until the
+        /// root input is deleted (exit 1). Returns 0 when the last run of every path succeeded, else 1.
+        /// </summary>
+        private async Task<int> RunCliWatchLoopAsync(BatchExportRequest request, BatchExportService service, BatchExportSummary firstRun)
+        {
+            var inputIsFile = File.Exists(request.InputPath);
+            var outputRoot = BatchExportService.ResolveOutputRoot(request, out _);
+            var baseFolder = inputIsFile ? Path.GetDirectoryName(request.InputPath) ?? string.Empty : request.InputPath;
+
+            // Last outcome per source path (the exit code reflects the latest run of every path)
+            var lastResults = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in firstRun.Items)
+            {
+                lastResults.AddOrUpdate(item.SourcePath, item.Success || item.Skipped, (_, ok) => ok && (item.Success || item.Skipped));
+            }
+
+            var stopped = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var exportGate = new SemaphoreSlim(1, 1);
+            ConsoleCancelEventHandler onCancel = (_, e) =>
+            {
+                e.Cancel = true;
+                stopped.TrySetResult(CliExportOptionsParser.ExitSuccess);
+            };
+
+            using var watcher = new ExternalFileWatchService();
+            watcher.Changed += (_, change) => _ = HandleCliWatchChangeAsync(change);
+
+            Console.CancelKeyPress += onCancel;
+            try
+            {
+                if (inputIsFile)
+                {
+                    watcher.WatchFiles(new[] { request.InputPath });
+                    var text = await File.ReadAllTextAsync(request.InputPath);
+                    watcher.SetKnownHash(request.InputPath, ContentHasher.Hash(text));
+                }
+                else if (!watcher.WatchFolder(request.InputPath, BatchExportService.IsExportablePath, excludeDirectory: outputRoot))
+                {
+                    Console.Error.WriteLine($"Can't watch {request.InputPath}.");
+                    return CliExportOptionsParser.ExitExportFailed;
+                }
+
+                Console.Out.WriteLine($"Watching {request.InputPath} for changes. Press Ctrl+C to stop.");
+                _logger.Log(LogLevel.Information, $"--watch started on {request.InputPath}");
+
+                var stopCode = await stopped.Task;
+                await exportGate.WaitAsync();   // let a running export finish
+                exportGate.Release();
+                if (stopCode != CliExportOptionsParser.ExitSuccess) return stopCode;
+
+                Console.Out.WriteLine("Stopped watching.");
+                return lastResults.Values.All(ok => ok) ? CliExportOptionsParser.ExitSuccess : CliExportOptionsParser.ExitExportFailed;
+            }
+            finally
+            {
+                Console.CancelKeyPress -= onCancel;
+                _logger.Log(LogLevel.Information, "--watch stopped");
+            }
+
+            async Task HandleCliWatchChangeAsync(ExternalFileChange change)
+            {
+                var stamp = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                var relative = DescribeWatchPath(baseFolder, change.Path);
+                if (change.Kind == FileChangeKind.Deleted)
+                {
+                    Console.Out.WriteLine($"[{stamp}] {relative} was deleted (outputs kept)");
+                    if (string.Equals(Path.GetFullPath(change.Path), Path.GetFullPath(request.InputPath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        stopped.TrySetResult(CliExportOptionsParser.ExitExportFailed);
+                    }
+                    lastResults.TryRemove(change.Path, out _);
+                    return;
+                }
+
+                await exportGate.WaitAsync();
+                try
+                {
+                    if (stopped.Task.IsCompleted) return;
+                    var summary = await service.ExportAsync(request with { IncludeOnly = new[] { change.Path } });
+                    var ok = summary.FailedCount == 0;
+                    lastResults[change.Path] = ok;
+                    foreach (var item in summary.Items)
+                    {
+                        var output = item.OutputPath == null ? string.Empty : DescribeWatchPath(baseFolder, item.OutputPath);
+                        Console.Out.WriteLine(item.Success || item.Skipped
+                            ? $"[{stamp}] {relative} → {output} ✓"
+                            : $"[{stamp}] {relative} ✗ {item.ErrorMessage}");
+                    }
+                    if (summary.Items.Count == 0) Console.Out.WriteLine($"[{stamp}] {relative}: nothing to export");
+                }
+                catch (Exception ex)
+                {
+                    lastResults[change.Path] = false;
+                    Console.Out.WriteLine($"[{stamp}] {relative} ✗ {ex.Message}");
+                    _logger.Log(LogLevel.Warning, $"--watch export of {change.Path} failed: {ex.Message}", ex);
+                }
+                finally
+                {
+                    exportGate.Release();
+                }
+            }
+        }
+
+        /// <summary>A path relative to the watched folder when it is inside it, else the full path.</summary>
+        private static string DescribeWatchPath(string baseFolder, string path)
+        {
+            try
+            {
+                var relative = Path.GetRelativePath(baseFolder, path);
+                return relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative) ? path : relative;
+            }
+            catch (Exception)
+            {
+                return path;
+            }
         }
 
         /// <summary>Flushes the console and the log, sets the process exit code and ends the app.</summary>

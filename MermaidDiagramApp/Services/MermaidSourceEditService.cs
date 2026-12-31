@@ -472,7 +472,7 @@ namespace MermaidDiagramApp.Services
 
         private static bool InRange(string line, int start, int end) => start >= 0 && end >= start && end <= line.Length;
 
-        private static string LeadingWhitespace(string line)
+        internal static string LeadingWhitespace(string line)
         {
             var i = 0;
             while (i < line.Length && (line[i] == ' ' || line[i] == '\t')) i++;
@@ -480,7 +480,7 @@ namespace MermaidDiagramApp.Services
         }
 
         /// <summary>Indentation of the first non-blank line after the header, else the header's indentation + 4 spaces.</summary>
-        private static string BodyIndent(string[] lines, DiagramBlock block)
+        internal static string BodyIndent(string[] lines, DiagramBlock block)
         {
             for (var line = block.HeaderLine + 1; line <= block.ContentEndLine && line <= lines.Length; line++)
             {

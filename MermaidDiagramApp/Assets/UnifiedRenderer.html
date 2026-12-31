@@ -41,6 +41,17 @@
             --mdd-text-secondary: rgba(255, 255, 255, 0.72);
             --mdd-slide-bg: var(--bg-color);
             --mdd-slide-fg: var(--text-color);
+
+            /* v1.6 tokens: diagram diff highlights and the Canvas Edit hit halo */
+            --mdd-diff-added: #3fb950;
+            --mdd-diff-added-fill: rgba(63, 185, 80, 0.18);
+            --mdd-diff-removed: #f85149;
+            --mdd-diff-removed-fill: rgba(248, 81, 73, 0.18);
+            --mdd-diff-modified: #d29922;
+            --mdd-diff-modified-fill: rgba(210, 153, 34, 0.20);
+            --mdd-canvas-hit: rgba(88, 166, 255, 0.25);
+            --mdd-canvas-shadow: rgba(0, 0, 0, 0.35);
+            --mdd-canvas-danger: #f85149;
         }
 
         body.light-theme {
@@ -57,6 +68,16 @@
             --mdd-text-secondary: rgba(0, 0, 0, 0.62);
             --mdd-slide-bg: var(--bg-color);
             --mdd-slide-fg: var(--text-color);
+
+            --mdd-diff-added: #1a7f37;
+            --mdd-diff-added-fill: rgba(26, 127, 55, 0.14);
+            --mdd-diff-removed: #cf222e;
+            --mdd-diff-removed-fill: rgba(207, 34, 46, 0.12);
+            --mdd-diff-modified: #9a6700;
+            --mdd-diff-modified-fill: rgba(154, 103, 0, 0.14);
+            --mdd-canvas-hit: rgba(9, 105, 218, 0.20);
+            --mdd-canvas-shadow: rgba(0, 0, 0, 0.14);
+            --mdd-canvas-danger: #cf222e;
         }
 
         #content-container {
@@ -689,6 +710,484 @@
                 transition: none !important;
             }
         }
+
+        /* ------------------------------------------------------------------
+           v1.6 Canvas Edit pill bar (window.setCanvasEdit). Colours come from tokens only.
+           ------------------------------------------------------------------ */
+        .mdd-canvas-bar {
+            position: fixed;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1200;
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            padding: 4px;
+            border-radius: 999px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            box-shadow: 0 8px 24px var(--mdd-canvas-shadow);
+            color: var(--text-color);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            animation: mdd-canvas-slide-in 0.18s ease-out;
+        }
+
+        @supports (backdrop-filter: blur(20px)) {
+            .mdd-canvas-bar { backdrop-filter: blur(20px); }
+        }
+
+        .mdd-canvas-bar[hidden],
+        .mdd-canvas-menu[hidden],
+        .mdd-canvas-prompt[hidden],
+        .mdd-canvas-status[hidden] {
+            display: none;
+        }
+
+        @keyframes mdd-canvas-slide-in {
+            from { opacity: 0; transform: translate(-50%, -8px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        /* Hidden while presenting, while the lightbox is open and while Diagram History is open */
+        body:has(#presentation-root:not([hidden])) .mdd-canvas-bar,
+        html.diagram-lightbox-open .mdd-canvas-bar,
+        html.mdd-diff-open .mdd-canvas-bar,
+        body:has(#presentation-root:not([hidden])) .mdd-canvas-status,
+        html.mdd-diff-open .mdd-canvas-status {
+            display: none !important;
+        }
+
+        .mdd-canvas-bar button {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            height: 28px;
+            padding: 0 10px;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .mdd-canvas-bar button:hover:not(:disabled) {
+            background: var(--mdd-accent-subtle);
+        }
+
+        .mdd-canvas-bar button[aria-pressed="true"] {
+            background: var(--mdd-accent-subtle);
+            color: var(--mdd-accent);
+        }
+
+        .mdd-canvas-bar button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        .mdd-canvas-bar button:focus-visible,
+        .mdd-canvas-menu button:focus-visible,
+        .mdd-canvas-prompt button:focus-visible {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -2px;
+        }
+
+        .mdd-canvas-bar .glyph {
+            font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets', sans-serif;
+            font-size: 12px;
+        }
+
+        .mdd-canvas-split {
+            display: inline-flex;
+        }
+
+        .mdd-canvas-split button[data-menu] {
+            padding: 0 6px;
+        }
+
+        .mdd-canvas-hint {
+            padding: 0 8px;
+            max-width: 280px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--mdd-text-secondary);
+        }
+
+        .mdd-canvas-separator {
+            width: 1px;
+            height: 18px;
+            margin: 0 2px;
+            background: var(--mdd-surface-stroke);
+        }
+
+        .mdd-canvas-swatch {
+            display: inline-block;
+            width: 12px;
+            height: 9px;
+            border: 1.5px solid currentColor;
+            box-sizing: border-box;
+        }
+
+        .mdd-canvas-swatch[data-shape="rounded"] { border-radius: 5px; }
+        .mdd-canvas-swatch[data-shape="circle"] { width: 11px; height: 11px; border-radius: 50%; }
+        .mdd-canvas-swatch[data-shape="diamond"] { width: 9px; height: 9px; transform: rotate(45deg); }
+        .mdd-canvas-swatch[data-shape="database"] { border-radius: 50% / 30%; }
+
+        .mdd-canvas-status {
+            position: fixed;
+            top: 54px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1200;
+            max-width: 60vw;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            color: var(--mdd-text-secondary);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+        }
+
+        .mdd-canvas-status.mdd-canvas-status-error {
+            color: var(--mdd-canvas-danger);
+        }
+
+        .mdd-canvas-menu {
+            position: fixed;
+            z-index: 1250;
+            min-width: 160px;
+            padding: 4px;
+            border-radius: 8px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            box-shadow: 0 8px 24px var(--mdd-canvas-shadow);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            color: var(--text-color);
+        }
+
+        .mdd-canvas-menu button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            padding: 6px 10px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .mdd-canvas-menu button:hover,
+        .mdd-canvas-menu button[aria-checked="true"] {
+            background: var(--mdd-accent-subtle);
+        }
+
+        .mdd-canvas-prompt {
+            position: fixed;
+            z-index: 1260;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            width: 300px;
+            padding: 8px;
+            border-radius: 8px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            box-shadow: 0 8px 24px var(--mdd-canvas-shadow);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            color: var(--text-color);
+        }
+
+        .mdd-canvas-prompt input {
+            flex: 1 1 140px;
+            min-width: 0;
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--mdd-surface-stroke);
+            background: var(--bg-color);
+            color: var(--text-color);
+            font: inherit;
+        }
+
+        .mdd-canvas-prompt input:focus {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -1px;
+        }
+
+        .mdd-canvas-prompt button {
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 4px;
+            border: 1px solid var(--mdd-surface-stroke);
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .mdd-canvas-prompt button.ok {
+            background: var(--mdd-accent);
+            border-color: var(--mdd-accent);
+            color: var(--bg-color);
+        }
+
+        .mdd-canvas-error {
+            flex-basis: 100%;
+            color: var(--mdd-canvas-danger);
+        }
+
+        .mdd-canvas-error:empty {
+            display: none;
+        }
+
+        /* Canvas targets inside rendered diagrams */
+        html.mdd-canvas-on #content-container svg[data-canvas-flowchart="true"] g.node {
+            cursor: pointer;
+        }
+
+        html.mdd-canvas-on.mdd-canvas-tool-add #content-container svg[data-canvas-flowchart="true"] {
+            cursor: copy;
+        }
+
+        html.mdd-canvas-on.mdd-canvas-tool-connect #content-container svg[data-canvas-flowchart="true"] g.node {
+            cursor: crosshair;
+        }
+
+        .mdd-canvas-hit {
+            fill: none !important;
+            stroke: transparent !important;
+            stroke-width: 12px !important;
+            pointer-events: none;
+        }
+
+        html.mdd-canvas-on .mdd-canvas-hit {
+            pointer-events: stroke;
+            cursor: pointer;
+        }
+
+        html.mdd-canvas-on g[data-edge-from]:hover > .mdd-canvas-hit,
+        g.mdd-canvas-selected > .mdd-canvas-hit {
+            stroke: var(--mdd-canvas-hit) !important;
+        }
+
+        g.node.mdd-canvas-selected {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: 3px;
+        }
+
+        g.node.mdd-canvas-source {
+            outline: 2px dashed var(--mdd-accent);
+            outline-offset: 3px;
+        }
+
+        /* ------------------------------------------------------------------
+           v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff)
+           ------------------------------------------------------------------ */
+        html.mdd-diff-open #content-container,
+        html.mdd-diff-open .diagram-hover-toolbar {
+            visibility: hidden;
+        }
+
+        .mdd-diff-view {
+            position: fixed;
+            inset: 0;
+            z-index: 1100;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            animation: mdd-diff-fade 0.15s ease-out;
+        }
+
+        .mdd-diff-view[hidden] {
+            display: none;
+        }
+
+        @keyframes mdd-diff-fade {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .mdd-diff-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--mdd-surface-stroke);
+            font-size: 12px;
+        }
+
+        .mdd-diff-title {
+            font-weight: 600;
+            margin-right: 8px;
+        }
+
+        .mdd-diff-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid currentColor;
+        }
+
+        .mdd-diff-chip.mdd-diff-chip-added { color: var(--mdd-diff-added); background: var(--mdd-diff-added-fill); }
+        .mdd-diff-chip.mdd-diff-chip-removed { color: var(--mdd-diff-removed); background: var(--mdd-diff-removed-fill); }
+        .mdd-diff-chip.mdd-diff-chip-modified { color: var(--mdd-diff-modified); background: var(--mdd-diff-modified-fill); }
+
+        .mdd-diff-dim-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: auto;
+            color: var(--mdd-text-secondary);
+            cursor: pointer;
+        }
+
+        .mdd-diff-note {
+            flex-basis: 100%;
+            color: var(--mdd-text-secondary);
+        }
+
+        .mdd-diff-note:empty {
+            display: none;
+        }
+
+        .mdd-diff-grid {
+            flex: 1;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
+
+        @media (max-width: 720px) {
+            .mdd-diff-grid { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
+        }
+
+        .mdd-diff-pane {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+            border-right: 1px solid var(--mdd-surface-stroke);
+        }
+
+        .mdd-diff-pane:last-child {
+            border-right: none;
+        }
+
+        .mdd-diff-pane-header {
+            padding: 6px 12px;
+            font-size: 12px;
+            color: var(--mdd-text-secondary);
+            border-bottom: 1px solid var(--mdd-surface-stroke);
+        }
+
+        .mdd-diff-stage {
+            flex: 1;
+            overflow: auto;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .mdd-diff-stage > svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .mdd-diff-message {
+            color: var(--mdd-text-secondary);
+            font-size: 13px;
+            padding: 24px;
+        }
+
+        .mdd-diff-error {
+            margin: 12px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--mdd-diff-removed);
+            background: var(--mdd-diff-removed-fill);
+            color: var(--mdd-diff-removed);
+            font-size: 12px;
+            text-align: left;
+            white-space: pre-wrap;
+        }
+
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > rect,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > polygon,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > circle,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > ellipse,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > path,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-added > g > rect {
+            stroke: var(--mdd-diff-added) !important;
+            stroke-width: 2.5px !important;
+            fill: var(--mdd-diff-added-fill) !important;
+        }
+
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > rect,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > polygon,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > circle,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > ellipse,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > path,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-removed > g > rect {
+            stroke: var(--mdd-diff-removed) !important;
+            stroke-width: 2.5px !important;
+            fill: var(--mdd-diff-removed-fill) !important;
+        }
+
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > rect,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > polygon,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > circle,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > ellipse,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > path,
+        .mdd-diff-view g.mdd-diff-node.mdd-diff-modified > g > rect {
+            stroke: var(--mdd-diff-modified) !important;
+            stroke-width: 2.5px !important;
+            fill: var(--mdd-diff-modified-fill) !important;
+        }
+
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-added path:not(.marker),
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-added line {
+            stroke: var(--mdd-diff-added) !important;
+            stroke-width: 2.5px !important;
+        }
+
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-removed path:not(.marker),
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-removed line {
+            stroke: var(--mdd-diff-removed) !important;
+            stroke-width: 2.5px !important;
+        }
+
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-modified path:not(.marker),
+        .mdd-diff-view g.mdd-diff-edge.mdd-diff-modified line {
+            stroke: var(--mdd-diff-modified) !important;
+            stroke-width: 2.5px !important;
+        }
+
+        .mdd-diff-dim g.node:not([data-mdd-diff]),
+        .mdd-diff-dim g.participant:not([data-mdd-diff]),
+        .mdd-diff-dim g.edge:not([data-mdd-diff]),
+        .mdd-diff-dim g.transition:not([data-mdd-diff]),
+        .mdd-diff-dim g.message:not([data-mdd-diff]),
+        .mdd-diff-dim g.edgeLabel {
+            opacity: 0.35;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mdd-canvas-bar,
+            .mdd-diff-view {
+                animation: none !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -710,6 +1209,50 @@
             <button type="button" data-presentation-action="next" aria-label="Next slide" title="Next slide">&#x203A;</button>
         </div>
         <div id="presentation-progress" class="presentation-chrome" role="progressbar" aria-label="Presentation progress" aria-valuemin="1"></div>
+    </div>
+    <!-- v1.6 Canvas Edit (window.setCanvasEdit): pill bar, shape / edge-style menu, label prompt -->
+    <div id="mdd-canvas-bar" class="mdd-canvas-bar" role="toolbar" aria-label="Canvas edit" hidden>
+        <button type="button" data-tool="select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
+        <div class="mdd-canvas-split">
+            <button type="button" data-tool="add" aria-pressed="false" title="Add node (N)"><span class="glyph">&#xE710;</span>Add Node</button>
+            <button type="button" data-menu="add-shape" aria-haspopup="menu" aria-label="Node shape" title="Node shape"><span class="mdd-canvas-swatch" data-shape="rect"></span>&#x25BE;</button>
+        </div>
+        <button type="button" data-tool="connect" aria-pressed="false" title="Connect (C)"><span class="glyph">&#xE8E5;</span>Connect</button>
+        <button type="button" data-menu="edge-style" aria-haspopup="menu" aria-label="Edge style" title="Edge style"><span class="mdd-canvas-edge-glyph">&#x2192;</span>&#x25BE;</button>
+        <span class="mdd-canvas-separator" aria-hidden="true"></span>
+        <button type="button" data-tool="shape" aria-haspopup="menu" title="Change shape (S)" disabled><span class="glyph">&#xE7C2;</span>Shape &#x25BE;</button>
+        <button type="button" data-tool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        <span class="mdd-canvas-hint" aria-live="polite"></span>
+        <button type="button" data-tool="close" aria-label="Close Canvas Edit" title="Close (Ctrl+Shift+M)"><span class="glyph">&#xE711;</span></button>
+    </div>
+    <div id="mdd-canvas-status" class="mdd-canvas-status" role="status" aria-live="polite" hidden></div>
+    <div id="mdd-canvas-menu" class="mdd-canvas-menu" role="menu" hidden></div>
+    <div id="mdd-canvas-prompt" class="mdd-canvas-prompt" role="dialog" aria-label="Label" hidden>
+        <input type="text" maxlength="500" spellcheck="false" aria-label="Label">
+        <button type="button" class="ok">Add</button>
+        <button type="button" class="cancel">Cancel</button>
+        <div class="mdd-canvas-error" aria-live="assertive"></div>
+    </div>
+    <!-- v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff) -->
+    <div id="mdd-diff-view" class="mdd-diff-view" role="region" aria-label="Diagram diff" hidden>
+        <div class="mdd-diff-legend">
+            <span class="mdd-diff-title"></span>
+            <span class="mdd-diff-chip mdd-diff-chip-added">+ Added</span>
+            <span class="mdd-diff-chip mdd-diff-chip-removed">&#x2212; Removed</span>
+            <span class="mdd-diff-chip mdd-diff-chip-modified">~ Modified</span>
+            <label class="mdd-diff-dim-toggle"><input type="checkbox" class="mdd-diff-dim-checkbox" checked> Dim unchanged</label>
+            <span class="mdd-diff-note" aria-live="polite"></span>
+        </div>
+        <div class="mdd-diff-grid">
+            <section class="mdd-diff-pane" data-side="before">
+                <div class="mdd-diff-pane-header">Before</div>
+                <div class="mdd-diff-stage"></div>
+            </section>
+            <section class="mdd-diff-pane" data-side="after">
+                <div class="mdd-diff-pane-header">After</div>
+                <div class="mdd-diff-stage"></div>
+            </section>
+        </div>
     </div>
     
     <script>
@@ -864,12 +1407,19 @@
             const zoomKey = e.ctrlKey && !e.altKey
                 ? (e.key === '=' || e.key === '+' ? '=' : e.key === '-' || e.key === '_' ? '-' : e.key === '0' ? '0' : null)
                 : null;
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
+            // v1.6: Ctrl+Shift+G Git Diagram Diff & Timeline, Ctrl+Shift+M Canvas Edit, and Ctrl+Z / Ctrl+Y /
+            // Ctrl+Shift+Z (editor undo / redo) only while Canvas Edit is on and focus isn't in a text field
+            const isGitHistory = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'G' || e.key === 'g');
+            const isCanvasToggle = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm');
+            const isCanvasUndo = canvasState.enabled && e.ctrlKey && !e.altKey && !isTextInput(e.target) &&
+                (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y');
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
-                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey : e.key,
+                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey
+                    : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z') : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -917,6 +1467,7 @@
 
         function serializeSvg(svg) {
             const clone = svg.cloneNode(true);
+            stripCanvasDecorations(clone);
             if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
             // Explicit pixel size from the viewBox so rasterizers don't fall back to 100%/auto
             const viewBox = clone.viewBox && clone.viewBox.baseVal;
@@ -1232,6 +1783,8 @@
                 lineMap: Array.isArray(o.lineMap) ? o.lineMap : [],
                 // Click to Inspect: [{d, id, kind, line, label, type}] (MermaidElementLocator)
                 inspectMap: Array.isArray(o.inspectMap) ? o.inspectMap : [],
+                // Canvas Edit: flowchart edges [{d, from, to, occ, ord, line}] (MermaidCanvasEditService.SerializeEdgeMap)
+                edgeMap: Array.isArray(o.edgeMap) ? o.edgeMap : [],
                 // Scroll position to restore when this render switches to another document (tab)
                 scroll: scroll,
                 forceRenderAll: !!o.forceRenderAll || renderState.forceRenderAll
@@ -1294,6 +1847,7 @@
                 renderState.currentDocId = request.docId;
             }
             renderState.currentRenderId = request.renderId;
+            afterCanvasContentSwap();
         }
 
         // Clears the preview (empty document). Supersedes any in-flight render and drops stale
@@ -2585,6 +3139,7 @@
             if (!(width > 0 && height > 0)) return false;
 
             const clone = svg.cloneNode(true);
+            stripCanvasDecorations(clone);
             clone.setAttribute('width', String(width));
             clone.setAttribute('height', String(height));
             clone.style.removeProperty('max-width');
@@ -3143,6 +3698,7 @@
                     applyDiagramLineMap(svgElement, request.lineMap);
                     // A .mmd document is diagram 0
                     applyDiagramInspectMap(svgElement, request.inspectMap.filter(item => item && (item.d === 0 || item.d === undefined)));
+                    applyDiagramEdgeMap(svgElement, request.edgeMap.filter(item => item && (item.d === 0 || item.d === undefined)), 0);
                 }
                 swapContent(root, 'mermaid-mode', request);
 
@@ -3327,6 +3883,7 @@
                     line: line,
                     lineItems: request.lineMap.filter(item => item && item.line > line && (lineEnd === 0 || item.line < lineEnd)),
                     inspectItems: request.inspectMap.filter(item => item && item.d === i),
+                    edgeItems: request.edgeMap.filter(item => item && item.d === i),
                     generation: -1,
                     done: false
                 };
@@ -3354,6 +3911,7 @@
                 window.wrapDiagramWithToolbar(embeddedSvg, job.processedCode);
                 applyDiagramLineMap(embeddedSvg, job.lineItems);
                 applyDiagramInspectMap(embeddedSvg, job.inspectItems);
+                applyDiagramEdgeMap(embeddedSvg, job.edgeItems || [], job.index);
             }
             if (div.isConnected) {
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
@@ -4116,6 +4674,845 @@
                 if (viewBox && viewBox.width > 0) svg.style.maxWidth = Math.round(viewBox.width * 1.6) + 'px';
             });
         }
+
+        // ------------------------------------------------------------------
+        // v1.6 Canvas Edit (window.setCanvasEdit / canvasEditResult / canvasBeginConnect)
+        // ------------------------------------------------------------------
+        // A pill bar over the preview edits flowchart SOURCE through the host: Add Node, Connect
+        // (optional edge label), Change Shape and Delete post canvas* messages; the host recomputes
+        // each edit against the editor text (MermaidCanvasEditService) and applies it as one undo
+        // step. Mermaid lays the diagram out, so nothing is positioned here. Edges are tagged from
+        // the host's edge map (data-edge-from / -to / -occ) using Mermaid 13's data-ast="e:from>to#k"
+        // (else data-id L_from_to_n against the known pairs, else document order).
+        const CANVAS_SHAPES = ['rect', 'rounded', 'diamond', 'database', 'circle'];
+        const CANVAS_SHAPE_LABELS = { rect: 'Rectangle  [ ]', rounded: 'Rounded  ( )', diamond: 'Decision  { }', database: 'Database  [( )]', circle: 'Circle  (( ))' };
+        const CANVAS_EDGE_STYLES = ['arrow', 'dotted', 'thick'];
+        const CANVAS_EDGE_LABELS = { arrow: 'Arrow  -->', dotted: 'Dotted  -.->', thick: 'Thick  ==>' };
+        const CANVAS_EDGE_GLYPHS = { arrow: '→', dotted: '⇢', thick: '⇒' };
+        const CANVAS_STATUS_MS = 4000;
+        const CANVAS_FIRST_USE_HINT = 'Mermaid lays out the diagram for you. New nodes appear where the layout puts them.';
+        const DATA_AST_EDGE_PATTERN = /^[em]:(.+?)>(.+?)(?:#(\d+))?$/;
+
+        const canvasState = {
+            enabled: false,
+            tool: 'select',          // 'select' | 'add' | 'connect'
+            addShape: 'rect',
+            edgeStyle: 'arrow',
+            selection: null,         // {kind:'node', d, id} | {kind:'edge', d, from, to, occ}
+            connectFrom: null,       // {d, id}
+            prompt: null,            // {kind:'add'|'connect', d, from?, to?}
+            pendingSelect: null,     // {d, id}: select after the next render (a node the host just added)
+            lastDiagramIndex: 0,
+            statusTimer: 0
+        };
+
+        function isTextInput(element) {
+            if (!element || !(element instanceof Element)) return false;
+            const tag = element.tagName;
+            return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
+        }
+
+        function getCanvasBar() { return document.getElementById('mdd-canvas-bar'); }
+        function getCanvasMenu() { return document.getElementById('mdd-canvas-menu'); }
+        function getCanvasPrompt() { return document.getElementById('mdd-canvas-prompt'); }
+        function getCanvasStatus() { return document.getElementById('mdd-canvas-status'); }
+
+        // The bar is hidden (and its keys inert) while presenting, in the lightbox and in Diagram History
+        function isCanvasSuppressed() {
+            return !canvasState.enabled || presentationState.active || isLightboxOpen() || diffState.open;
+        }
+
+        // Removes canvas-only decorations from a cloned SVG (copy / export / lightbox).
+        function stripCanvasDecorations(svg) {
+            if (!svg || !svg.querySelectorAll) return svg;
+            svg.querySelectorAll('.mdd-canvas-hit').forEach(el => el.remove());
+            svg.querySelectorAll('.mdd-canvas-selected, .mdd-canvas-source').forEach(el => {
+                el.classList.remove('mdd-canvas-selected', 'mdd-canvas-source');
+            });
+            return svg;
+        }
+
+        function isFlowchartSvg(svgElement) {
+            const role = (svgElement.getAttribute('aria-roledescription') || '').toLowerCase();
+            const cls = svgElement.getAttribute('class') || '';
+            return role.indexOf('flowchart') >= 0 || /\bmermaid-flowchart\b|\bflowchart\b/.test(cls);
+        }
+
+        // Tags one rendered diagram for Canvas Edit: data-canvas-diagram (its index),
+        // data-canvas-flowchart, and data-edge-from / -to / -occ / data-diagram-index on each edge group.
+        function applyDiagramEdgeMap(svgElement, items, diagramIndex) {
+            if (!svgElement) return 0;
+            const d = Number.isInteger(diagramIndex) ? diagramIndex : 0;
+            svgElement.setAttribute('data-canvas-diagram', String(d));
+            const flowchart = isFlowchartSvg(svgElement);
+            svgElement.setAttribute('data-canvas-flowchart', flowchart ? 'true' : 'false');
+            if (!flowchart) return 0;
+
+            const list = Array.isArray(items) ? items.filter(item => item && typeof item.from === 'string' && typeof item.to === 'string') : [];
+            const known = new Set(list.map(item => item.from + '\u001f' + item.to));
+            const byOrd = list.slice().sort((a, b) => (a.ord | 0) - (b.ord | 0));
+            const groups = Array.from(svgElement.querySelectorAll('g.edgePaths > g, g.edge.flowchart-link'))
+                .filter((g, i, all) => all.indexOf(g) === i && g.querySelector('path'));
+            const seen = new Map();
+            let tagged = 0;
+            groups.forEach((group, ordinal) => {
+                let from = null, to = null, occ = null;
+                const ast = group.getAttribute('data-ast') || '';
+                const match = DATA_AST_EDGE_PATTERN.exec(ast);
+                if (match && (known.size === 0 || known.has(match[1] + '\u001f' + match[2]))) {
+                    from = match[1]; to = match[2];
+                    occ = match[3] ? Math.max(0, parseInt(match[3], 10) - 1) : null;
+                }
+                if (from === null) {
+                    // Mermaid edge id L_{from}_{to}_{n} (also L-…-…-n): match against the known pairs
+                    const dataId = group.getAttribute('data-id') || group.id || '';
+                    for (const item of list) {
+                        if (dataId.startsWith('L_' + item.from + '_' + item.to + '_') || dataId.startsWith('L-' + item.from + '-' + item.to + '-')) {
+                            from = item.from; to = item.to; break;
+                        }
+                    }
+                }
+                if (from === null && byOrd[ordinal]) {
+                    from = byOrd[ordinal].from; to = byOrd[ordinal].to; occ = byOrd[ordinal].occ | 0;
+                }
+                if (from === null) return;
+                const key = from + '\u001f' + to;
+                const counted = seen.get(key) || 0;
+                seen.set(key, counted + 1);
+                if (occ === null) occ = counted;
+                group.setAttribute('data-edge-from', from);
+                group.setAttribute('data-edge-to', to);
+                group.setAttribute('data-edge-occ', String(occ));
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            if (canvasState.enabled) addCanvasHitPaths(svgElement);
+            return tagged;
+        }
+
+        // Transparent 12px sibling paths so thin edges are easy to click (canvas mode only).
+        function addCanvasHitPaths(root) {
+            root.querySelectorAll('g[data-edge-from]').forEach(group => {
+                if (group.querySelector(':scope > .mdd-canvas-hit')) return;
+                const path = group.querySelector(':scope > path:not(.marker)') || group.querySelector('path:not(.marker)');
+                if (!path) return;
+                const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                hit.setAttribute('d', path.getAttribute('d') || '');
+                hit.setAttribute('class', 'mdd-canvas-hit');
+                hit.setAttribute('aria-hidden', 'true');
+                group.appendChild(hit);
+            });
+        }
+
+        function removeCanvasHitPaths() {
+            getContainer().querySelectorAll('.mdd-canvas-hit').forEach(el => el.remove());
+        }
+
+        function canvasDiagrams() {
+            return Array.from(getContainer().querySelectorAll('svg[data-canvas-diagram]'));
+        }
+
+        function findCanvasSvg(diagramIndex) {
+            return getContainer().querySelector(`svg[data-canvas-diagram="${Number(diagramIndex) | 0}"]`);
+        }
+
+        function canvasNodeId(node) {
+            return node.getAttribute('data-inspect-id') || node.getAttribute('data-id') || '';
+        }
+
+        function findCanvasNode(diagramIndex, id) {
+            const svg = findCanvasSvg(diagramIndex);
+            if (!svg) return null;
+            return Array.from(svg.querySelectorAll('g.node')).find(node => canvasNodeId(node) === String(id)) || null;
+        }
+
+        function findCanvasEdge(selection) {
+            const svg = findCanvasSvg(selection.d);
+            if (!svg) return null;
+            return Array.from(svg.querySelectorAll('g[data-edge-from]')).find(g =>
+                g.getAttribute('data-edge-from') === selection.from && g.getAttribute('data-edge-to') === selection.to &&
+                g.getAttribute('data-edge-occ') === String(selection.occ)) || null;
+        }
+
+        // The node's current shape when the SVG shows it (circle, diamond polygon, cylinder paths, rounded rect)
+        function inferCanvasShape(node) {
+            if (!node) return null;
+            const first = node.querySelector(':scope > circle, :scope > polygon, :scope > path, :scope > rect, :scope > g > rect');
+            if (!first) return null;
+            const tag = first.tagName.toLowerCase();
+            if (tag === 'circle') return 'circle';
+            if (tag === 'polygon') return first.getAttribute('points') && first.getAttribute('points').trim().split(/\s+/).length === 4 ? 'diamond' : null;
+            if (tag === 'path') return node.querySelectorAll(':scope > path').length >= 2 ? 'database' : null;
+            if (tag === 'rect') return parseFloat(first.getAttribute('rx') || '0') > 0 ? 'rounded' : 'rect';
+            return null;
+        }
+
+        function hasFlowchartDiagram() {
+            return canvasDiagrams().some(svg => svg.getAttribute('data-canvas-flowchart') === 'true');
+        }
+
+        function setCanvasHint(text) {
+            const bar = getCanvasBar();
+            const hint = bar && bar.querySelector('.mdd-canvas-hint');
+            if (hint) hint.textContent = text || '';
+        }
+
+        function defaultCanvasHint() {
+            if (!hasFlowchartDiagram()) return 'Canvas editing works on flowcharts';
+            if (canvasState.tool === 'add') return 'Click inside a diagram to add a node';
+            if (canvasState.tool === 'connect') return canvasState.connectFrom ? 'Click the target node' : 'Click the source node';
+            if (canvasState.selection && canvasState.selection.kind === 'node') return `Node ${canvasState.selection.id} selected`;
+            if (canvasState.selection && canvasState.selection.kind === 'edge') return `Edge ${canvasState.selection.from} → ${canvasState.selection.to} selected`;
+            return 'Click a node or an edge';
+        }
+
+        function showCanvasStatus(message, isError) {
+            const status = getCanvasStatus();
+            if (!status) return;
+            status.textContent = message || '';
+            status.classList.toggle('mdd-canvas-status-error', !!isError);
+            status.hidden = !message;
+            if (canvasState.statusTimer) clearTimeout(canvasState.statusTimer);
+            canvasState.statusTimer = message ? setTimeout(() => { status.hidden = true; canvasState.statusTimer = 0; }, CANVAS_STATUS_MS) : 0;
+        }
+
+        // Syncs the bar with canvasState (pressed tool, enabled buttons, hint, swatches).
+        function updateCanvasBar() {
+            const bar = getCanvasBar();
+            if (!bar) return;
+            bar.hidden = !canvasState.enabled;
+            const root = document.documentElement;
+            root.classList.toggle('mdd-canvas-on', canvasState.enabled);
+            ['select', 'add', 'connect'].forEach(tool => root.classList.toggle('mdd-canvas-tool-' + tool, canvasState.enabled && canvasState.tool === tool));
+            if (!canvasState.enabled) return;
+
+            const flow = hasFlowchartDiagram();
+            bar.querySelectorAll('button[data-tool="select"], button[data-tool="add"], button[data-tool="connect"]').forEach(button => {
+                button.setAttribute('aria-pressed', String(button.getAttribute('data-tool') === canvasState.tool));
+                button.disabled = !flow;
+            });
+            bar.querySelectorAll('button[data-menu]').forEach(button => { button.disabled = !flow; });
+            const selection = canvasState.selection;
+            bar.querySelector('button[data-tool="shape"]').disabled = !flow || !selection || selection.kind !== 'node';
+            bar.querySelector('button[data-tool="delete"]').disabled = !flow || !selection;
+            const swatch = bar.querySelector('button[data-menu="add-shape"] .mdd-canvas-swatch');
+            if (swatch) swatch.setAttribute('data-shape', canvasState.addShape);
+            const edgeGlyph = bar.querySelector('.mdd-canvas-edge-glyph');
+            if (edgeGlyph) edgeGlyph.textContent = CANVAS_EDGE_GLYPHS[canvasState.edgeStyle] || CANVAS_EDGE_GLYPHS.arrow;
+            setCanvasHint(defaultCanvasHint());
+        }
+
+        function clearCanvasSelectionMarks() {
+            getContainer().querySelectorAll('.mdd-canvas-selected').forEach(el => el.classList.remove('mdd-canvas-selected'));
+        }
+
+        function clearCanvasSourceMark() {
+            getContainer().querySelectorAll('.mdd-canvas-source').forEach(el => el.classList.remove('mdd-canvas-source'));
+        }
+
+        function setCanvasSelection(selection) {
+            clearCanvasSelectionMarks();
+            canvasState.selection = selection;
+            if (selection) {
+                canvasState.lastDiagramIndex = selection.d;
+                const element = selection.kind === 'node' ? findCanvasNode(selection.d, selection.id) : findCanvasEdge(selection);
+                if (element) element.classList.add('mdd-canvas-selected');
+                else canvasState.selection = null;
+            }
+            updateCanvasBar();
+        }
+
+        function setCanvasTool(tool) {
+            canvasState.tool = tool === 'add' || tool === 'connect' ? tool : 'select';
+            canvasState.connectFrom = null;
+            clearCanvasSourceMark();
+            closeCanvasMenu();
+            updateCanvasBar();
+        }
+
+        function canvasMessageBase(diagramIndex) {
+            return { docId: renderState.currentDocId, diagramIndex: Number(diagramIndex) | 0 };
+        }
+
+        // ---- menus (node shape / edge style) ----
+        function openCanvasMenu(kind, anchor) {
+            const menu = getCanvasMenu();
+            if (!menu || !anchor) return;
+            if (!menu.hidden && menu.getAttribute('data-kind') === kind) { closeCanvasMenu(); return; }
+            menu.replaceChildren();
+            menu.setAttribute('data-kind', kind);
+            const isEdge = kind === 'edge-style';
+            const values = isEdge ? CANVAS_EDGE_STYLES : CANVAS_SHAPES;
+            const current = kind === 'add-shape' ? canvasState.addShape
+                : kind === 'edge-style' ? canvasState.edgeStyle
+                : (canvasState.selection && canvasState.selection.kind === 'node'
+                    ? inferCanvasShape(findCanvasNode(canvasState.selection.d, canvasState.selection.id)) : null);
+            values.forEach(value => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.setAttribute('role', 'menuitemradio');
+                item.setAttribute('aria-checked', String(value === current));
+                item.setAttribute('data-value', value);
+                if (!isEdge) {
+                    const swatch = document.createElement('span');
+                    swatch.className = 'mdd-canvas-swatch';
+                    swatch.setAttribute('data-shape', value);
+                    item.appendChild(swatch);
+                }
+                item.appendChild(document.createTextNode(isEdge ? CANVAS_EDGE_LABELS[value] : CANVAS_SHAPE_LABELS[value]));
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    chooseCanvasMenuValue(kind, value);
+                });
+                menu.appendChild(item);
+            });
+            const rect = anchor.getBoundingClientRect();
+            menu.style.left = Math.round(Math.min(rect.left, window.innerWidth - 180)) + 'px';
+            menu.style.top = Math.round(rect.bottom + 6) + 'px';
+            menu.hidden = false;
+            const checked = menu.querySelector('[aria-checked="true"]') || menu.querySelector('button');
+            if (checked) checked.focus({ preventScroll: true });
+        }
+
+        function closeCanvasMenu() {
+            const menu = getCanvasMenu();
+            if (menu && !menu.hidden) { menu.hidden = true; menu.replaceChildren(); }
+        }
+
+        function chooseCanvasMenuValue(kind, value) {
+            closeCanvasMenu();
+            if (kind === 'add-shape') {
+                canvasState.addShape = value;
+                postToHost({ type: 'canvasPreferences', shape: canvasState.addShape, edgeStyle: canvasState.edgeStyle });
+                setCanvasTool('add');
+            } else if (kind === 'edge-style') {
+                canvasState.edgeStyle = value;
+                postToHost({ type: 'canvasPreferences', shape: canvasState.addShape, edgeStyle: canvasState.edgeStyle });
+                updateCanvasBar();
+            } else if (kind === 'node-shape') {
+                const selection = canvasState.selection;
+                if (!selection || selection.kind !== 'node') return;
+                postToHost(Object.assign({ type: 'canvasChangeNodeShape' }, canvasMessageBase(selection.d), { nodeId: selection.id, shape: value }));
+            }
+        }
+
+        // ---- label prompt ----
+        function openCanvasPrompt(prompt, clientX, clientY) {
+            const box = getCanvasPrompt();
+            if (!box) return;
+            canvasState.prompt = prompt;
+            const input = box.querySelector('input');
+            const ok = box.querySelector('button.ok');
+            input.value = '';
+            input.placeholder = prompt.kind === 'connect' ? 'Optional label' : 'Node label';
+            ok.textContent = prompt.kind === 'connect' ? 'Connect' : 'Add';
+            box.querySelector('.mdd-canvas-error').textContent = '';
+            box.hidden = false;
+            const width = box.offsetWidth || 300;
+            const height = box.offsetHeight || 40;
+            const x = Math.max(8, Math.min(Math.round(clientX), window.innerWidth - width - 8));
+            const y = Math.max(8, Math.min(Math.round(clientY) + 8, window.innerHeight - height - 8));
+            box.style.left = x + 'px';
+            box.style.top = y + 'px';
+            input.focus({ preventScroll: true });
+        }
+
+        function closeCanvasPrompt() {
+            const box = getCanvasPrompt();
+            canvasState.prompt = null;
+            if (box) box.hidden = true;
+        }
+
+        function submitCanvasPrompt() {
+            const prompt = canvasState.prompt;
+            const box = getCanvasPrompt();
+            if (!prompt || !box) return;
+            const label = box.querySelector('input').value.trim();
+            if (prompt.kind === 'add') {
+                if (!label) {
+                    box.querySelector('.mdd-canvas-error').textContent = 'Enter a label';
+                    return;
+                }
+                postToHost(Object.assign({ type: 'canvasAddNode' }, canvasMessageBase(prompt.d), { label: label, shape: canvasState.addShape }));
+                closeCanvasPrompt();
+                setCanvasTool('select');
+            } else {
+                const message = Object.assign({ type: 'canvasConnectNodes' }, canvasMessageBase(prompt.d),
+                    { fromId: prompt.from, toId: prompt.to, edgeStyle: canvasState.edgeStyle });
+                if (label) message.label = label;
+                postToHost(message);
+                closeCanvasPrompt();
+                // Stay in Connect so chains can be drawn quickly
+                canvasState.connectFrom = null;
+                clearCanvasSourceMark();
+                updateCanvasBar();
+            }
+        }
+
+        function deleteCanvasSelection() {
+            const selection = canvasState.selection;
+            if (!selection) return false;
+            if (selection.kind === 'node') {
+                postToHost(Object.assign({ type: 'canvasDeleteNode' }, canvasMessageBase(selection.d), { nodeId: selection.id }));
+            } else {
+                postToHost(Object.assign({ type: 'canvasDeleteEdge' }, canvasMessageBase(selection.d),
+                    { fromId: selection.from, toId: selection.to, occurrence: selection.occ | 0 }));
+            }
+            setCanvasSelection(null);
+            return true;
+        }
+
+        function beginCanvasConnectFrom(diagramIndex, id) {
+            const node = findCanvasNode(diagramIndex, id);
+            if (!node) return false;
+            canvasState.tool = 'connect';
+            canvasState.connectFrom = { d: Number(diagramIndex) | 0, id: String(id) };
+            canvasState.lastDiagramIndex = canvasState.connectFrom.d;
+            clearCanvasSourceMark();
+            node.classList.add('mdd-canvas-source');
+            updateCanvasBar();
+            return true;
+        }
+
+        // Clicks on diagrams while Canvas Edit is on (capture phase: runs before the inspector / lightbox handler).
+        function handleCanvasClick(e) {
+            if (isCanvasSuppressed()) return;
+            const target = e.target instanceof Element ? e.target : null;
+            if (!target) return;
+            if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt')) return;
+            closeCanvasMenu();
+            if (target.closest('.diagram-hover-toolbar, .diagram-error-banner, a')) return;
+
+            const svg = target.closest('svg[data-canvas-diagram]');
+            if (!svg || !getContainer().contains(svg)) {
+                if (canvasState.selection && getContainer().contains(target)) setCanvasSelection(null);
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+            const d = parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0;
+            if (svg.getAttribute('data-canvas-flowchart') !== 'true') {
+                showCanvasStatus('Canvas editing works on flowcharts', true);
+                return;
+            }
+            const node = target.closest('g.node');
+            const edge = target.closest('g[data-edge-from]');
+
+            if (canvasState.tool === 'add') {
+                canvasState.lastDiagramIndex = d;
+                openCanvasPrompt({ kind: 'add', d: d }, e.clientX, e.clientY);
+                return;
+            }
+
+            if (canvasState.tool === 'connect') {
+                if (!node) return;
+                const id = canvasNodeId(node);
+                if (!canvasState.connectFrom) {
+                    beginCanvasConnectFrom(d, id);
+                    return;
+                }
+                if (canvasState.connectFrom.d !== d) {
+                    showCanvasStatus('Connect nodes within one diagram', true);
+                    return;
+                }
+                openCanvasPrompt({ kind: 'connect', d: d, from: canvasState.connectFrom.id, to: id }, e.clientX, e.clientY);
+                return;
+            }
+
+            // Select
+            if (node) {
+                setCanvasSelection({ kind: 'node', d: d, id: canvasNodeId(node) });
+                if (clickToInspectEnabled && node.hasAttribute('data-inspect-id')) postDiagramElementClick(node, 'preview');
+            } else if (edge) {
+                setCanvasSelection({
+                    kind: 'edge', d: d,
+                    from: edge.getAttribute('data-edge-from'), to: edge.getAttribute('data-edge-to'),
+                    occ: parseInt(edge.getAttribute('data-edge-occ'), 10) | 0
+                });
+            } else {
+                setCanvasSelection(null);
+            }
+        }
+
+        // Tool keys (window capture, before the document forwarder): V / N / C / S / Del / Backspace / Esc.
+        function handleCanvasKeydown(e) {
+            if (isCanvasSuppressed()) return;
+            const consume = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+
+            if (e.key === 'Escape') {
+                const menu = getCanvasMenu();
+                if (menu && !menu.hidden) { closeCanvasMenu(); consume(); return; }
+                if (canvasState.prompt) { closeCanvasPrompt(); consume(); return; }
+                if (canvasState.tool !== 'select' || canvasState.connectFrom) { setCanvasTool('select'); consume(); return; }
+                if (canvasState.selection) { setCanvasSelection(null); consume(); return; }
+                return; // nothing pending: the host gets Esc (full screen, presentation, Focus Mode)
+            }
+
+            if (isTextInput(e.target)) {
+                if (canvasState.prompt && e.key === 'Enter' && e.target.closest && e.target.closest('#mdd-canvas-prompt')) {
+                    consume();
+                    submitCanvasPrompt();
+                }
+                return;
+            }
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            if (!hasFlowchartDiagram()) return;
+
+            switch (e.key) {
+                case 'v': case 'V': setCanvasTool('select'); consume(); break;
+                case 'n': case 'N': setCanvasTool('add'); consume(); break;
+                case 'c': case 'C': setCanvasTool('connect'); consume(); break;
+                case 's': case 'S':
+                    if (canvasState.selection && canvasState.selection.kind === 'node') {
+                        openCanvasMenu('node-shape', getCanvasBar().querySelector('button[data-tool="shape"]'));
+                        consume();
+                    }
+                    break;
+                case 'Delete': case 'Backspace':
+                    if (deleteCanvasSelection()) consume();
+                    break;
+            }
+        }
+
+        function installCanvasEdit() {
+            if (window.__canvasInstalled) return;
+            window.__canvasInstalled = true;
+            const bar = getCanvasBar();
+            bar.addEventListener('click', (e) => {
+                const button = e.target instanceof Element ? e.target.closest('button') : null;
+                if (!button || button.disabled) return;
+                e.stopPropagation();
+                const tool = button.getAttribute('data-tool');
+                const menu = button.getAttribute('data-menu');
+                if (menu) { openCanvasMenu(menu, button); return; }
+                switch (tool) {
+                    case 'select': case 'add': case 'connect': setCanvasTool(tool); break;
+                    case 'shape': openCanvasMenu('node-shape', button); break;
+                    case 'delete': deleteCanvasSelection(); break;
+                    case 'close':
+                        window.setCanvasEdit(false);
+                        postToHost({ type: 'canvasExit' });
+                        break;
+                }
+            });
+            const prompt = getCanvasPrompt();
+            prompt.querySelector('button.ok').addEventListener('click', (e) => { e.stopPropagation(); submitCanvasPrompt(); });
+            prompt.querySelector('button.cancel').addEventListener('click', (e) => { e.stopPropagation(); closeCanvasPrompt(); });
+            prompt.querySelector('input').addEventListener('input', () => { prompt.querySelector('.mdd-canvas-error').textContent = ''; });
+            document.addEventListener('click', handleCanvasClick, true);
+            window.addEventListener('keydown', handleCanvasKeydown, true);
+        }
+
+        // After every preview DOM swap: keep the selected node (by id) and select a node the host just added.
+        function afterCanvasContentSwap() {
+            if (!canvasState.enabled) return;
+            closeCanvasMenu();
+            canvasState.connectFrom = canvasState.connectFrom && findCanvasNode(canvasState.connectFrom.d, canvasState.connectFrom.id)
+                ? canvasState.connectFrom : null;
+            if (canvasState.connectFrom) findCanvasNode(canvasState.connectFrom.d, canvasState.connectFrom.id).classList.add('mdd-canvas-source');
+            const pending = canvasState.pendingSelect;
+            if (pending && findCanvasNode(pending.d, pending.id)) {
+                canvasState.pendingSelect = null;
+                setCanvasSelection({ kind: 'node', d: pending.d, id: pending.id });
+                return;
+            }
+            const selection = canvasState.selection;
+            if (selection && selection.kind === 'node' && findCanvasNode(selection.d, selection.id)) {
+                setCanvasSelection(selection);
+            } else {
+                setCanvasSelection(null);
+            }
+        }
+
+        // Host entry point: Canvas Edit on / off, with the saved default shape and edge style.
+        window.setCanvasEdit = function (enabled, options) {
+            installCanvasEdit();
+            const o = options && typeof options === 'object' ? options : {};
+            if (CANVAS_SHAPES.includes(o.shape)) canvasState.addShape = o.shape;
+            if (CANVAS_EDGE_STYLES.includes(o.edgeStyle)) canvasState.edgeStyle = o.edgeStyle;
+            const wasEnabled = canvasState.enabled;
+            canvasState.enabled = !!enabled;
+            if (canvasState.enabled) {
+                if (!wasEnabled) {
+                    canvasState.tool = 'select';
+                    canvasState.selection = null;
+                    canvasState.connectFrom = null;
+                }
+                addCanvasHitPaths(getContainer());
+                updateCanvasBar();
+                if (o.firstUse) showCanvasStatus(CANVAS_FIRST_USE_HINT, false);
+            } else {
+                closeCanvasMenu();
+                closeCanvasPrompt();
+                clearCanvasSelectionMarks();
+                clearCanvasSourceMark();
+                removeCanvasHitPaths();
+                Object.assign(canvasState, { tool: 'select', selection: null, connectFrom: null, pendingSelect: null });
+                showCanvasStatus('', false);
+                updateCanvasBar();
+            }
+            return true;
+        };
+
+        // Host entry point: the outcome of the last canvas message ({ok, message, nodeId?}).
+        window.canvasEditResult = function (result) {
+            const r = result && typeof result === 'object' ? result : {};
+            if (!r.ok) {
+                showCanvasStatus(String(r.message || 'The change could not be applied.'), true);
+                return true;
+            }
+            if (typeof r.nodeId === 'string' && r.nodeId) {
+                canvasState.pendingSelect = { d: canvasState.lastDiagramIndex, id: r.nodeId };
+            }
+            return true;
+        };
+
+        // Host entry point (Inspector "Connect to…"): start Connect with this node as the source.
+        window.canvasBeginConnect = function (diagramIndex, nodeId) {
+            if (!canvasState.enabled) window.setCanvasEdit(true);
+            return beginCanvasConnectFrom(diagramIndex, nodeId) ? 'success' : 'not found';
+        };
+
+        window.getCanvasState = function () {
+            return JSON.parse(JSON.stringify({
+                enabled: canvasState.enabled, tool: canvasState.tool, addShape: canvasState.addShape, edgeStyle: canvasState.edgeStyle,
+                selection: canvasState.selection, connectFrom: canvasState.connectFrom, prompt: canvasState.prompt
+            }));
+        };
+
+        // ------------------------------------------------------------------
+        // v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff)
+        // ------------------------------------------------------------------
+        // Both versions render with the current theme / preset; nodes and edges named in the host's
+        // highlight payload get mdd-diff-added / -removed / -modified (removed only in Before, added
+        // only in After, modified in both). Elements are found by Mermaid 13's data-ast
+        // ("n:id", "p:id", "e:from>to#k", "m:from>to"), else the inspector's resolver.
+        const diffState = { open: false, token: 0, seq: 0, payload: null, dim: true };
+        const DIFF_STATUSES = ['added', 'removed', 'modified'];
+
+        function getDiffView() { return document.getElementById('mdd-diff-view'); }
+
+        function diffPane(side) {
+            return getDiffView().querySelector(`.mdd-diff-pane[data-side="${side}"]`);
+        }
+
+        function indexDataAst(svgElement) {
+            const index = new Map();
+            svgElement.querySelectorAll('[data-ast]').forEach(el => {
+                const key = el.getAttribute('data-ast');
+                let list = index.get(key);
+                if (!list) index.set(key, list = []);
+                list.push(el);
+            });
+            return index;
+        }
+
+        function markDiffElement(element, status, kind) {
+            DIFF_STATUSES.forEach(s => element.classList.remove('mdd-diff-' + s));
+            element.classList.add('mdd-diff-' + status, kind === 'edge' ? 'mdd-diff-edge' : 'mdd-diff-node');
+            element.setAttribute('data-mdd-diff', status);
+        }
+
+        // Applies one side's highlights ({nodes:{id:status}, edges:[{from,to,occ,status}]}); returns counts.
+        function applyDiffHighlights(svgElement, side) {
+            const counts = { nodes: 0, edges: 0 };
+            if (!svgElement || !side) return counts;
+            const ast = indexDataAst(svgElement);
+            const resolve = createDiagramElementResolver(svgElement);
+            const nodes = side.nodes && typeof side.nodes === 'object' ? side.nodes : {};
+            Object.keys(nodes).forEach(id => {
+                const status = nodes[id];
+                if (!DIFF_STATUSES.includes(status)) return;
+                let elements = ast.get('n:' + id) || ast.get('p:' + id);
+                if (!elements) elements = resolve({ id: id, kind: 'node' }).filter(el => !el.closest('g.edgePaths'));
+                if (elements && elements.length > 0) {
+                    elements.forEach(el => markDiffElement(el, status, 'node'));
+                    counts.nodes++;
+                }
+            });
+            const edges = Array.isArray(side.edges) ? side.edges : [];
+            edges.forEach(edge => {
+                if (!edge || !DIFF_STATUSES.includes(edge.status)) return;
+                const occ = edge.occ | 0;
+                const suffix = occ > 0 ? '#' + (occ + 1) : '';
+                const keys = [
+                    'e:' + edge.from + '>' + edge.to + suffix, 'm:' + edge.from + '>' + edge.to + suffix,
+                    'e:' + edge.to + '>' + edge.from + suffix
+                ];
+                let elements = null;
+                for (const key of keys) { if (ast.has(key)) { elements = ast.get(key); break; } }
+                if (!elements) {
+                    // Older ids: L_{from}_{to}_{n} in document order per pair
+                    const candidates = Array.from(svgElement.querySelectorAll('g.edgePaths > g, path.flowchart-link'))
+                        .filter(g => (g.getAttribute('data-id') || g.id || '').startsWith('L_' + edge.from + '_' + edge.to + '_'));
+                    if (candidates[occ]) elements = [candidates[occ]];
+                }
+                if (elements && elements.length > 0) {
+                    elements.forEach(el => markDiffElement(el, edge.status, 'edge'));
+                    counts.edges++;
+                }
+            });
+            return counts;
+        }
+
+        function setDiffDim(dim) {
+            diffState.dim = !!dim;
+            const view = getDiffView();
+            const checkbox = view.querySelector('.mdd-diff-dim-checkbox');
+            if (checkbox) checkbox.checked = diffState.dim;
+            view.querySelectorAll('.mdd-diff-stage > svg').forEach(svg => svg.classList.toggle('mdd-diff-dim', diffState.dim));
+        }
+
+        async function renderDiffSide(side, code) {
+            return enqueueRender(async () => {
+                ensureMermaidConfig('preview', currentAppTheme);
+                const id = 'mdd-diff-' + side + '-' + (++diffState.seq);
+                try {
+                    const { svg } = await mermaid.render(id, window.preprocessMermaidCode(code));
+                    return applyHandDrawnFallback(svg);
+                } finally {
+                    cleanupMermaidArtifacts(id);
+                }
+            });
+        }
+
+        async function renderDiagramDiff(payload) {
+            const p = payload && typeof payload === 'object' ? payload : {};
+            const token = ++diffState.token;
+            diffState.payload = p;
+            const view = getDiffView();
+            view.querySelector('.mdd-diff-title').textContent = typeof p.title === 'string' ? p.title : 'Diagram';
+            const highlights = p.highlights && typeof p.highlights === 'object' ? p.highlights : {};
+            const structural = p.structural !== false && highlights.structural !== false;
+            const type = typeof p.diagramType === 'string' && p.diagramType ? p.diagramType : (highlights.type || 'these');
+            view.querySelector('.mdd-diff-note').textContent = structural ? ''
+                : `Visual highlights aren't available for ${type} diagrams. Showing a text diff.`;
+            if (typeof p.dimUnchanged === 'boolean') diffState.dim = p.dimUnchanged;
+
+            let errors = 0;
+            for (const side of ['before', 'after']) {
+                const info = p[side] && typeof p[side] === 'object' ? p[side] : {};
+                const pane = diffPane(side);
+                pane.querySelector('.mdd-diff-pane-header').textContent = (side === 'before' ? 'Before' : 'After') +
+                    (typeof info.label === 'string' && info.label ? ' · ' + info.label : '');
+                const stage = pane.querySelector('.mdd-diff-stage');
+                if (typeof info.code !== 'string' || !info.code.trim()) {
+                    const message = document.createElement('div');
+                    message.className = 'mdd-diff-message';
+                    message.textContent = side === 'before' ? 'Diagram added: not in this version' : 'Diagram removed: not in this version';
+                    stage.replaceChildren(message);
+                    continue;
+                }
+                try {
+                    if (typeof mermaid === 'undefined') throw new Error('Mermaid library is not available');
+                    const svgMarkup = await renderDiffSide(side, info.code);
+                    if (token !== diffState.token || !diffState.open) return 'superseded';
+                    const holder = document.createElement('div');
+                    holder.innerHTML = svgMarkup;
+                    const svgElement = holder.querySelector('svg');
+                    stage.replaceChildren(...Array.from(holder.childNodes));
+                    if (svgElement) {
+                        svgElement.removeAttribute('tabindex');
+                        if (structural) applyDiffHighlights(svgElement, highlights[side]);
+                        svgElement.classList.toggle('mdd-diff-dim', diffState.dim && structural);
+                    }
+                } catch (error) {
+                    if (token !== diffState.token) return 'superseded';
+                    errors++;
+                    const banner = document.createElement('div');
+                    banner.className = 'mdd-diff-error';
+                    banner.setAttribute('role', 'alert');
+                    banner.textContent = 'This version could not be rendered: ' + ((error && error.message) || error);
+                    stage.replaceChildren(banner);
+                }
+            }
+            setDiffDim(diffState.dim);
+            if (!structural) view.querySelectorAll('.mdd-diff-stage > svg').forEach(svg => svg.classList.remove('mdd-diff-dim'));
+            return errors > 0 ? 'error: ' + errors + ' side(s) failed to render' : 'success';
+        }
+
+        function installDiagramDiff() {
+            if (window.__diffInstalled) return;
+            window.__diffInstalled = true;
+            const view = getDiffView();
+            view.querySelector('.mdd-diff-dim-checkbox').addEventListener('change', (e) => {
+                setDiffDim(e.target.checked);
+                postToHost({ type: 'diagramDiffPreferences', dimUnchanged: diffState.dim });
+            });
+            // Esc closes Diagram History (window capture: before the document forwarder; the lightbox goes first)
+            window.addEventListener('keydown', (e) => {
+                if (!diffState.open || e.key !== 'Escape' || isLightboxOpen()) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                postToHost({ type: 'diagramDiffExit' });
+            }, true);
+        }
+
+        // Host entry points
+        window.enterDiagramDiff = function (payload) {
+            installDiagramDiff();
+            if (canvasState.enabled) { closeCanvasMenu(); closeCanvasPrompt(); }
+            diffState.open = true;
+            document.documentElement.classList.add('mdd-diff-open');
+            getDiffView().hidden = false;
+            return renderDiagramDiff(payload).catch(error => 'error: ' + ((error && error.message) || error));
+        };
+
+        window.updateDiagramDiff = function (payload) {
+            if (!diffState.open) return Promise.resolve('closed');
+            return renderDiagramDiff(payload).catch(error => 'error: ' + ((error && error.message) || error));
+        };
+
+        window.exitDiagramDiff = function () {
+            diffState.open = false;
+            diffState.token++;
+            diffState.payload = null;
+            const view = getDiffView();
+            view.hidden = true;
+            view.querySelectorAll('.mdd-diff-stage').forEach(stage => stage.replaceChildren());
+            document.documentElement.classList.remove('mdd-diff-open');
+            return true;
+        };
+
+        window.isDiagramDiffOpen = function () {
+            return diffState.open;
+        };
+
+        // Resolved (var-free) CSS for exported SVGs, so the report shows the same highlights offline.
+        function resolvedDiffCss() {
+            const style = getComputedStyle(document.body);
+            const token = name => style.getPropertyValue(name).trim();
+            const rules = [];
+            DIFF_STATUSES.forEach(status => {
+                const stroke = token('--mdd-diff-' + status);
+                const fill = token('--mdd-diff-' + status + '-fill');
+                rules.push(`g.mdd-diff-node.mdd-diff-${status} > rect, g.mdd-diff-node.mdd-diff-${status} > polygon, g.mdd-diff-node.mdd-diff-${status} > circle, ` +
+                    `g.mdd-diff-node.mdd-diff-${status} > ellipse, g.mdd-diff-node.mdd-diff-${status} > path, g.mdd-diff-node.mdd-diff-${status} > g > rect ` +
+                    `{ stroke: ${stroke} !important; stroke-width: 2.5px !important; fill: ${fill} !important; }`);
+                rules.push(`g.mdd-diff-edge.mdd-diff-${status} path:not(.marker), g.mdd-diff-edge.mdd-diff-${status} line { stroke: ${stroke} !important; stroke-width: 2.5px !important; }`);
+            });
+            rules.push('.mdd-diff-dim g.node:not([data-mdd-diff]), .mdd-diff-dim g.participant:not([data-mdd-diff]), .mdd-diff-dim g.edge:not([data-mdd-diff]), ' +
+                '.mdd-diff-dim g.transition:not([data-mdd-diff]), .mdd-diff-dim g.message:not([data-mdd-diff]), .mdd-diff-dim g.edgeLabel { opacity: 0.35; }');
+            return rules.join('\n');
+        }
+
+        // Host entry point (Export Diff HTML): both SVGs with their highlight classes and an inline <style>.
+        window.getDiagramDiffSvgs = function () {
+            const result = { before: null, after: null };
+            if (!diffState.open) return result;
+            const css = resolvedDiffCss();
+            ['before', 'after'].forEach(side => {
+                const svg = diffPane(side).querySelector('.mdd-diff-stage > svg');
+                if (!svg) return;
+                const clone = svg.cloneNode(true);
+                const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+                style.textContent = css;
+                clone.insertBefore(style, clone.firstChild);
+                result[side] = serializeSvg(clone);
+            });
+            return result;
+        };
 
         // Start initialization
         init();

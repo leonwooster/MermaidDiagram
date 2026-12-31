@@ -46,6 +46,33 @@ public static class WebMessageTypes
     /// <summary>Esc in the page while presenting (and the lightbox is closed): index.</summary>
     public const string PresentationExit = "presentationExit";
 
+    /// <summary>Canvas Edit (v1.6): add a node. docId, diagramIndex, label (≤500), shape, id? (≤64).</summary>
+    public const string CanvasAddNode = "canvasAddNode";
+
+    /// <summary>Canvas Edit: connect two nodes. docId, diagramIndex, fromId, toId (≤200), edgeStyle, label? (≤500).</summary>
+    public const string CanvasConnectNodes = "canvasConnectNodes";
+
+    /// <summary>Canvas Edit: change a node's shape. docId, diagramIndex, nodeId, shape.</summary>
+    public const string CanvasChangeNodeShape = "canvasChangeNodeShape";
+
+    /// <summary>Canvas Edit: delete a node (and its edges). docId, diagramIndex, nodeId.</summary>
+    public const string CanvasDeleteNode = "canvasDeleteNode";
+
+    /// <summary>Canvas Edit: delete one edge. docId, diagramIndex, fromId, toId, occurrence (0..10000).</summary>
+    public const string CanvasDeleteEdge = "canvasDeleteEdge";
+
+    /// <summary>Canvas Edit: the default shape / edge style picked in the pill bar (persisted). shape, edgeStyle.</summary>
+    public const string CanvasPreferences = "canvasPreferences";
+
+    /// <summary>The page's own close button on the Canvas Edit bar (the host unchecks the menu item).</summary>
+    public const string CanvasExit = "canvasExit";
+
+    /// <summary>The diagram diff overlay was closed in the page.</summary>
+    public const string DiagramDiffExit = "diagramDiffExit";
+
+    /// <summary>Diagram diff overlay preferences: dimUnchanged (bool).</summary>
+    public const string DiagramDiffPreferences = "diagramDiffPreferences";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.
@@ -342,5 +369,170 @@ public static class WebMessageParser
 
         message = new WebMessage(WebMessageTypes.Legacy, default, trimmed);
         return true;
+    }
+}
+
+/// <summary>canvasAddNode: <paramref name="Id"/> is null when the page lets the host pick one.</summary>
+public sealed record CanvasAddNodeMessage(string DocId, int DiagramIndex, string Label, string Shape, string? Id);
+
+/// <summary>canvasConnectNodes: <paramref name="Label"/> is null for an unlabeled edge.</summary>
+public sealed record CanvasConnectNodesMessage(string DocId, int DiagramIndex, string FromId, string ToId, string EdgeStyle, string? Label);
+
+/// <summary>canvasChangeNodeShape.</summary>
+public sealed record CanvasChangeNodeShapeMessage(string DocId, int DiagramIndex, string NodeId, string Shape);
+
+/// <summary>canvasDeleteNode.</summary>
+public sealed record CanvasDeleteNodeMessage(string DocId, int DiagramIndex, string NodeId);
+
+/// <summary>canvasDeleteEdge: <paramref name="Occurrence"/> is the 0-based index among the edges from → to.</summary>
+public sealed record CanvasDeleteEdgeMessage(string DocId, int DiagramIndex, string FromId, string ToId, int Occurrence);
+
+/// <summary>canvasPreferences: either value may be null (not sent or not recognised).</summary>
+public sealed record CanvasPreferencesMessage(string? Shape, string? EdgeStyle);
+
+/// <summary>diagramDiffPreferences.</summary>
+public sealed record DiagramDiffPreferencesMessage(bool DimUnchanged);
+
+/// <summary>
+/// Typed, capped readers for the v1.6 Canvas Edit / diagram diff messages (§5.3). Every reader
+/// returns null when the message has another type or a required field is missing, empty, of the
+/// wrong type or out of range, so the host can ignore it (with a debug log). Ids are capped at
+/// <see cref="MaxIdLength"/>, labels at <see cref="MaxLabelLength"/>; shapes and edge styles go
+/// through whitelists and are returned lower-case. Never throws.
+/// </summary>
+public static class CanvasWebMessages
+{
+    public const int MaxDocIdLength = 200;
+    public const int MaxIdLength = 200;
+    public const int MaxNewNodeIdLength = 64;
+    public const int MaxLabelLength = 500;
+    public const int MaxEdgeOccurrence = 10000;
+
+    /// <summary>Node shapes the page may send (as plain strings).</summary>
+    public static IReadOnlyList<string> Shapes { get; } = new[] { "rect", "rounded", "diamond", "database", "circle" };
+
+    /// <summary>Edge styles the page may send (as plain strings).</summary>
+    public static IReadOnlyList<string> EdgeStyles { get; } = new[] { "arrow", "dotted", "thick" };
+
+    /// <summary>
+    /// canvasAddNode. The label is required (non-blank, cut to 500). An <c>id</c> that is blank or
+    /// longer than 64 characters is treated as absent (the host generates one) rather than cut,
+    /// since a cut id would silently differ from what the user typed.
+    /// </summary>
+    public static CanvasAddNodeMessage? ReadAddNode(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasAddNode)) return null;
+        var docId = ReadId(message!, "docId", MaxDocIdLength);
+        var index = ReadDiagramIndex(message!);
+        var label = ReadLabel(message!, "label");
+        var shape = ReadChoice(message!, "shape", Shapes);
+        if (docId == null || index == null || label == null || shape == null) return null;
+
+        var id = message!.GetString("id");
+        if (string.IsNullOrWhiteSpace(id) || id.Length > MaxNewNodeIdLength) id = null;
+        return new CanvasAddNodeMessage(docId, index.Value, label, shape, id?.Trim());
+    }
+
+    /// <summary>canvasConnectNodes. A blank or missing label means "no label".</summary>
+    public static CanvasConnectNodesMessage? ReadConnectNodes(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasConnectNodes)) return null;
+        var docId = ReadId(message!, "docId", MaxDocIdLength);
+        var index = ReadDiagramIndex(message!);
+        var from = ReadId(message!, "fromId", MaxIdLength);
+        var to = ReadId(message!, "toId", MaxIdLength);
+        var style = ReadChoice(message!, "edgeStyle", EdgeStyles);
+        if (docId == null || index == null || from == null || to == null || style == null) return null;
+        return new CanvasConnectNodesMessage(docId, index.Value, from, to, style, ReadLabel(message!, "label"));
+    }
+
+    public static CanvasChangeNodeShapeMessage? ReadChangeNodeShape(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasChangeNodeShape)) return null;
+        var docId = ReadId(message!, "docId", MaxDocIdLength);
+        var index = ReadDiagramIndex(message!);
+        var nodeId = ReadId(message!, "nodeId", MaxIdLength);
+        var shape = ReadChoice(message!, "shape", Shapes);
+        if (docId == null || index == null || nodeId == null || shape == null) return null;
+        return new CanvasChangeNodeShapeMessage(docId, index.Value, nodeId, shape);
+    }
+
+    public static CanvasDeleteNodeMessage? ReadDeleteNode(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasDeleteNode)) return null;
+        var docId = ReadId(message!, "docId", MaxDocIdLength);
+        var index = ReadDiagramIndex(message!);
+        var nodeId = ReadId(message!, "nodeId", MaxIdLength);
+        if (docId == null || index == null || nodeId == null) return null;
+        return new CanvasDeleteNodeMessage(docId, index.Value, nodeId);
+    }
+
+    /// <summary>canvasDeleteEdge. <c>occurrence</c> is required and must be 0..10000.</summary>
+    public static CanvasDeleteEdgeMessage? ReadDeleteEdge(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasDeleteEdge)) return null;
+        var docId = ReadId(message!, "docId", MaxDocIdLength);
+        var index = ReadDiagramIndex(message!);
+        var from = ReadId(message!, "fromId", MaxIdLength);
+        var to = ReadId(message!, "toId", MaxIdLength);
+        var occurrence = message!.GetInt32("occurrence");
+        if (docId == null || index == null || from == null || to == null) return null;
+        if (occurrence is not (>= 0 and <= MaxEdgeOccurrence)) return null;
+        return new CanvasDeleteEdgeMessage(docId, index.Value, from, to, occurrence.Value);
+    }
+
+    /// <summary>canvasPreferences. Unknown values become null; null when neither value is usable.</summary>
+    public static CanvasPreferencesMessage? ReadPreferences(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.CanvasPreferences)) return null;
+        var shape = ReadChoice(message!, "shape", Shapes);
+        var style = ReadChoice(message!, "edgeStyle", EdgeStyles);
+        return shape == null && style == null ? null : new CanvasPreferencesMessage(shape, style);
+    }
+
+    /// <summary>diagramDiffPreferences. <c>dimUnchanged</c> must be a JSON bool (or "true"/"false").</summary>
+    public static DiagramDiffPreferencesMessage? ReadDiagramDiffPreferences(WebMessage? message)
+    {
+        if (!Is(message, WebMessageTypes.DiagramDiffPreferences) || !message!.HasProperty("dimUnchanged")) return null;
+        var whenFalse = message.GetBoolean("dimUnchanged", false);
+        var whenTrue = message.GetBoolean("dimUnchanged", true);
+        return whenFalse == whenTrue ? new DiagramDiffPreferencesMessage(whenTrue) : null; // differs only for junk
+    }
+
+    private static bool Is(WebMessage? message, string type) =>
+        message != null && string.Equals(message.Type, type, StringComparison.Ordinal);
+
+    /// <summary>Non-blank string (numbers allowed, as Mermaid ids may be numeric), trimmed and cut to <paramref name="maxLength"/>.</summary>
+    private static string? ReadId(WebMessage message, string name, int maxLength)
+    {
+        var value = message.GetString(name)?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (value.Length > maxLength)
+        {
+            var length = char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+            value = value.Substring(0, length);
+        }
+        return value;
+    }
+
+    /// <summary>Non-blank label cut to <see cref="MaxLabelLength"/>; null otherwise.</summary>
+    private static string? ReadLabel(WebMessage message, string name)
+    {
+        var value = message.GetString(name, MaxLabelLength);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static int? ReadDiagramIndex(WebMessage message) =>
+        message.GetInt32("diagramIndex") is int index and >= 0 ? index : null;
+
+    private static string? ReadChoice(WebMessage message, string name, IReadOnlyList<string> allowed)
+    {
+        var value = message.GetString(name, 32)?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        foreach (var candidate in allowed)
+        {
+            if (string.Equals(candidate, value, StringComparison.OrdinalIgnoreCase)) return candidate;
+        }
+        return null;
     }
 }

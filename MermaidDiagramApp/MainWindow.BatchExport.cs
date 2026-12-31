@@ -33,7 +33,8 @@ namespace MermaidDiagramApp
         /// <summary>Formats in the order of the dialog's radio buttons.</summary>
         private static readonly BatchExportFormat[] BatchExportFormats =
         {
-            BatchExportFormat.Html, BatchExportFormat.Svg, BatchExportFormat.Png, BatchExportFormat.Pdf, BatchExportFormat.Deck
+            BatchExportFormat.Html, BatchExportFormat.Svg, BatchExportFormat.Png, BatchExportFormat.Pdf, BatchExportFormat.Deck,
+            BatchExportFormat.Pptx, BatchExportFormat.Pack
         };
 
         private CancellationTokenSource? _batchExportCts;
@@ -179,6 +180,8 @@ namespace MermaidDiagramApp
                 BatchExportFormat.Svg => "One vector image per Mermaid diagram (Markdown files can hold several).",
                 BatchExportFormat.Png => $"One image per Mermaid diagram, at {DocumentExportService.ClampPngScale(_lastPngScale):0.#}x scale.",
                 BatchExportFormat.Deck => "One offline HTML slide deck per Markdown file",
+                BatchExportFormat.Pptx => "One 16:9 PowerPoint deck per file, one slide per diagram.",
+                BatchExportFormat.Pack => "One portable .pack.zip per file: the Markdown with diagrams as images, plus an assets folder.",
                 _ => "One PDF per file, with the page setup of File > Export > PDF."
             };
 
@@ -189,7 +192,9 @@ namespace MermaidDiagramApp
             BatchExportBrowseOutputButton.IsEnabled = inputsEnabled;
             BatchExportFormatRadio.IsEnabled = inputsEnabled;
             BatchExportThemeComboBox.IsEnabled = inputsEnabled;
-            BatchExportDiagramsOnlyCheckBox.IsEnabled = inputsEnabled && !BatchExportService.IsDiagramFormat(format);
+            // Diagram formats and PowerPoint are diagram-based already; a pack is always the whole document
+            BatchExportDiagramsOnlyCheckBox.IsEnabled = inputsEnabled && !BatchExportService.IsDiagramFormat(format)
+                && format is not (BatchExportFormat.Pptx or BatchExportFormat.Pack);
 
             BatchExportDialog.IsPrimaryButtonEnabled = !_isBatchExporting
                 && !string.IsNullOrWhiteSpace(BatchExportSourceBox.Text);
@@ -220,7 +225,8 @@ namespace MermaidDiagramApp
             {
                 problem = "Choose an existing folder (or a Markdown / Mermaid file) to export.";
             }
-            else if (BatchExportService.IsDiagramFormat(format) && (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null))
+            else if ((BatchExportService.IsDiagramFormat(format) || format is BatchExportFormat.Pptx or BatchExportFormat.Pack)
+                && (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null))
             {
                 problem = "The preview is still loading; SVG and PNG export use its diagram renderer. Try again in a moment.";
             }
@@ -235,7 +241,8 @@ namespace MermaidDiagramApp
                 source,
                 format,
                 string.IsNullOrEmpty(output) ? null : output,
-                DiagramsOnly: BatchExportDiagramsOnlyCheckBox.IsChecked == true && !BatchExportService.IsDiagramFormat(format),
+                DiagramsOnly: BatchExportDiagramsOnlyCheckBox.IsChecked == true && !BatchExportService.IsDiagramFormat(format)
+                    && format is not (BatchExportFormat.Pptx or BatchExportFormat.Pack),
                 ThemePresetId: SelectedBatchExportTheme.Id);
             _ = RunBatchExportAsync(request, MermaidThemeConfigBuilder.ForExport(SelectedBatchExportTheme));
         }

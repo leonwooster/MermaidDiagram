@@ -23,6 +23,12 @@ namespace MermaidDiagramApp.Services
         int ExitCode,
         string? ThemePreset = null)
     {
+        /// <summary><c>--watch</c> / <c>-w</c>: keep running and re-export when the input changes (v1.6).</summary>
+        public bool Watch { get; init; }
+
+        /// <summary><c>--pack-folder</c>: with <c>--format pack</c>, write a folder instead of a .zip (v1.6).</summary>
+        public bool PackAsFolder { get; init; }
+
         public static CliExportParseResult NotExportMode { get; } =
             new(false, false, null, BatchExportFormat.Html, null, false, null, CliExportOptionsParser.ExitSuccess);
 
@@ -35,8 +41,9 @@ namespace MermaidDiagramApp.Services
 
     /// <summary>
     /// Pure parsing of the headless export switches:
-    /// <c>--export &lt;input.md|input.mmd|folder&gt; --format &lt;html|svg|png|pdf|deck&gt; [--output &lt;path&gt;] [--diagrams-only] [--theme &lt;preset&gt;]</c>,
-    /// with <c>-e</c>/<c>-f</c>/<c>-o</c>/<c>-t</c> aliases and <c>--name=value</c> forms. Paths are resolved
+    /// <c>--export &lt;input.md|input.mmd|folder&gt; --format &lt;html|svg|png|pdf|deck|pptx|pack&gt; [--output &lt;path&gt;] [--diagrams-only] [--theme &lt;preset&gt;] [--watch] [--pack-folder]</c>,
+    /// with <c>-e</c>/<c>-f</c>/<c>-o</c>/<c>-t</c>/<c>-w</c> aliases and <c>--name=value</c> forms (value options only;
+    /// the flags <c>--diagrams-only</c>, <c>--watch</c> and <c>--pack-folder</c> take no value). Paths are resolved
     /// against the given current directory; the file system checks are injectable for tests.
     /// </summary>
     public static class CliExportOptionsParser
@@ -50,19 +57,27 @@ namespace MermaidDiagramApp.Services
         public const int ExitUsageError = 2;
 
         public const string UsageText =
-            "Usage: MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck>\n" +
-            "                             [--output <path>] [--diagrams-only] [--theme <preset>]\n" +
+            "Usage: MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck|pptx|pack>\n" +
+            "                             [--output <path>] [--diagrams-only] [--theme <preset>] [--watch] [--pack-folder]\n" +
             "  -e, --export <path>     Markdown/Mermaid file or workspace folder to export\n" +
-            "  -f, --format <format>   html, svg, png, pdf or deck (offline HTML slide deck)\n" +
+            "  -f, --format <format>   html, svg, png, pdf, deck (offline HTML slide deck), pptx (PowerPoint)\n" +
+            "                          or pack (portable Markdown + images, .zip)\n" +
             "  -o, --output <path>     Output folder (or file, for a single document)\n" +
-            "      --diagrams-only     Export only the Mermaid diagrams of Markdown files\n" +
-            "  -t, --theme <preset>    Diagram theme preset: id, short name or display name (default: default)";
+            "      --diagrams-only     Export only the Mermaid diagrams of Markdown files (not with pack)\n" +
+            "  -t, --theme <preset>    Diagram theme preset: id, short name or display name (default: default)\n" +
+            "  -w, --watch             Keep running and re-export when the input changes (Ctrl+C to stop)\n" +
+            "      --pack-folder       With --format pack: write a folder instead of a .zip";
 
         private static readonly string[] ExportNames = { "--export", "-e" };
         private static readonly string[] FormatNames = { "--format", "-f" };
         private static readonly string[] OutputNames = { "--output", "-o" };
         private static readonly string[] DiagramsOnlyNames = { "--diagrams-only" };
         private static readonly string[] ThemeNames = { "--theme", "-t" };
+        private static readonly string[] WatchNames = { "--watch", "-w" };
+        private static readonly string[] PackFolderNames = { "--pack-folder" };
+
+        /// <summary>The formats named in usage errors.</summary>
+        private const string FormatList = "html, svg, png, pdf, deck, pptx or pack";
 
         /// <summary>True when the arguments ask for headless export (contain <c>--export</c>/<c>-e</c>).</summary>
         public static bool IsExportInvocation(IReadOnlyList<string>? args, bool skipFirstArgument = false)
@@ -94,6 +109,8 @@ namespace MermaidDiagramApp.Services
             string? output = null;
             string? theme = null;
             var diagramsOnly = false;
+            var watch = false;
+            var packFolder = false;
 
             for (var i = skipFirstArgument ? 1 : 0; i < args!.Count; i++)
             {
@@ -104,6 +121,20 @@ namespace MermaidDiagramApp.Services
                 {
                     if (inlineFlag != null) return Invalid($"--diagrams-only does not take a value.");
                     diagramsOnly = true;
+                    continue;
+                }
+
+                if (Matches(arg, WatchNames, out inlineFlag))
+                {
+                    if (inlineFlag != null) return Invalid("--watch does not take a value.");
+                    watch = true;
+                    continue;
+                }
+
+                if (Matches(arg, PackFolderNames, out inlineFlag))
+                {
+                    if (inlineFlag != null) return Invalid("--pack-folder does not take a value.");
+                    packFolder = true;
                     continue;
                 }
 
@@ -182,15 +213,29 @@ namespace MermaidDiagramApp.Services
             {
                 if (!BatchExportService.TryParseFormat(formatText, out format))
                 {
-                    return Invalid($"Unsupported format '{formatText}'. Use html, svg, png, pdf or deck.");
+                    return Invalid($"Unsupported format '{formatText}'. Use {FormatList}.");
                 }
             }
             else if (outputPath == null || !BatchExportService.TryParseFormat(Path.GetExtension(outputPath), out format))
             {
-                return Invalid("--format is required (html, svg, png, pdf or deck).");
+                return Invalid($"--format is required ({FormatList}).");
             }
 
-            return new CliExportParseResult(true, true, inputPath, format, outputPath, diagramsOnly, null, ExitSuccess, theme);
+            if (diagramsOnly && format == BatchExportFormat.Pack)
+            {
+                return Invalid("--diagrams-only can't be combined with --format pack.");
+            }
+
+            if (packFolder && format != BatchExportFormat.Pack)
+            {
+                return Invalid("--pack-folder only applies to --format pack.");
+            }
+
+            return new CliExportParseResult(true, true, inputPath, format, outputPath, diagramsOnly, null, ExitSuccess, theme)
+            {
+                Watch = watch,
+                PackAsFolder = packFolder
+            };
         }
 
         /// <summary>
@@ -258,7 +303,8 @@ namespace MermaidDiagramApp.Services
         private static bool IsOptionName(string arg) =>
             Matches(arg, ExportNames, out _) || Matches(arg, FormatNames, out _)
             || Matches(arg, OutputNames, out _) || Matches(arg, DiagramsOnlyNames, out _)
-            || Matches(arg, ThemeNames, out _);
+            || Matches(arg, ThemeNames, out _) || Matches(arg, WatchNames, out _)
+            || Matches(arg, PackFolderNames, out _);
 
         private static string? TryResolve(string path, string currentDirectory)
         {

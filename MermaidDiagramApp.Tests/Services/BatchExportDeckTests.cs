@@ -61,7 +61,8 @@ public sealed class BatchExportDeckTests : IDisposable
         Assert.Equal(".html", BatchExportService.GetOutputSuffix(BatchExportFormat.Html));
         Assert.False(BatchExportService.IsDiagramFormat(BatchExportFormat.Deck));
         Assert.Equal(ExportFormat.Deck, BatchExportService.ToExportFormat(BatchExportFormat.Deck));
-        Assert.Equal(BatchExportFormat.Deck, Enum.GetValues<BatchExportFormat>().Last());
+        // v1.6 appends Pptx and Pack after Deck, so Deck keeps its numeric value but is no longer last
+        Assert.Contains(BatchExportFormat.Deck, Enum.GetValues<BatchExportFormat>());
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class BatchExportDeckTests : IDisposable
         Assert.Equal("Slide Deck", ExportFormats.DisplayName(ExportFormat.Deck));
         Assert.False(ExportFormats.IsDiagramFormat(ExportFormat.Deck));
         Assert.Equal("Deck", ExportFormats.ToStoredValue(ExportFormat.Deck));
-        Assert.Equal(ExportFormat.Deck, Enum.GetValues<ExportFormat>().Last());
+        Assert.Contains(ExportFormat.Deck, Enum.GetValues<ExportFormat>());
     }
 
     [Fact]

@@ -157,6 +157,10 @@ namespace MermaidDiagramApp
                 {
                     e.Handled = true;
                 }
+                else if (TryExitDiagramHistoryOnEscape())
+                {
+                    e.Handled = true;
+                }
                 else if (_isPresentationMode && TryExitFocusModeOnEscape())
                 {
                     e.Handled = true;

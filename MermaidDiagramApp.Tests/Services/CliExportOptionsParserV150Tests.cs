@@ -146,7 +146,8 @@ public sealed class CliExportOptionsParserV150Tests : IDisposable
     [Fact]
     public void UnsupportedFormat_MessageListsDeck()
     {
-        AssertUsageError(Parse("--export", "talk.md", "--format", "pptx"), "html, svg, png, pdf or deck");
+        // pptx became a supported format in v1.6
+        AssertUsageError(Parse("--export", "talk.md", "--format", "gif"), "html, svg, png, pdf, deck, pptx or pack");
     }
 
     #endregion

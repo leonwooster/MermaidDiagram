@@ -14,6 +14,33 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 1.6.0
+
+- **Canvas Edit toolbar** – **View > Canvas Edit Toolbar** (`Ctrl+Shift+M`) puts a small toolbar over the preview for flowcharts: **Add Node** (pick a shape: rectangle, rounded, decision, database or circle, then click a diagram and type a label), **Connect** two nodes (arrow, dotted or thick, with an optional edge label), **Shape** to change the selected node's shape and **Delete** (`Del`) a node with its edges or a single edge. Keys while it is on: `V` select, `N` add, `C` connect, `S` shape, `Esc` cancel. Every action edits the Mermaid source as one undo step (`Ctrl+Z` / `Ctrl+Y` work from the preview too); Mermaid still lays the diagram out. The Diagram Inspector popover gains **Shape**, **Connect to…** and **Delete node** for flowchart nodes.
+- **Git Diagram Diff & Timeline** – **Tools > Git Diagram Diff & Timeline** (`Ctrl+Shift+G`) shows a bar above the preview with the file's commit **Timeline** (it follows renames), **Before** / **After** pickers (a commit, the saved file or your unsaved editor text) and the two diagrams side by side with added, removed and modified nodes and edges highlighted (`+` / `−` / `~` badges with counts). **Restore to Editor** puts one diagram (or the whole file) from the Before version back in the editor as one undo step, and **Export Diff HTML…** writes a self-contained report. Git runs read-only, never through a shell.
+- **Generate from Folder** – **Tools > Generate from Folder…** scans a source folder offline (respecting `.gitignore` and skipping `node_modules`, `bin`, `obj`, …) and generates an **ER diagram** (Prisma / SQL `CREATE TABLE`), a **class diagram** (C#, TypeScript/JavaScript, Python), a **dependency graph** or a **folder architecture** diagram, or picks one automatically. The result opens in a new untitled tab.
+- **External changes and Watch & Auto-Export** – when a file with unsaved edits changes on disk, the bar now offers **Reload**, **Keep Mine** and **Compare** (a diff of the disk version against your edits, with a **Visual diff** for diagrams). **Tools > Watch & Auto-Export…** re-exports the active (or every open) document as PNG, SVG, HTML, a slide deck, PowerPoint or a Markdown pack whenever you save or the file changes on disk; a status bar badge shows it is on. It is off at every launch.
+- **Export packs for Confluence, Jira and PowerPoint** – **Edit > Copy Diagram Image (High-DPI)** (`Ctrl+Shift+C`) copies the diagram most in view as a **2x, 3x or 4x PNG**, optionally with a **transparent background**, or as SVG (**Edit > High-DPI Copy Options**). **File > Export PowerPoint Deck (.pptx)…** writes a 16:9 deck with a title slide and one slide per diagram (speaker notes from the surrounding text). **File > Export Portable Markdown Pack…** writes the document with every diagram as an image plus an `assets` folder, as one `.zip` or a folder. Both are also in the toolbar **Export** menu and in **Batch Export Workspace…**.
+
+New in `Data\settings.json`: `Canvas.*`, `GitHistory.*`, `Generator.*`, `AutoExport.*` and `Copy.*`. `session.json` is unchanged.
+
+### Command-line export in 1.6.0 (`--format pptx`, `--format pack`, `--watch`)
+
+```powershell
+MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck|pptx|pack> [--output <path>] [--diagrams-only] [--theme <preset>] [--watch] [--pack-folder]
+
+# One PowerPoint deck per Markdown file (docs\intro.md -> out\intro.pptx)
+MermaidDiagramApp.exe --export docs --format pptx --output out
+
+# A portable Markdown pack as a folder instead of a .zip (design.md -> out\design.pack\design.md + assets\)
+MermaidDiagramApp.exe -e .\design.md -f pack --pack-folder -o .\out
+
+# Keep re-exporting PNGs while you edit; Ctrl+C stops
+MermaidDiagramApp.exe -e docs -f png -o out --watch
+```
+
+`--format pptx` writes `{stem}.pptx` (one slide per diagram; `--diagrams-only` is implied). `--format pack` writes `{stem}.pack.zip` (or a `{stem}.pack` folder with `--pack-folder`) and can't be combined with `--diagrams-only`. Both need the WebView2 renderer, like SVG and PNG. `--watch` (`-w`) exports once, then re-exports each changed file until `Ctrl+C` (or until you close the console window); the output folder is never watched. The exit code is `0` when the last export of every file succeeded.
+
 ## What's new in 1.5.0
 
 - **Tabs and Split Compare** – right-click a tab for **Close**, **Close Others**, **Close Tabs to the Right**, **Reopen Closed Tab**, **Compare with Active Tab**, **Copy Path** and **Reveal in File Explorer**; a middle-click closes a tab. **File > Reopen Closed Tab** (`Ctrl+Shift+T`) brings back recently closed files at their old position and scroll position (remembered across launches). **View > Split Compare** (`Ctrl+\`) adds a read-only pane next to the preview that shows another open tab or a reference file, rendered or as source, with **Swap** to make it the active tab.

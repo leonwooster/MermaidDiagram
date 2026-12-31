@@ -187,11 +187,14 @@ namespace MermaidDiagramApp
                     tab.LastKnownDiskHash = diskHash;
                     tab.ExternalChange = ExternalChangeState.None;
                     _tabService.MarkDirty(tab.Id, false);
+                    // Clean tab: what is on disk is what the user sees, so it may be auto-exported
+                    TriggerAutoExport(path, AutoExportTrigger.ExternalChange, diskHash);
                     break;
 
                 case ReloadAction.AutoReload:
                     await ApplyDiskContentAsync(tab, content, diskHash);
                     ShowStatusNote($"Reloaded {tab.FileName} (changed on disk)");
+                    TriggerAutoExport(path, AutoExportTrigger.ExternalChange, diskHash);
                     break;
 
                 case ReloadAction.Conflict:
@@ -361,17 +364,50 @@ namespace MermaidDiagramApp
                     : "The text is still open here. Save to write the file again.";
                 ExternalChangePrimaryButton.Content = "Save";
                 ExternalChangeSecondaryButton.Content = "Close tab";
+                ExternalChangeCompareButton.Visibility = Visibility.Collapsed;
             }
             else
             {
-                ExternalChangeInfoBar.Title = $"{name} was changed on disk.";
-                ExternalChangeInfoBar.Message = "You have unsaved edits.";
-                ExternalChangePrimaryButton.Content = "Reload from disk";
-                ExternalChangeSecondaryButton.Content = "Keep my changes";
+                ExternalChangeInfoBar.Title = $"{name} changed on disk";
+                ExternalChangeInfoBar.Message = "You have unsaved edits. Nothing is lost until you choose.";
+                ExternalChangePrimaryButton.Content = "Reload";
+                ExternalChangeSecondaryButton.Content = "Keep Mine";
+                ExternalChangeCompareButton.Visibility = Visibility.Visible;
             }
 
             ExternalChangeInfoBar.Tag = tab.Id;
             ExternalChangeInfoBar.IsOpen = true;
+        }
+
+        /// <summary>
+        /// Compare: the file on disk vs the editor text in the Compare dialog (MarkdownDiffService).
+        /// Mermaid documents get a "Visual diff" button that opens Diagram History with Before = the
+        /// saved file. Compare never resolves the conflict: Reload / Keep Mine stay in the InfoBar.
+        /// </summary>
+        private async void ExternalChangeCompare_Click(object sender, RoutedEventArgs e)
+        {
+            var tab = GetExternalChangeBarTab();
+            if (tab == null || string.IsNullOrEmpty(tab.FilePath)) return;
+
+            try
+            {
+                var diskText = await ReadFileWithRetryAsync(tab.FilePath);
+                if (diskText == null)
+                {
+                    ShowStatusNote($"Could not read {tab.FileName} from disk");
+                    return;
+                }
+
+                var isActive = tab.Id == _tabService.ActiveTab?.Id;
+                if (isActive) SyncEditorToActiveTab();
+                var editorText = isActive ? CodeEditor.Text ?? string.Empty : tab.EditorContent ?? string.Empty;
+                await ShowTextCompareAsync(tab.FilePath, "On disk", diskText, "Your edits", editorText,
+                    offerVisualDiff: isActive && HasMermaidDiagrams(editorText));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Compare with disk failed: {ex.Message}", ex);
+            }
         }
 
         private TabState? GetExternalChangeBarTab()

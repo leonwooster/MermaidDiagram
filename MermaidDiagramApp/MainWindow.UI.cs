@@ -232,6 +232,10 @@ namespace MermaidDiagramApp
                 {
                     e.Handled = true;
                 }
+                else if (TryExitDiagramHistoryOnEscape())
+                {
+                    e.Handled = true;
+                }
                 else if (TryExitFocusModeOnEscape())
                 {
                     e.Handled = true;
@@ -469,6 +473,13 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // Ctrl+Shift+G: Git Diagram Diff & Timeline; Ctrl+Shift+M: Canvas Edit toolbar (v1.6)
+            if (TryHandleV160Key(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
             {
@@ -504,6 +515,28 @@ namespace MermaidDiagramApp
                 e.Handled = true;
                 return;
             }
+        }
+
+        /// <summary>
+        /// Ctrl+Shift+G / Ctrl+Shift+M. Handled here rather than as KeyboardAccelerators so they also
+        /// work while Focus Mode hides the menu bar.
+        /// </summary>
+        private bool TryHandleV160Key(KeyRoutedEventArgs e)
+        {
+            if (e.Key != Windows.System.VirtualKey.G && e.Key != Windows.System.VirtualKey.M) return false;
+            if (!IsKeyDown(Windows.System.VirtualKey.Control) || !IsKeyDown(Windows.System.VirtualKey.Shift)
+                || IsKeyDown(Windows.System.VirtualKey.Menu)) return false;
+            if (IsContentDialogOpen()) return false;
+
+            if (e.Key == Windows.System.VirtualKey.G)
+            {
+                ToggleDiagramHistory();
+            }
+            else
+            {
+                ToggleCanvasEdit();
+            }
+            return true;
         }
 
         private void AiSettings_Click(object sender, RoutedEventArgs e)

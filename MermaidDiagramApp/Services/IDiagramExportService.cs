@@ -19,6 +19,8 @@ public interface IDiagramExportService
     /// Rasterizes SVG content to PNG bytes at the given scale on a <paramref name="backgroundColor"/>
     /// background (vector-scaled, so 2x/3x output stays crisp). Output size is the SVG size
     /// times the scale, limited by <c>DocumentExportService.MaxPngDimension</c>.
+    /// Pass <see cref="DiagramExportService.TransparentBackground"/> (<c>"transparent"</c>) for a PNG
+    /// with an alpha channel: no background is painted and the root SVG background style is removed.
     /// </summary>
     Task<byte[]> RasterizeSvgToPngAsync(string svgContent, float scale, string backgroundColor);
 }

@@ -22,7 +22,13 @@ namespace MermaidDiagramApp.Services
         Pdf,
 
         /// <summary>Offline HTML slide deck, one per document (v1.5).</summary>
-        Deck
+        Deck,
+
+        /// <summary>PowerPoint deck, one slide per diagram (v1.6).</summary>
+        Pptx,
+
+        /// <summary>Portable Markdown pack: the document plus rendered diagram images (v1.6).</summary>
+        Pack
     }
 
     /// <summary>What to export: a file or folder, the format, and where to write.</summary>
@@ -39,7 +45,17 @@ namespace MermaidDiagramApp.Services
         BatchExportFormat Format,
         string? OutputPath = null,
         bool DiagramsOnly = false,
-        string? ThemePresetId = null);
+        string? ThemePresetId = null)
+    {
+        /// <summary>
+        /// Only export these files (full paths, case-insensitive) of the discovered set; null =
+        /// every exportable file. Used to re-export just the changed files of a workspace.
+        /// </summary>
+        public IReadOnlyCollection<string>? IncludeOnly { get; init; }
+
+        /// <summary>Write <see cref="BatchExportFormat.Pack"/> as a <c>{stem}.pack</c> folder instead of a <c>{stem}.pack.zip</c>.</summary>
+        public bool PackAsFolder { get; init; }
+    }
 
     /// <summary>
     /// One output to produce. For diagram outputs (SVG/PNG, or a .mmd file) <see cref="MermaidCode"/>
@@ -59,6 +75,9 @@ namespace MermaidDiagramApp.Services
     {
         /// <summary>Title for the exported document (source file name without extension).</summary>
         public string Title => Path.GetFileNameWithoutExtension(SourcePath);
+
+        /// <summary>A <see cref="BatchExportFormat.Pack"/> written as a folder (<see cref="OutputPath"/> is the pack folder).</summary>
+        public bool PackAsFolder { get; init; }
     }
 
     /// <summary>Result of one output. <paramref name="Skipped"/> marks a file with nothing to export (no diagrams).</summary>
@@ -166,15 +185,43 @@ namespace MermaidDiagramApp.Services
             BatchExportFormat.Png => ".png",
             BatchExportFormat.Pdf => ".pdf",
             BatchExportFormat.Deck => ".html",
+            BatchExportFormat.Pptx => ".pptx",
+            BatchExportFormat.Pack => ".zip",
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
         /// <summary>Slide decks are written as <c>{stem}.deck.html</c> so they never overwrite the HTML export.</summary>
         public const string DeckFileSuffix = ".deck.html";
 
-        /// <summary>Output file ending for a format (<see cref="DeckFileSuffix"/> for decks, else the extension).</summary>
-        public static string GetOutputSuffix(BatchExportFormat format) =>
-            format == BatchExportFormat.Deck ? DeckFileSuffix : GetExtension(format);
+        /// <summary>Portable Markdown packs are written as <c>{stem}.pack.zip</c>.</summary>
+        public const string PackFileSuffix = ".pack.zip";
+
+        /// <summary>Folder-layout Portable Markdown packs are written as a <c>{stem}.pack</c> folder.</summary>
+        public const string PackFolderSuffix = ".pack";
+
+        /// <summary>The error for <see cref="BatchExportFormat.Pack"/> with diagrams-only (a pack is always the whole document).</summary>
+        public const string PackDiagramsOnlyError = "--diagrams-only can't be combined with --format pack";
+
+        /// <summary>
+        /// Output file ending for a format (<see cref="DeckFileSuffix"/> for decks,
+        /// <see cref="PackFileSuffix"/> for packs, else the extension).
+        /// </summary>
+        public static string GetOutputSuffix(BatchExportFormat format) => GetOutputSuffix(format, packAsFolder: false);
+
+        /// <summary>As <see cref="GetOutputSuffix(BatchExportFormat)"/>; <paramref name="packAsFolder"/> gives <see cref="PackFolderSuffix"/> for packs.</summary>
+        public static string GetOutputSuffix(BatchExportFormat format, bool packAsFolder) => format switch
+        {
+            BatchExportFormat.Deck => DeckFileSuffix,
+            BatchExportFormat.Pack => packAsFolder ? PackFolderSuffix : PackFileSuffix,
+            _ => GetExtension(format)
+        };
+
+        /// <summary>
+        /// Why a format / diagrams-only combination can't be planned, or null when it can
+        /// (<see cref="PackDiagramsOnlyError"/>; PowerPoint is always diagram-based, so diagrams-only is redundant there).
+        /// </summary>
+        public static string? GetPlanningError(BatchExportFormat format, bool diagramsOnly) =>
+            format == BatchExportFormat.Pack && diagramsOnly ? PackDiagramsOnlyError : null;
 
         /// <summary>SVG and PNG are images of a single diagram, never whole documents.</summary>
         public static bool IsDiagramFormat(BatchExportFormat format) => format is BatchExportFormat.Svg or BatchExportFormat.Png;
@@ -187,10 +234,12 @@ namespace MermaidDiagramApp.Services
             BatchExportFormat.Png => ExportFormat.Png,
             BatchExportFormat.Pdf => ExportFormat.Pdf,
             BatchExportFormat.Deck => ExportFormat.Deck,
+            BatchExportFormat.Pptx => ExportFormat.Pptx,
+            BatchExportFormat.Pack => ExportFormat.Pack,
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
-        /// <summary>Accepts html/htm, svg, png, pdf, deck/slides (case-insensitive, optional leading dot).</summary>
+        /// <summary>Accepts html/htm, svg, png, pdf, deck/slides, pptx/powerpoint, pack/zip (case-insensitive, optional leading dot).</summary>
         public static bool TryParseFormat(string? value, out BatchExportFormat format)
         {
             format = BatchExportFormat.Html;
@@ -213,6 +262,14 @@ namespace MermaidDiagramApp.Services
                 case "deck":
                 case "slides":
                     format = BatchExportFormat.Deck;
+                    return true;
+                case "pptx":
+                case "powerpoint":
+                    format = BatchExportFormat.Pptx;
+                    return true;
+                case "pack":
+                case "zip":
+                    format = BatchExportFormat.Pack;
                     return true;
                 default:
                     return false;
@@ -285,6 +342,28 @@ namespace MermaidDiagramApp.Services
 
             return results
                 .OrderBy(r => r.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        /// <summary>
+        /// The sources whose full path is in <paramref name="includeOnly"/> (normalized,
+        /// case-insensitive), in their original order; all of them when it is null.
+        /// </summary>
+        public static IReadOnlyList<BatchExportSource> FilterSources(IReadOnlyList<BatchExportSource> sources, IReadOnlyCollection<string>? includeOnly)
+        {
+            if (sources == null) return Array.Empty<BatchExportSource>();
+            if (includeOnly == null) return sources;
+
+            var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in includeOnly)
+            {
+                if (string.IsNullOrWhiteSpace(path)) continue;
+                var normalized = GitWorkspaceStatusService.TryNormalizePath(path);
+                if (normalized != null) allowed.Add(normalized);
+            }
+
+            return sources
+                .Where(s => allowed.Contains(GitWorkspaceStatusService.TryNormalizePath(s.FullPath) ?? s.FullPath))
                 .ToList();
         }
 
@@ -363,8 +442,9 @@ namespace MermaidDiagramApp.Services
         /// the format's extension (<c>docs/a.md</c> → <c>docs/a.html</c>; diagram N of a Markdown
         /// file → <c>docs/a-diagram-N.svg</c>; a slide deck → <c>docs/a.deck.html</c>). Null when
         /// the result would land outside the output folder (rooted or <c>..</c> paths).
+        /// <paramref name="packAsFolder"/> maps packs to a <c>{stem}.pack</c> folder.
         /// </summary>
-        public static string? MapOutputPath(string relativePath, string outputRoot, BatchExportFormat format, int? diagramNumber = null)
+        public static string? MapOutputPath(string relativePath, string outputRoot, BatchExportFormat format, int? diagramNumber = null, bool packAsFolder = false)
         {
             if (string.IsNullOrWhiteSpace(relativePath) || string.IsNullOrWhiteSpace(outputRoot)) return null;
 
@@ -382,14 +462,16 @@ namespace MermaidDiagramApp.Services
             if (diagramNumber is { } n) name += $"-diagram-{n}";
 
             var candidate = GitWorkspaceStatusService.TryNormalizePath(
-                Path.Combine(root, directory, name + GetOutputSuffix(format)));
+                Path.Combine(root, directory, name + GetOutputSuffix(format, packAsFolder)));
             return candidate != null && IsUnder(candidate, root) ? candidate : null;
         }
 
         /// <summary>
         /// Outputs to produce for one source file. A file with nothing to export (no diagrams for
-        /// a diagram format / <c>--diagrams-only</c>) yields no tasks. <paramref name="singleOutputFile"/>
-        /// overrides the output path when the input is one document exported whole.
+        /// a diagram format / <c>--diagrams-only</c> / PowerPoint) yields no tasks. <paramref name="singleOutputFile"/>
+        /// overrides the output path when the input is one document exported whole. PowerPoint and
+        /// packs are one task per document; PowerPoint implies diagrams-only, and a pack with
+        /// diagrams-only throws <see cref="ArgumentException"/> (<see cref="PackDiagramsOnlyError"/>).
         /// </summary>
         public static IReadOnlyList<BatchExportTask> PlanTasks(
             BatchExportSource source,
@@ -397,13 +479,19 @@ namespace MermaidDiagramApp.Services
             string outputRoot,
             BatchExportFormat format,
             bool diagramsOnly,
-            string? singleOutputFile = null)
+            string? singleOutputFile = null,
+            bool packAsFolder = false)
         {
+            var planningError = GetPlanningError(format, diagramsOnly);
+            if (planningError != null) throw new ArgumentException(planningError, nameof(diagramsOnly));
+
             var tasks = new List<BatchExportTask>();
             var text = sourceText ?? string.Empty;
             var isMermaidFile = IsMermaidPath(source.FullPath);
+            packAsFolder = packAsFolder && format == BatchExportFormat.Pack;
+            if (format == BatchExportFormat.Pptx) diagramsOnly = true;
 
-            string? Map(int? diagramNumber) => MapOutputPath(source.RelativePath, outputRoot, format, diagramNumber);
+            string? Map(int? diagramNumber) => MapOutputPath(source.RelativePath, outputRoot, format, diagramNumber, packAsFolder);
 
             if (isMermaidFile)
             {
@@ -412,7 +500,7 @@ namespace MermaidDiagramApp.Services
                 if (output != null)
                 {
                     tasks.Add(new BatchExportTask(source.FullPath, source.RelativePath, output, format, diagramsOnly,
-                        IsMermaidFile: true, text, MermaidCode: text));
+                        IsMermaidFile: true, text, MermaidCode: text) { PackAsFolder = packAsFolder });
                 }
                 return tasks;
             }
@@ -431,7 +519,17 @@ namespace MermaidDiagramApp.Services
             }
 
             var documentText = text;
-            if (diagramsOnly && format == BatchExportFormat.Deck)
+            if (format == BatchExportFormat.Pptx)
+            {
+                // The deck is planned from the whole document (PptxDeckPlanner: one slide per diagram)
+                if (ExtractMermaidBlocks(text).Count == 0) return tasks;
+            }
+            else if (format == BatchExportFormat.Pack)
+            {
+                // The whole document, with its diagrams turned into images
+                if (string.IsNullOrWhiteSpace(text)) return tasks;
+            }
+            else if (diagramsOnly && format == BatchExportFormat.Deck)
             {
                 // The deck keeps the whole document: SlideSplitter forces Diagrams mode (each diagram with its heading)
                 if (ExtractMermaidBlocks(text).Count == 0) return tasks;
@@ -448,7 +546,7 @@ namespace MermaidDiagramApp.Services
             if (documentOutput != null)
             {
                 tasks.Add(new BatchExportTask(source.FullPath, source.RelativePath, documentOutput, format, diagramsOnly,
-                    IsMermaidFile: false, documentText));
+                    IsMermaidFile: false, documentText) { PackAsFolder = packAsFolder });
             }
             return tasks;
         }
@@ -468,9 +566,11 @@ namespace MermaidDiagramApp.Services
             CancellationToken ct = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            var planningError = GetPlanningError(request.Format, request.DiagramsOnly);
+            if (planningError != null) throw new ArgumentException(planningError, nameof(request));
 
             var outputRoot = ResolveOutputRoot(request, out var singleOutputFile);
-            var sources = DiscoverFiles(request.InputPath, excludeDirectory: outputRoot);
+            var sources = FilterSources(DiscoverFiles(request.InputPath, excludeDirectory: outputRoot), request.IncludeOnly);
             var items = new List<BatchExportItemResult>();
             var tasks = new List<BatchExportTask>();
             var usedOutputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -491,7 +591,7 @@ namespace MermaidDiagramApp.Services
                 }
 
                 var planned = PlanTasks(source, text, outputRoot, request.Format, request.DiagramsOnly,
-                    sources.Count == 1 ? singleOutputFile : null);
+                    sources.Count == 1 ? singleOutputFile : null, request.PackAsFolder);
                 if (planned.Count == 0)
                 {
                     items.Add(new BatchExportItemResult(source.FullPath, null, true,
@@ -508,7 +608,7 @@ namespace MermaidDiagramApp.Services
                     {
                         var directory = Path.GetDirectoryName(output) ?? outputRoot;
                         output = Path.Combine(directory,
-                            Path.GetFileName(task.SourcePath) + (task.DiagramNumber is { } n ? $"-diagram-{n}" : string.Empty) + GetOutputSuffix(task.Format));
+                            Path.GetFileName(task.SourcePath) + (task.DiagramNumber is { } n ? $"-diagram-{n}" : string.Empty) + GetOutputSuffix(task.Format, task.PackAsFolder));
                         usedOutputs.Add(output);
                     }
                     tasks.Add(task with { OutputPath = output });
@@ -550,7 +650,8 @@ namespace MermaidDiagramApp.Services
 
         /// <summary>
         /// Output folder for a request. A single document exported whole to a path ending in the
-        /// format's extension writes exactly that file (<paramref name="singleOutputFile"/>).
+        /// format's extension writes exactly that file (<paramref name="singleOutputFile"/>); for a
+        /// folder-layout pack, a path ending in <see cref="PackFolderSuffix"/> is the pack folder itself.
         /// </summary>
         public static string ResolveOutputRoot(BatchExportRequest request, out string? singleOutputFile)
         {
@@ -562,6 +663,16 @@ namespace MermaidDiagramApp.Services
 
             var isSingleDocument = File.Exists(request.InputPath)
                 && (!IsDiagramFormat(request.Format) || IsMermaidPath(request.InputPath));
+            if (isSingleDocument && request.Format == BatchExportFormat.Pack && request.PackAsFolder)
+            {
+                if (output.EndsWith(PackFolderSuffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    singleOutputFile = output;
+                    return Path.GetDirectoryName(output) ?? output;
+                }
+                return output;
+            }
+
             if (isSingleDocument
                 && !Directory.Exists(output)
                 && string.Equals(Path.GetExtension(output), GetExtension(request.Format), StringComparison.OrdinalIgnoreCase))
@@ -578,9 +689,9 @@ namespace MermaidDiagramApp.Services
         #region Default exporter
 
         /// <summary>
-        /// The standard exporter: HTML is built here (headless-capable); SVG, PNG and PDF use the
-        /// browser hooks in <paramref name="renderers"/> and fail with an explanatory message when
-        /// a hook is missing. Creates output folders as needed.
+        /// The standard exporter: HTML is built here (headless-capable); SVG, PNG, PDF, PowerPoint
+        /// and packs use the browser hooks in <paramref name="renderers"/> and fail with an
+        /// explanatory message when a hook is missing. Creates output folders as needed.
         /// </summary>
         public static Func<BatchExportTask, CancellationToken, Task<BatchExportItemResult>> CreateDefaultExporter(BatchExportRenderers renderers)
         {
@@ -638,10 +749,120 @@ namespace MermaidDiagramApp.Services
                         return Succeeded(task);
                     }
 
+                    case BatchExportFormat.Pptx:
+                        return await ExportPptxAsync(task, renderers, ct).ConfigureAwait(false);
+
+                    case BatchExportFormat.Pack:
+                        return await ExportPackAsync(task, renderers, ct).ConfigureAwait(false);
+
                     default:
                         return Failed(task, $"Unsupported format {task.Format}.");
                 }
             };
+        }
+
+        public const string PptxRendererMissingMessage = "PowerPoint export needs the diagram renderer (WebView2), which isn't available here.";
+
+        public const string PackRendererMissingMessage = "Markdown pack export needs the diagram renderer (WebView2), which isn't available here.";
+
+        /// <summary>One slide per diagram (<see cref="PptxDeckPlanner"/>), PNGs on the slides, written atomically.</summary>
+        private static async Task<BatchExportItemResult> ExportPptxAsync(BatchExportTask task, BatchExportRenderers renderers, CancellationToken ct)
+        {
+            var plan = task.IsMermaidFile
+                ? PptxDeckPlanner.Plan(task.MermaidCode ?? task.SourceText, ContentType.Mermaid, task.Title)
+                : PptxDeckPlanner.Plan(task.SourceText, ContentType.Markdown, task.Title);
+            if (plan.IsEmpty) return Failed(task, "There are no diagrams to put on slides.");
+            if (renderers.RenderMermaidSvgAsync == null || renderers.RasterizeSvgToPngAsync == null)
+            {
+                return Failed(task, PptxRendererMissingMessage);
+            }
+
+            var pngs = new Dictionary<int, byte[]>();
+            foreach (var slide in plan.Slides)
+            {
+                var png = await TryRenderPngAsync(slide.MermaidCode, renderers, ct).ConfigureAwait(false);
+                if (png != null) pngs[slide.Index] = png;
+            }
+            if (pngs.Count == 0) return Failed(task, "The diagrams could not be rendered.");
+
+            var bytes = PptxDeckBuilderService.Build(PptxDeckPlanner.ToDeckContent(plan, pngs));
+            await WriteFileAtomicallyAsync(task.OutputPath, bytes, ct).ConfigureAwait(false);
+
+            var failed = plan.Slides.Count - pngs.Count;
+            return failed == 0
+                ? Succeeded(task)
+                : new BatchExportItemResult(task.SourcePath, task.OutputPath, true, $"{failed} diagram(s) could not be rendered and show a placeholder.");
+        }
+
+        /// <summary>The document with diagrams as PNGs plus local images, as a .pack.zip or a .pack folder.</summary>
+        private static async Task<BatchExportItemResult> ExportPackAsync(BatchExportTask task, BatchExportRenderers renderers, CancellationToken ct)
+        {
+            var documentFileName = Path.GetFileName(task.SourcePath);
+            var text = task.IsMermaidFile ? task.MermaidCode ?? task.SourceText : task.SourceText;
+            var plan = PortableMarkdownPackService.Plan(text, documentFileName, Path.GetDirectoryName(task.SourcePath));
+
+            var rendered = new Dictionary<int, byte[]>();
+            if (plan.Diagrams.Count > 0)
+            {
+                if (renderers.RenderMermaidSvgAsync == null || renderers.RasterizeSvgToPngAsync == null)
+                {
+                    return Failed(task, PackRendererMissingMessage);
+                }
+                foreach (var diagram in plan.Diagrams)
+                {
+                    var png = await TryRenderPngAsync(diagram.MermaidCode, renderers, ct).ConfigureAwait(false);
+                    if (png != null) rendered[diagram.Index] = png;
+                }
+                if (rendered.Count == 0) return Failed(task, "The diagrams could not be rendered.");
+            }
+
+            var content = PortableMarkdownPackService.Assemble(text, plan, rendered);
+            var result = await PortableMarkdownPackService.WriteAsync(content, task.OutputPath,
+                task.PackAsFolder ? PortablePackLayout.Folder : PortablePackLayout.Zip, ct).ConfigureAwait(false);
+            if (!result.Success) return Failed(task, result.ErrorMessage ?? "The pack was not written.");
+
+            return result.Warnings.Count == 0
+                ? Succeeded(task)
+                : new BatchExportItemResult(task.SourcePath, task.OutputPath, true, string.Join("; ", result.Warnings));
+        }
+
+        /// <summary>SVG → PNG for one diagram; null when it can't be rendered (cancellation still propagates).</summary>
+        private static async Task<byte[]?> TryRenderPngAsync(string code, BatchExportRenderers renderers, CancellationToken ct)
+        {
+            try
+            {
+                var svg = await renderers.RenderMermaidSvgAsync!(code, ct).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(svg)) return null;
+                var png = await renderers.RasterizeSvgToPngAsync!(svg, ct).ConfigureAwait(false);
+                return png is { Length: > 0 } ? png : null;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Batch export could not render a diagram: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Writes <paramref name="bytes"/> to a temp file next to <paramref name="path"/>, then moves it into place.</summary>
+        private static async Task WriteFileAtomicallyAsync(string path, byte[] bytes, CancellationToken ct)
+        {
+            var temp = path + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temp, bytes, ct).ConfigureAwait(false);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    try { File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best effort */ }
+                }
+            }
         }
 
         /// <summary>Standalone HTML for a task (see <see cref="BuildStandaloneHtml(string?, string?, bool, string?, MermaidThemeConfig?)"/>).</summary>

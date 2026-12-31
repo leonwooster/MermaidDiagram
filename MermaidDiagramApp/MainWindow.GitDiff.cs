@@ -243,11 +243,14 @@ namespace MermaidDiagramApp
             }
         }
 
-        private async Task ShowDiffDialogAsync(string filePath, DiffResult diff)
+        private async Task ShowDiffDialogAsync(string filePath, DiffResult diff, bool offerVisualDiff = false)
         {
             if (IsContentDialogOpen()) return;
 
             _currentDiff = diff;
+            _gitDiffVisualDiffRequested = false;
+            // Text compare of a Mermaid document (InfoBar Compare): "Visual diff" opens Diagram History
+            GitDiffDialog.PrimaryButtonText = offerVisualDiff ? "Visual diff" : string.Empty;
             GitDiffDialog.Title = $"Compare: {Path.GetFileName(filePath)}";
             GitDiffLabelsText.Text = $"{diff.LeftLabel}  →  {diff.RightLabel}";
             GitDiffAddedText.Text = $"+{diff.Summary.AddedLines}";
@@ -260,6 +263,31 @@ namespace MermaidDiagramApp
             await PrepareDialog(GitDiffDialog).ShowAsync();
             _currentDiff = null;
             GitDiffListView.ItemsSource = null;
+            GitDiffDialog.PrimaryButtonText = string.Empty;
+
+            if (offerVisualDiff && _gitDiffVisualDiffRequested)
+            {
+                _gitDiffVisualDiffRequested = false;
+                await OpenDiagramHistoryAsync(DiagramHistoryAfterDisk);
+            }
+        }
+
+        /// <summary>
+        /// The Compare dialog in text-compare mode (InfoBar Compare): <paramref name="left"/> vs
+        /// <paramref name="right"/> with the given labels, through MarkdownDiffService.
+        /// </summary>
+        private Task ShowTextCompareAsync(string filePath, string leftLabel, string left, string rightLabel, string right, bool offerVisualDiff)
+        {
+            var diff = MarkdownDiffService.ComputeDiff(left ?? string.Empty, right ?? string.Empty, leftLabel, rightLabel);
+            return ShowDiffDialogAsync(filePath, diff, offerVisualDiff);
+        }
+
+        private bool _gitDiffVisualDiffRequested;
+
+        private void GitDiffDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+        {
+            // The dialog closes; ShowDiffDialogAsync then opens Diagram History (one dialog at a time)
+            _gitDiffVisualDiffRequested = true;
         }
 
         private void UpdateDiffRows()

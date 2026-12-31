@@ -12,7 +12,13 @@ public enum ExportFormat
     Word,
 
     /// <summary>Offline HTML slide deck (v1.5).</summary>
-    Deck
+    Deck,
+
+    /// <summary>PowerPoint deck, one slide per diagram (v1.6).</summary>
+    Pptx,
+
+    /// <summary>Portable Markdown pack (.zip of the document + diagram images) (v1.6).</summary>
+    Pack
 }
 
 public static class ExportFormats
@@ -26,6 +32,8 @@ public static class ExportFormats
         ExportFormat.Png => ".png",
         ExportFormat.Word => ".docx",
         ExportFormat.Deck => ".html",
+        ExportFormat.Pptx => ".pptx",
+        ExportFormat.Pack => ".zip",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
@@ -38,6 +46,8 @@ public static class ExportFormats
         ExportFormat.Png => "PNG Image",
         ExportFormat.Word => "Word Document",
         ExportFormat.Deck => "HTML Slide Deck",
+        ExportFormat.Pptx => "PowerPoint Presentation",
+        ExportFormat.Pack => "Portable Markdown Pack",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
@@ -50,6 +60,8 @@ public static class ExportFormats
         ExportFormat.Png => "PNG",
         ExportFormat.Word => "Word",
         ExportFormat.Deck => "Slide Deck",
+        ExportFormat.Pptx => "PowerPoint",
+        ExportFormat.Pack => "Markdown Pack",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 

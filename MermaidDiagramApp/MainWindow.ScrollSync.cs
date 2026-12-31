@@ -326,7 +326,10 @@ namespace MermaidDiagramApp
                 _logger.LogDebug($"Inspect map not built: {ex.Message}");
             }
 
-            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson}}}";
+            // Canvas Edit: flowchart edges per diagram (data-edge-from/-to/-occ tags), cheap to build
+            var edgeMapJson = BuildEdgeMapJson(content, isMarkdown);
+
+            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson},\"edgeMap\":{edgeMapJson}}}";
         }
 
         /// <summary>

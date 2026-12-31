@@ -376,7 +376,9 @@ public class V150WiringTests
         Assert.Contains("MermaidElementLocator.Locate(", click);
         Assert.Contains("message.GetRect(\"anchor\")", click);
 
-        var apply = ExtractBody(inspector, "private bool ApplyInspectorEdit(");
+        // v1.6: the stale check + single replacement moved to TryApplySourceEdit (shared with Canvas Edit)
+        Assert.Contains("TryApplySourceEdit(edit", ExtractBody(inspector, "private bool ApplyInspectorEdit("));
+        var apply = ExtractBody(Source("MainWindow.CanvasEdit.cs"), "private bool TryApplySourceEdit(");
         Assert.Contains("MermaidSourceEditService.MatchesExpected(lines, edit)", apply);
         Assert.Contains("edit.GetReplacement(lines)", apply);
         Assert.Contains("CodeEditor.SetSelection(start, length);", apply);

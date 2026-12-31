@@ -206,6 +206,11 @@ namespace MermaidDiagramApp
                 InspectorLinkTextBox.Text = link;
                 InspectorLinkTooltipTextBox.Text = tooltip;
 
+                // Canvas quick actions: flowchart nodes only, regardless of Canvas Edit mode
+                InspectorCanvasActionsPanel.Visibility = location.Kind == "node" && location.DiagramType == "flowchart"
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
                 InspectorErrorText.Text = string.Empty;
                 InspectorErrorText.Visibility = Visibility.Collapsed;
                 InspectorApplyButton.IsEnabled = false;
@@ -376,18 +381,84 @@ namespace MermaidDiagramApp
         /// </summary>
         private bool ApplyInspectorEdit(SourceEdit edit)
         {
-            var lines = CodeEditor.Lines.ToList();
-            if (!MermaidSourceEditService.MatchesExpected(lines, edit))
+            if (!TryApplySourceEdit(edit, out _))
             {
                 ShowInspectorError(SourceChangedMessage);
                 return false;
             }
 
-            var (start, length, replacement) = edit.GetReplacement(lines);
-            CodeEditor.SetSelection(start, length);
-            CodeEditor.SelectedText = replacement;
             _logger.LogInformation($"Inspector edit applied at line {edit.StartLine}");
             return true;
+        }
+
+        /// <summary>Quick action: change the flowchart node's shape (one undo step), then close the popover.</summary>
+        private void InspectorShape_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inspectorLocation is not { } location) return;
+            if (!MermaidCanvasEditService.TryParseShape((sender as FrameworkElement)?.Tag as string, out var shape)) return;
+
+            try
+            {
+                var text = string.Join("\n", CodeEditor.Lines);
+                var result = MermaidCanvasEditService.ChangeNodeShape(text, _inspectorDiagramIndex, location.Id, shape, IsMarkdownContent(_currentContentType));
+                ApplyInspectorCanvasResult(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Inspector shape change failed: {ex.Message}", ex);
+                ShowInspectorError("The change could not be applied.");
+            }
+        }
+
+        /// <summary>Quick action: delete the node and its edges (one undo step).</summary>
+        private void InspectorDeleteNode_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inspectorLocation is not { } location) return;
+
+            try
+            {
+                var text = string.Join("\n", CodeEditor.Lines);
+                var result = MermaidCanvasEditService.DeleteNode(text, _inspectorDiagramIndex, location.Id, IsMarkdownContent(_currentContentType));
+                ApplyInspectorCanvasResult(result, undoHint: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Inspector delete failed: {ex.Message}", ex);
+                ShowInspectorError("The change could not be applied.");
+            }
+        }
+
+        /// <summary>Quick action: turns Canvas Edit on and starts Connect with this node as the source.</summary>
+        private async void InspectorConnect_Click(object sender, RoutedEventArgs e)
+        {
+            if (_inspectorLocation is not { } location) return;
+            DiagramInspectorFlyout.Hide();
+
+            try
+            {
+                if (!_isCanvasEditEnabled) SetCanvasEdit(true);
+                if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
+                await PreviewBrowser.ExecuteScriptAsync(
+                    $"window.canvasBeginConnect && window.canvasBeginConnect({_inspectorDiagramIndex}, {JsonSerializer.Serialize(location.Id)})");
+                PreviewBrowser.Focus(FocusState.Programmatic);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Inspector connect failed: {ex.Message}");
+            }
+        }
+
+        private void ApplyInspectorCanvasResult(CanvasEditResult result, bool undoHint = false)
+        {
+            if (!result.Success)
+            {
+                ShowInspectorError(result.ErrorMessage ?? SourceChangedMessage);
+                return;
+            }
+            if (result.Edit != null && !ApplyInspectorEdit(result.Edit)) return;
+
+            DiagramInspectorFlyout.Hide();
+            ShowToast(undoHint && result.Edit != null ? result.Summary + ". Press Ctrl+Z to undo." : result.Summary);
         }
 
         private void ShowInspectorError(string message)

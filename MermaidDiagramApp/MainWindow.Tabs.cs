@@ -205,6 +205,9 @@ namespace MermaidDiagramApp
                 _tabService.SetActiveTab(tab.Id);
                 SyncTabBarFromService();
 
+                // Diagram History belongs to one tab (MainWindow.DiagramHistory.cs)
+                CloseDiagramHistoryForTabSwitch(tab.Id);
+
                 // Opening, switching to or re-selecting a tab scrolls it into view
                 RequestRevealActiveTab();
 

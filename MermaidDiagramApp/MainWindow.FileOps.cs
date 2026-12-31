@@ -237,6 +237,9 @@ namespace MermaidDiagramApp
             // The save may have changed the file's Git status badge (MainWindow.GitDiff.cs)
             RefreshGitStatusSoon(immediate: false);
 
+            // Watch & Auto-Export re-exports a watched document after our own save (MainWindow.AutoExport.cs)
+            TriggerAutoExport(filePath, AutoExportTrigger.Save, ContentHasher.Hash(content));
+
             // Search and Diagrams sidebar views follow saved files (MainWindow.QuickOpen.cs / DiagramIndex.cs)
             RerunWorkspaceSearchIfActive();
             RefreshDiagramIndex();

@@ -420,6 +420,44 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => StopPresentation());
                     break;
 
+                // v1.6 Canvas Edit (MainWindow.CanvasEdit.cs)
+                case WebMessageTypes.CanvasAddNode:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasAddNode(message));
+                    break;
+
+                case WebMessageTypes.CanvasConnectNodes:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasConnectNodes(message));
+                    break;
+
+                case WebMessageTypes.CanvasChangeNodeShape:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasChangeNodeShape(message));
+                    break;
+
+                case WebMessageTypes.CanvasDeleteNode:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasDeleteNode(message));
+                    break;
+
+                case WebMessageTypes.CanvasDeleteEdge:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasDeleteEdge(message));
+                    break;
+
+                case WebMessageTypes.CanvasPreferences:
+                    DispatcherQueue.TryEnqueue(() => HandleCanvasPreferences(message));
+                    break;
+
+                case WebMessageTypes.CanvasExit:
+                    DispatcherQueue.TryEnqueue(HandleCanvasExit);
+                    break;
+
+                // v1.6 Git Diagram Diff & Timeline (MainWindow.DiagramHistory.cs)
+                case WebMessageTypes.DiagramDiffExit:
+                    DispatcherQueue.TryEnqueue(CloseDiagramHistory);
+                    break;
+
+                case WebMessageTypes.DiagramDiffPreferences:
+                    DispatcherQueue.TryEnqueue(() => HandleDiagramDiffPreferences(message));
+                    break;
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -554,6 +592,12 @@ namespace MermaidDiagramApp
                 {
                     _ = ExportDiagramAsPngAsync(svgContent);
                 }
+                else if ((action == "copyPng" || action == "copySvg") && TryTakePendingCopyRequest())
+                {
+                    // Edit > Copy Diagram Image (High-DPI) / Ctrl+Shift+C: scale, transparency and
+                    // format from the High-DPI Copy Options (MainWindow.Clipboard.cs)
+                    _ = CopyDiagramWithOptionsAsync(svgContent);
+                }
                 else if (action == "copyPng" || action == "copyAsImage")
                 {
                     // Light-theme SVG from the page, rasterized at 2x on white (MainWindow.Clipboard.cs)
@@ -641,6 +685,25 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => CopyAsImage_Click(this, new RoutedEventArgs()));
                     break;
 
+                case "G" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Git Diagram Diff & Timeline (MainWindow.DiagramHistory.cs)
+                    DispatcherQueue.TryEnqueue(ToggleDiagramHistory);
+                    break;
+
+                case "M" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Canvas Edit toolbar (MainWindow.CanvasEdit.cs)
+                    DispatcherQueue.TryEnqueue(ToggleCanvasEdit);
+                    break;
+
+                case "Z" when key.CtrlKey && !key.AltKey:
+                    // Forwarded by the page only while Canvas Edit is on
+                    DispatcherQueue.TryEnqueue(CanvasUndo);
+                    break;
+
+                case "Y" when key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(CanvasRedo);
+                    break;
+
                 case "O" when key.CtrlKey && key.ShiftKey && !key.AltKey:
                     DispatcherQueue.TryEnqueue(ToggleOutline);
                     break;
@@ -697,7 +760,11 @@ namespace MermaidDiagramApp
             }
             else if (TryExitPresentationOnEscape())
             {
-                // Presentation Mode (slides) goes first, then Focus Mode
+                // Presentation Mode (slides) goes first, then Diagram History, then Focus Mode
+            }
+            else if (TryExitDiagramHistoryOnEscape())
+            {
+                // Git Diagram Diff & Timeline closed (MainWindow.DiagramHistory.cs)
             }
             else if (_isPresentationMode)
             {
@@ -756,6 +823,9 @@ namespace MermaidDiagramApp
                 }
 
                 SchedulePreviewRender();
+
+                // Diagram History with After = working tree follows the edits (MainWindow.DiagramHistory.cs)
+                OnEditorTextChangedForDiagramHistory();
             }
             catch (Exception ex)
             {

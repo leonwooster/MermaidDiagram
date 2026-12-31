@@ -1,7 +1,10 @@
 // MainWindow.Clipboard.cs
 // Partial class for MainWindow containing the "Copy as Image" click handler, capture
 // orchestration, the per-diagram Copy PNG (2x) / Copy SVG actions (preview hover toolbar and
-// Edit menu; logic in DiagramClipboardHelper), and the status bar auto-dismiss timer.
+// Edit menu; logic in DiagramClipboardHelper), and the status bar auto-dismiss timer. v1.6: Edit >
+// Copy Diagram Image (High-DPI) / Ctrl+Shift+C copies the diagram most in view as a 2x/3x/4x PNG
+// (optionally transparent) or SVG per the High-DPI Copy Options (DiagramCopySettingsService);
+// pure Markdown with no diagram keeps the v1.5 viewport capture.
 
 using System;
 using System.IO;
@@ -35,6 +38,29 @@ namespace MermaidDiagramApp
 
         private async Task ExecuteCopyAsImageAsync()
         {
+            // 1. A rendered diagram: the page posts its SVG back (copyPng / copySvg) and the pending
+            // request routes it to CopyDiagramWithOptionsAsync with the High-DPI Copy Options
+            var settings = _diagramCopySettings.Load();
+            if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+            {
+                _pendingCopyRequestTicks = DateTime.UtcNow.Ticks;
+                var formatName = settings.Format == DiagramClipboardFormat.Svg ? "svg" : "png";
+                string found;
+                try
+                {
+                    found = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(
+                        $"window.copyDiagram ? window.copyDiagram('{formatName}') : false");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug($"copyDiagram failed, falling back to a viewport capture: {ex.Message}");
+                    found = "false";
+                }
+                if (found == "true") return;
+                _pendingCopyRequestTicks = 0;
+            }
+
+            // 2. No diagram (pure Markdown): the v1.5 viewport capture
             var message = await CopyOrchestrator.ExecuteAsync(
                 PreviewBrowser?.CoreWebView2 != null,
                 CodeEditor.Text,
@@ -42,6 +68,91 @@ namespace MermaidDiagramApp
 
             ShowClipboardStatus(message);
         }
+
+        private readonly DiagramCopySettingsService _diagramCopySettings = ResolveAppService<DiagramCopySettingsService>() ?? new DiagramCopySettingsService();
+
+        /// <summary>Set (UTC ticks) when Copy Diagram Image asked the page for its SVG; 0 = none pending.</summary>
+        private long _pendingCopyRequestTicks;
+
+        private static readonly TimeSpan PendingCopyRequestTimeout = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// True (once) when a copyPng / copySvg message answers Copy Diagram Image; the hover toolbar's
+        /// own buttons keep the v1.5 behaviour (2x on white).
+        /// </summary>
+        private bool TryTakePendingCopyRequest()
+        {
+            var ticks = System.Threading.Interlocked.Exchange(ref _pendingCopyRequestTicks, 0);
+            return ticks != 0 && DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc) < PendingCopyRequestTimeout;
+        }
+
+        /// <summary>Copies <paramref name="svgContent"/> per the High-DPI Copy Options.</summary>
+        private async Task CopyDiagramWithOptionsAsync(string svgContent)
+        {
+            var settings = _diagramCopySettings.Load();
+            try
+            {
+                var result = settings.Format == DiagramClipboardFormat.Svg
+                    ? await DiagramClipboard.CopySvgAsync(svgContent)
+                    : await DiagramClipboard.CopyPngAsync(svgContent, settings.Scale, settings.Transparent);
+                ShowToast(result.Message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"High-DPI copy failed: {ex.Message}", ex);
+                ShowToast(DiagramClipboardHelper.GetStatusMessage(settings.Format, success: false));
+            }
+        }
+
+        /// <summary>Checks the High-DPI Copy Options items from the saved settings.</summary>
+        private void InitializeCopyOptions()
+        {
+            try
+            {
+                SyncCopyOptionsMenu(_diagramCopySettings.Load());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Copy options not loaded: {ex.Message}");
+            }
+        }
+
+        private void SyncCopyOptionsMenu(DiagramCopySettings settings)
+        {
+            var scale = (int)System.Math.Round(settings.Scale);
+            CopyScale2xMenuItem.IsChecked = scale <= 2;
+            CopyScale3xMenuItem.IsChecked = scale == 3;
+            CopyScale4xMenuItem.IsChecked = scale >= 4;
+            CopyTransparentMenuItem.IsChecked = settings.Transparent;
+            CopyFormatPngMenuItem.IsChecked = settings.Format != DiagramClipboardFormat.Svg;
+            CopyFormatSvgMenuItem.IsChecked = settings.Format == DiagramClipboardFormat.Svg;
+        }
+
+        /// <summary>Edit > High-DPI Copy Options: Tag = scale:2|scale:3|scale:4|transparent|format:png|format:svg.</summary>
+        private void CopyImageOption_Click(object sender, RoutedEventArgs e)
+        {
+            var tag = (sender as FrameworkElement)?.Tag as string;
+            var settings = _diagramCopySettings.Load();
+            settings = tag switch
+            {
+                "scale:2" => settings with { Scale = 2f },
+                "scale:3" => settings with { Scale = 3f },
+                "scale:4" => settings with { Scale = 4f },
+                "transparent" => settings with { Transparent = CopyTransparentMenuItem.IsChecked },
+                "format:png" => settings with { Format = DiagramClipboardFormat.Png },
+                "format:svg" => settings with { Format = DiagramClipboardFormat.Svg },
+                _ => settings
+            };
+            _diagramCopySettings.Save(settings);
+            SyncCopyOptionsMenu(settings);
+            ShowToast(DescribeCopyOptions(settings));
+        }
+
+        /// <summary>"Copy: 3x PNG, transparent" / "Copy: SVG".</summary>
+        private static string DescribeCopyOptions(DiagramCopySettings settings) =>
+            settings.Format == DiagramClipboardFormat.Svg
+                ? "Copy: SVG"
+                : $"Copy: {DiagramClipboardHelper.FormatScale(settings.Scale)} PNG{(settings.Transparent ? ", transparent" : string.Empty)}";
 
         private async Task<byte[]> CapturePngAsync()
         {
@@ -88,8 +199,11 @@ namespace MermaidDiagramApp
                 _clipboardService,
                 (svg, scale, defaultBackground) =>
                 {
-                    // A Theme Studio preset paints its own diagram background; the default stays white
-                    var background = CurrentPreviewThemeConfig.IsDefaultTheme ? defaultBackground : CurrentPreviewThemeConfig.Background;
+                    // A Theme Studio preset paints its own diagram background; the default stays white.
+                    // A transparent High-DPI copy keeps no background at all.
+                    var background = defaultBackground == DiagramExportService.TransparentBackground || CurrentPreviewThemeConfig.IsDefaultTheme
+                        ? defaultBackground
+                        : CurrentPreviewThemeConfig.Background;
                     return _diagramExportService.RasterizeSvgToPngAsync(svg, scale, background);
                 },
                 _logger);

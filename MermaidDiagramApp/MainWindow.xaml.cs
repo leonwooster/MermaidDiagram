@@ -223,6 +223,10 @@ namespace MermaidDiagramApp
             InitializeSplitCompare();
             InitializeInspector();
 
+            // v1.6: High-DPI copy options menu, Watch & Auto-Export scheduler
+            InitializeCopyOptions();
+            InitializeAutoExport();
+
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
             {
@@ -331,6 +335,8 @@ namespace MermaidDiagramApp
             CleanupThemeStudio();
             CleanupTabCommands();
             CleanupSplitCompare();
+            CleanupAutoExport();
+            CleanupDiagramHistory();
 
             // File watcher and pending reloads
             ShutdownFileWatching();

@@ -266,6 +266,10 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab | Cycles through the open tabs |
 | `Ctrl+Shift+T` | Reopen Closed Tab | Reopens the most recently closed file at its old position |
 | `Ctrl+\` | Split Compare | Shows or hides the compare pane next to the preview |
+| `Ctrl+Shift+G` | Git Diagram Diff & Timeline | Opens or closes the diagram history bar for the active file (see section 16) |
+| `Ctrl+Shift+M` | Canvas Edit Toolbar | Shows or hides the flowchart editing toolbar over the preview (see section 16) |
+| `Ctrl+Shift+C` | Copy Diagram Image (High-DPI) | Copies the diagram most in view as a 2x/3x/4x PNG (optionally transparent) or SVG, per **Edit > High-DPI Copy Options** (before 1.6.0: a 2x PNG on white) |
+| `V` `N` `C` `S` `Del` | Canvas tools | Select, Add Node, Connect, Change Shape, Delete, while Canvas Edit is on and the preview has focus |
 | `F11` | Focus Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
 | `F5` | Presentation Mode | Presents the active document as slides from slide 1; press again or `Escape` to stop (in 1.3.0 and 1.4.0 `F5` was a Focus Mode alias) |
 | `Shift+F5` | Present from Current Slide | Starts the presentation at the slide that contains the cursor line |
@@ -713,3 +717,132 @@ MermaidDiagramApp.exe -e .\design.md -f pdf -t "High Contrast" -o .\design.pdf
 * Without `--theme`, the Default preset is used and the output is identical to 1.4.0; the command
   line does not follow the preset chosen in the app.
 * `--format deck` writes `{stem}.deck.html` for each file and, like HTML, does not need WebView2.
+
+## 16. New in Version 1.6.0
+
+Version 1.6.0 adds a **Tools** menu (between **View** and **Help**) with **Generate from Folder…**,
+**Git Diagram Diff & Timeline** (`Ctrl+Shift+G`) and **Watch & Auto-Export…**, plus five features.
+Earlier "New in" sections still apply.
+
+### Canvas Edit Toolbar (`Ctrl+Shift+M`)
+
+**View > Canvas Edit Toolbar** shows a small toolbar at the top of the preview. It edits
+**flowcharts** (`graph` / `flowchart`), in `.mmd` files and in every ```` ```mermaid ```` block of a
+Markdown file. Mermaid still lays the diagram out: the toolbar changes the source, never positions.
+
+* **Select** (`V`): click a node or an edge to select it. With Click to Inspect on, clicking a node
+  also opens the Diagram Inspector.
+* **Add Node** (`N`): pick a shape from the drop-down (rectangle, rounded, decision, database,
+  circle), click inside a diagram, type a label and press `Enter`. The new node is selected, ready
+  to connect.
+* **Connect** (`C`): click the source node, then the target node, type an optional edge label and
+  press `Enter`. The edge style (arrow `-->`, dotted `-.->`, thick `==>`) is next to the button.
+  Connect stays on so you can draw chains; `Esc` returns to Select.
+* **Shape** (`S`): changes the selected node's shape, keeping its label.
+* **Delete** (`Del` or `Backspace`): deletes the selected node with its edges, or the selected edge.
+  `click`, `style` and `class` lines that name the node are cleaned up and `linkStyle` numbers are
+  renumbered.
+
+Every action is **one undo step** in the editor; `Ctrl+Z` / `Ctrl+Y` also work while the preview has
+focus. The toolbar is hidden while presenting, in the lightbox and in Diagram History, and it is off
+at every launch. For flowchart nodes the Diagram Inspector popover also offers **Shape**,
+**Connect to…** and **Delete node**, with or without the toolbar.
+
+### Git Diagram Diff & Timeline (`Ctrl+Shift+G`)
+
+For a saved file in a Git repository, **Tools > Git Diagram Diff & Timeline** opens a bar above the
+preview:
+
+* **Timeline**: the commits that changed the file, newest first (renames are followed). Click one
+  to compare with it.
+* **Before** / **After**: a commit, **Saved file on disk** (when you have unsaved edits) or
+  **Working tree (unsaved editor)**. By default After is your editor text and Before is the newest
+  commit that differs from it.
+* **Diagram**: shown when the document has several diagrams.
+* Badges count added (`+`), removed (`−`) and modified (`~`) nodes and edges. The preview shows both
+  versions side by side: removed items are marked in Before, added items in After, modified items
+  in both. **Dim unchanged** fades everything else. Flowcharts, sequence, class, state and ER
+  diagrams get visual highlights; other types fall back to a text diff.
+* **Restore to Editor** replaces this diagram (or, from its menu, the whole file) in the editor with
+  the Before version. It asks first, is one undo step and never writes the file.
+* **Export Diff HTML…** saves a self-contained report (both diagrams and a change table) with no
+  scripts, which opens offline.
+
+`Esc`, the close button, `Ctrl+Shift+G` or switching tabs closes the bar. Git is only read, always
+without a shell, and commit ids are validated.
+
+### Generate from Folder
+
+**Tools > Generate from Folder…** scans a folder on your disk (nothing is uploaded) and writes a
+Mermaid diagram into a new untitled tab:
+
+| Diagram | Built from |
+|---------|-----------|
+| ER Diagram | Prisma `model` blocks or SQL `CREATE TABLE` / `ALTER TABLE … FOREIGN KEY` |
+| Class Diagram | C#, TypeScript / JavaScript and Python classes, interfaces, records and enums |
+| Dependency Graph | `using` / `import` / `require` between the folder's own files or namespaces |
+| Folder Architecture | the folder tree as nested subgraphs |
+
+**Auto (detect)** picks one. `.gitignore` files are respected (optional) and `node_modules`, `bin`,
+`obj`, `.git`, `dist` and similar folders are always skipped. **Max depth** and **Max nodes** keep big
+repositories readable; the dialog tells you when the diagram was trimmed. Click **Scan** to preview
+the counts, then **Open in New Tab**. Save the tab to keep the result.
+
+### External Changes and Watch & Auto-Export
+
+When an open file changes on disk and you have no unsaved edits, it reloads silently. With unsaved
+edits, the bar above the editor now says **"… changed on disk"** and offers **Reload**, **Keep
+Mine** and **Compare**. Compare shows the disk version against your edits; for diagrams, **Visual
+diff** opens Diagram History with the saved file as Before. Your own saves never trigger the bar.
+
+**Tools > Watch & Auto-Export…** re-exports documents automatically:
+
+* **Watch** the active tab or all open tabs (saved files only).
+* **Format**: PNG (2x), SVG, HTML, Slide Deck (HTML), PowerPoint (.pptx) or Portable Markdown Pack.
+* **Output** folder (default: an `exports` folder next to the document) and diagram **Theme**.
+* **When**: after you save, and/or when the file changes on disk (a file with a pending conflict is
+  not exported until you choose Reload or Keep Mine).
+* **Export Now** runs one export immediately.
+
+While it is on, a status bar badge shows **Auto-export: PNG** (red with **Auto-export failed** after a
+failure); click it to open the dialog. Your choices are remembered, but auto-export is **off at every
+launch**.
+
+### High-DPI Copy, PowerPoint and Markdown Packs
+
+* **Edit > Copy Diagram Image (High-DPI)** (`Ctrl+Shift+C`) copies the diagram most in view. Choose
+  the scale (**2x**, **3x**, **4x**), **Transparent Background** and **Copy as PNG / SVG** under
+  **Edit > High-DPI Copy Options**. Very large diagrams are scaled down to fit 16384 px per side and the
+  status bar says so. A Markdown document without diagrams is still captured as an image of the
+  preview.
+* **File > Export PowerPoint Deck (.pptx)…** writes a 16:9 deck: a title slide, then one slide per
+  diagram with its heading as the title, the image fitted to the slide and the surrounding text as
+  speaker notes.
+* **File > Export Portable Markdown Pack…** writes the document with every Mermaid block replaced by
+  an image (`assets/diagram-01.png` or `.svg`), as a single `.zip` or as a folder. Local images
+  referenced by the document are copied into `assets` too. A diagram that fails to render stays as
+  Mermaid source.
+
+Both exports are also in the toolbar **Export** menu and in **Batch Export Workspace…**
+(**PowerPoint (.pptx)** and **Portable Markdown Pack**).
+
+### Command-Line Export: PowerPoint, Packs and `--watch`
+
+```powershell
+MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck|pptx|pack> [--output <path>] [--diagrams-only] [--theme <preset>] [--watch] [--pack-folder]
+
+# Examples
+MermaidDiagramApp.exe --export docs --format pptx --output out
+MermaidDiagramApp.exe -e .\design.md -f pack --pack-folder -o .\out
+MermaidDiagramApp.exe -e docs -f png -o out --watch
+```
+
+* `--format pptx` writes `{stem}.pptx`; `--diagrams-only` is implied.
+* `--format pack` writes `{stem}.pack.zip`, or a `{stem}.pack` folder with `--pack-folder`. It can't
+  be combined with `--diagrams-only` (exit code `2`).
+* `-w` / `--watch` exports once, prints `Watching … for changes. Press Ctrl+C to stop.` and then
+  re-exports each changed file, printing one line per output (`✓` or `✗` with the error). The output
+  folder is never watched. `Ctrl+C` (or closing the console window) stops; the exit code is `0` when
+  the last export of every file succeeded, else `1`.
+* Like SVG and PNG, `pptx` and `pack` need the WebView2 runtime.
+
