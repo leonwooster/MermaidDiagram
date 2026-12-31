@@ -1,7 +1,7 @@
 // MainWindow.Tabs.cs
 // Partial class for MainWindow containing tab-related UI logic:
-// tab selection changes, tab close with dirty-check dialog,
-// incremental tab bar synchronization, dirty indicators, and scroll position save/restore.
+// tab switching, tab close with dirty-check dialog, incremental tab bar synchronization,
+// dirty indicators, and scroll position save/restore. The tab strip UI is in MainWindow.TabStrip.cs.
 
 using System;
 using System.Collections.Generic;
@@ -19,41 +19,64 @@ namespace MermaidDiagramApp
     public sealed partial class MainWindow
     {
         /// <summary>
-        /// Guard flag to prevent re-entrant handling of SelectionChanged
-        /// while we are programmatically updating the tab bar.
-        /// </summary>
-        private bool _isSyncingTabs;
-
-        /// <summary>
         /// Incremented on every tab activation; an activation that resumes after a newer one
         /// started (rapid tab clicks while a render is awaited) stops instead of overwriting it.
         /// </summary>
         private int _tabActivationSequence;
 
         /// <summary>
-        /// Handles tab selection changes. Saves outgoing tab state and loads
-        /// the incoming tab state into the CodeEditor and preview.
+        /// Incremented on every tab switch request; a switch that resumes after a newer one
+        /// started (rapid clicks / Ctrl+Tab while the outgoing state is saved) stops.
         /// </summary>
-        private async void PreviewTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_isSyncingTabs) return;
+        private int _tabSwitchSequence;
 
+        /// <summary>
+        /// Target of a tab switch that is still saving the outgoing tab, so Ctrl+Tab presses in
+        /// quick succession keep moving forward instead of repeating the same target.
+        /// </summary>
+        private Guid? _pendingTabSwitchId;
+
+        /// <summary>
+        /// Switches to <paramref name="incomingTab"/> (tab click, "All open tabs" menu, Ctrl+Tab),
+        /// logging any failure. Re-selecting the active tab just scrolls it into view.
+        /// </summary>
+        private async void SwitchToTab(TabState incomingTab)
+        {
             try
             {
-                if (e.AddedItems.Count == 0 || e.AddedItems[0] is not TabViewItem { Tag: Guid incomingId })
-                {
-                    return;
-                }
+                await SwitchToTabAsync(incomingTab);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error switching tabs: {ex.Message}", ex);
+            }
+        }
 
-                var incomingTab = _tabService.Tabs.FirstOrDefault(t => t.Id == incomingId);
-                if (incomingTab == null || incomingTab.Id == _tabService.ActiveTab?.Id)
-                {
-                    return;
-                }
+        /// <summary>
+        /// Saves the outgoing tab state (editor text and preview scroll) and loads the incoming
+        /// tab into the editor and preview.
+        /// </summary>
+        private async Task SwitchToTabAsync(TabState incomingTab)
+        {
+            var request = ++_tabSwitchSequence;
 
+            if (incomingTab.Id == _tabService.ActiveTab?.Id)
+            {
+                _pendingTabSwitchId = null;
+                RequestRevealActiveTab();
+                return;
+            }
+
+            _pendingTabSwitchId = incomingTab.Id;
+            try
+            {
                 // Save outgoing tab state (editor text and preview scroll) before switching
                 var outgoingTab = _tabService.ActiveTab;
                 await SaveActiveTabStateAsync();
+
+                // A newer switch (or an activation from elsewhere) took over meanwhile
+                if (request != _tabSwitchSequence) return;
+                if (!_tabService.Tabs.Contains(incomingTab)) return;
 
                 // Keep anything typed while the scroll position was being read
                 if (outgoingTab != null && outgoingTab.Id == _tabService.ActiveTab?.Id)
@@ -63,30 +86,12 @@ namespace MermaidDiagramApp
 
                 await ActivateTabAsync(incomingTab);
             }
-            catch (Exception ex)
+            finally
             {
-                _logger.LogError($"Error switching tabs: {ex.Message}", ex);
-            }
-        }
-
-        /// <summary>
-        /// Handles the tab close request. If the tab is dirty, shows a
-        /// Save / Discard / Cancel dialog. Otherwise closes immediately.
-        /// </summary>
-        private async void PreviewTabView_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
-        {
-            try
-            {
-                if (args.Tab?.Tag is not Guid tabId) return;
-
-                var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == tabId);
-                if (tab == null) return;
-
-                await CloseTabAsync(tab);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Error closing tab: {ex.Message}", ex);
+                if (request == _tabSwitchSequence)
+                {
+                    _pendingTabSwitchId = null;
+                }
             }
         }
 
@@ -135,7 +140,7 @@ namespace MermaidDiagramApp
                 SyncTabBarFromService();
 
                 // Closing a background tab leaves the editor alone; closing the active tab loads
-                // the newly active one (SyncTabBarFromService suppresses SelectionChanged).
+                // the newly active one and scrolls it into view.
                 var newActive = _tabService.ActiveTab;
                 if (wasActive && newActive != null)
                 {
@@ -188,8 +193,15 @@ namespace MermaidDiagramApp
         {
             var activation = ++_tabActivationSequence;
 
+            // Supersedes any tab switch still saving its outgoing tab
+            _tabSwitchSequence++;
+            _pendingTabSwitchId = null;
+
             _tabService.SetActiveTab(tab.Id);
             SyncTabBarFromService();
+
+            // Opening, switching to or re-selecting a tab scrolls it into view
+            RequestRevealActiveTab();
 
             // Load incoming tab state into the editor (not a user edit: keeps the dirty flag)
             SetEditorTextProgrammatically(tab.EditorContent);
@@ -231,105 +243,25 @@ namespace MermaidDiagramApp
         }
 
         /// <summary>
-        /// Updates the TabView items to match <see cref="ITabService.Tabs"/> incrementally:
-        /// existing items are reused (only changed headers are updated), closed tabs are removed,
-        /// new tabs inserted, and the selection is set to the active tab.
+        /// Updates the tab strip to match <see cref="ITabService.Tabs"/> incrementally:
+        /// existing tab elements are reused (only changed names, dirty dots and active styling are
+        /// updated), closed tabs are removed, new tabs inserted, and the active tab is highlighted
+        /// (and scrolled into view when it changed).
         /// </summary>
         internal void SyncTabBarFromService()
         {
-            _isSyncingTabs = true;
-            try
-            {
-                var tabs = _tabService.Tabs;
-                var items = PreviewTabView.TabItems;
-                var wantedIds = new HashSet<Guid>(tabs.Select(t => t.Id));
-
-                // Remove items whose tabs were closed (or that have no tab ID)
-                for (var i = items.Count - 1; i >= 0; i--)
-                {
-                    if (items[i] is not TabViewItem { Tag: Guid id } || !wantedIds.Contains(id))
-                    {
-                        items.RemoveAt(i);
-                    }
-                }
-
-                var existing = new Dictionary<Guid, TabViewItem>();
-                foreach (var item in items.OfType<TabViewItem>())
-                {
-                    if (item.Tag is Guid id) existing[id] = item;
-                }
-
-                // Insert new tabs and fix ordering, touching only what differs
-                for (var index = 0; index < tabs.Count; index++)
-                {
-                    var tab = tabs[index];
-                    if (!existing.TryGetValue(tab.Id, out var tabItem))
-                    {
-                        tabItem = new TabViewItem { Tag = tab.Id, IsClosable = true };
-                        items.Insert(index, tabItem);
-                    }
-                    else if (!ReferenceEquals(items[index], tabItem))
-                    {
-                        items.Remove(tabItem);
-                        items.Insert(index, tabItem);
-                    }
-
-                    var header = FormatTabHeader(tab);
-                    if (!Equals(tabItem.Header, header))
-                    {
-                        tabItem.Header = header;
-                    }
-                }
-
-                // Select the active tab
-                var activeTab = _tabService.ActiveTab;
-                if (activeTab != null)
-                {
-                    var activeItem = FindTabViewItem(activeTab.Id);
-                    if (activeItem != null && !ReferenceEquals(PreviewTabView.SelectedItem, activeItem))
-                    {
-                        PreviewTabView.SelectedItem = activeItem;
-                    }
-                }
-            }
-            finally
-            {
-                _isSyncingTabs = false;
-            }
+            UpdateTabStripItems(_tabService.Tabs, _tabService.ActiveTab?.Id);
         }
 
         /// <summary>
-        /// Updates the header of a single tab to reflect its dirty state.
+        /// Updates a single tab to reflect its dirty state (keeps the tab strip scroll position).
         /// </summary>
         internal void UpdateTabDirtyIndicator(Guid tabId)
         {
             var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == tabId);
             if (tab == null) return;
 
-            var tabItem = FindTabViewItem(tabId);
-            if (tabItem != null)
-            {
-                var header = FormatTabHeader(tab);
-                if (!Equals(tabItem.Header, header))
-                {
-                    tabItem.Header = header;
-                }
-            }
-        }
-
-        private static string FormatTabHeader(TabState tab) =>
-            tab.IsDirty ? $"● {tab.FileName}" : tab.FileName;
-
-        private TabViewItem? FindTabViewItem(Guid tabId)
-        {
-            foreach (var item in PreviewTabView.TabItems)
-            {
-                if (item is TabViewItem { Tag: Guid id } tabItem && id == tabId)
-                {
-                    return tabItem;
-                }
-            }
-            return null;
+            UpdateTabStripItem(tab);
         }
 
         /// <summary>

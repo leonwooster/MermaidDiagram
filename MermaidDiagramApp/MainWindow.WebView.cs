@@ -537,6 +537,10 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(CyclePanelLayout);
                     break;
 
+                case "Tab" when key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => CycleTabsFromPreview(backwards: key.ShiftKey));
+                    break;
+
                 case "C" when key.CtrlKey && key.ShiftKey:
                     DispatcherQueue.TryEnqueue(() => CopyAsImage_Click(this, new RoutedEventArgs()));
                     break;

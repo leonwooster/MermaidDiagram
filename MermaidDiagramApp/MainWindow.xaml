@@ -20,7 +20,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid RowDefinitions="Auto, Auto, Auto, *, Auto" KeyDown="MainWindow_KeyDown" PreviewKeyDown="MainWindow_PreviewKeyDown">
+    <Grid RowDefinitions="Auto, Auto, Auto, Auto, *, Auto" KeyDown="MainWindow_KeyDown" PreviewKeyDown="MainWindow_PreviewKeyDown">
         <ContentDialog x:Name="PngExportDialog"
                        Title="Export PNG Options"
                        PrimaryButtonText="Export"
@@ -222,7 +222,135 @@
             </StackPanel>
         </Button>
 
-        <Grid Grid.Row="3" Padding="12" x:Name="MainGrid">
+        <!-- Tab bar: full width under the menu bar, above both the editor and the preview, so it
+             stays usable in every panel layout. Tabs keep a minimum width and scroll (buttons,
+             mouse wheel) instead of shrinking; the chevron lists all open tabs. Tabs are created
+             and updated in place from code-behind (MainWindow.TabStrip.cs). -->
+        <Grid x:Name="TabBarGrid"
+              Grid.Row="3"
+              Margin="12,4,12,0"
+              ColumnDefinitions="Auto,*,Auto,Auto"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+              BorderThickness="0,0,0,1">
+            <Grid.Resources>
+                <Style x:Key="TabStripItemBorderStyle" TargetType="Border">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderBrush" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0,0,0,2"/>
+                    <Setter Property="CornerRadius" Value="4,4,0,0"/>
+                    <Setter Property="Margin" Value="0,0,2,0"/>
+                </Style>
+                <Style x:Key="TabStripActiveItemBorderStyle" TargetType="Border">
+                    <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}"/>
+                    <Setter Property="BorderThickness" Value="0,0,0,2"/>
+                    <Setter Property="CornerRadius" Value="4,4,0,0"/>
+                    <Setter Property="Margin" Value="0,0,2,0"/>
+                </Style>
+                <Style x:Key="TabStripItemButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Padding" Value="10,6,4,6"/>
+                    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                    <Setter Property="VerticalAlignment" Value="Stretch"/>
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Setter Property="FontWeight" Value="Normal"/>
+                </Style>
+                <Style x:Key="TabStripActiveItemButtonStyle" TargetType="Button" BasedOn="{StaticResource TabStripItemButtonStyle}">
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Style>
+                <Style x:Key="TabStripCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Width" Value="24"/>
+                    <Setter Property="Height" Value="24"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="0,0,4,0"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Style>
+                <Style x:Key="TabStripDirtyDotStyle" TargetType="TextBlock">
+                    <Setter Property="Text" Value="●"/>
+                    <Setter Property="FontSize" Value="10"/>
+                    <Setter Property="Margin" Value="0,0,6,0"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                </Style>
+                <Style x:Key="TabStripNavButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Width" Value="28"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="VerticalAlignment" Value="Stretch"/>
+                </Style>
+            </Grid.Resources>
+
+            <Button x:Name="TabScrollLeftButton"
+                    Grid.Column="0"
+                    Style="{StaticResource TabStripNavButtonStyle}"
+                    Visibility="Collapsed"
+                    IsEnabled="False"
+                    ToolTipService.ToolTip="Scroll tabs left"
+                    AutomationProperties.Name="Scroll tabs left"
+                    Click="TabScrollLeftButton_Click">
+                <FontIcon Glyph="&#xE76B;" FontSize="12"/>
+            </Button>
+
+            <ScrollViewer x:Name="TabScrollViewer"
+                          Grid.Column="1"
+                          HorizontalScrollMode="Enabled"
+                          HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled"
+                          VerticalScrollBarVisibility="Disabled"
+                          ZoomMode="Disabled"
+                          IsTabStop="False"
+                          AutomationProperties.Name="Open tabs">
+                <!-- Horizontal StackPanel: each tab has its own MinWidth/MaxWidth, so names are
+                     measured against a finite width and trimmed with an ellipsis. -->
+                <StackPanel x:Name="TabStripPanel"
+                            Orientation="Horizontal"
+                            Height="34"/>
+            </ScrollViewer>
+
+            <Button x:Name="TabScrollRightButton"
+                    Grid.Column="2"
+                    Style="{StaticResource TabStripNavButtonStyle}"
+                    Visibility="Collapsed"
+                    IsEnabled="False"
+                    ToolTipService.ToolTip="Scroll tabs right"
+                    AutomationProperties.Name="Scroll tabs right"
+                    Click="TabScrollRightButton_Click">
+                <FontIcon Glyph="&#xE76C;" FontSize="12"/>
+            </Button>
+
+            <Button x:Name="AllTabsButton"
+                    Grid.Column="3"
+                    Margin="4,0,0,0"
+                    Padding="8,0"
+                    VerticalAlignment="Stretch"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="All open tabs"
+                    AutomationProperties.Name="All open tabs">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock x:Name="AllTabsCountText"
+                               Text="0"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <FontIcon Glyph="&#xE70D;" FontSize="12"/>
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout x:Name="AllTabsFlyout"
+                                Placement="BottomEdgeAlignedRight"
+                                Opening="AllTabsFlyout_Opening"/>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="4" Padding="12,6,12,12" x:Name="MainGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ToolboxColumn" Width="0" MinWidth="0"/>
                 <ColumnDefinition x:Name="ToolboxSplitterColumn" Width="Auto"/>
@@ -400,246 +528,229 @@
                                    Background="Transparent"/>
 
             <Grid Grid.Column="6">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>  <!-- TabBar -->
-                    <RowDefinition Height="*"/>     <!-- Preview content -->
-                </Grid.RowDefinitions>
+                <WebView2 x:Name="PreviewBrowser"/>
 
-                <TabView x:Name="PreviewTabView"
-                         Grid.Row="0"
-                         IsAddTabButtonVisible="False"
-                         TabCloseRequested="PreviewTabView_TabCloseRequested"
-                         SelectionChanged="PreviewTabView_SelectionChanged"
-                         CanDragTabs="False"
-                         CanReorderTabs="False">
-                    <!-- TabViewItems are added/removed from code-behind -->
-                </TabView>
-
-                <Grid Grid.Row="1">
-                    <WebView2 x:Name="PreviewBrowser"/>
-
-                    <!-- Loading indicator overlay -->
-                    <Grid x:Name="PreviewLoadingOverlay"
-                          Background="#DD222222"
-                          Visibility="Visible">
-                        <StackPanel HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Spacing="12">
-                            <ProgressRing IsActive="True"
-                                          Width="40"
-                                          Height="40"
-                                          Foreground="#888888"/>
-                            <TextBlock Text="Ready to render content"
-                                       x:Name="PreviewLoadingText"
-                                       Foreground="#888888"
-                                       FontSize="14"
-                                       HorizontalAlignment="Center"/>
-                        </StackPanel>
-                    </Grid>
-                    
-                    <!-- Refresh Button (always visible) -->
-                    <Button x:Name="FloatingRefreshButton"
-                            Content="⟳"
-                            Width="40"
-                            Height="40"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Top"
-                            Margin="16,80,16,16"
+                <!-- Loading indicator overlay -->
+                <Grid x:Name="PreviewLoadingOverlay"
+                      Background="#DD222222"
+                      Visibility="Visible">
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="12">
+                        <ProgressRing IsActive="True"
+                                      Width="40"
+                                      Height="40"
+                                      Foreground="#888888"/>
+                        <TextBlock Text="Ready to render content"
+                                   x:Name="PreviewLoadingText"
+                                   Foreground="#888888"
+                                   FontSize="14"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+                
+                <!-- Refresh Button (always visible) -->
+                <Button x:Name="FloatingRefreshButton"
+                        Content="⟳"
+                        Width="40"
+                        Height="40"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Margin="16,80,16,16"
+                        Background="#CC000000"
+                        Foreground="White"
+                        FontSize="20"
+                        CornerRadius="20"
+                        BorderThickness="0"
+                        ToolTipService.ToolTip="Refresh Preview"
+                        Click="RefreshPreview_Click">
+                    <Button.Shadow>
+                        <ThemeShadow />
+                    </Button.Shadow>
+                </Button>
+                
+                <!-- Zoom Controls (visible in full-screen mode) -->
+                <StackPanel x:Name="ZoomControlsPanel"
+                            Orientation="Vertical"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Margin="20"
+                            Spacing="12"
+                            Visibility="Collapsed">
+                    <!-- Refresh Button in Zoom Panel -->
+                    <Button Width="48"
+                            Height="48"
                             Background="#CC000000"
                             Foreground="White"
-                            FontSize="20"
-                            CornerRadius="20"
+                            CornerRadius="24"
                             BorderThickness="0"
+                            Padding="0"
                             ToolTipService.ToolTip="Refresh Preview"
                             Click="RefreshPreview_Click">
                         <Button.Shadow>
                             <ThemeShadow />
                         </Button.Shadow>
+                        <TextBlock Text="⟳"
+                                   FontSize="22"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="0,-2,0,0"/>
                     </Button>
                     
-                    <!-- Zoom Controls (visible in full-screen mode) -->
-                    <StackPanel x:Name="ZoomControlsPanel"
-                                Orientation="Vertical"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Bottom"
-                                Margin="20"
-                                Spacing="12"
-                                Visibility="Collapsed">
-                        <!-- Refresh Button in Zoom Panel -->
-                        <Button Width="48"
-                                Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
-                                CornerRadius="24"
-                                BorderThickness="0"
-                                Padding="0"
-                                ToolTipService.ToolTip="Refresh Preview"
-                                Click="RefreshPreview_Click">
-                            <Button.Shadow>
-                                <ThemeShadow />
-                            </Button.Shadow>
-                            <TextBlock Text="⟳"
-                                       FontSize="22"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       TextAlignment="Center"
-                                       Margin="0,-2,0,0"/>
-                        </Button>
-                        
-                        <!-- Zoom In -->
-                        <Button x:Name="ZoomInButton"
-                                Width="48"
-                                Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
-                                CornerRadius="24"
-                                BorderThickness="0"
-                                Padding="0"
-                                ToolTipService.ToolTip="Zoom In"
-                                Click="ZoomIn_Click">
-                            <Button.Shadow>
-                                <ThemeShadow />
-                            </Button.Shadow>
-                            <TextBlock Text="+"
-                                       FontSize="28"
-                                       FontWeight="Normal"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       TextAlignment="Center"
-                                       Margin="0,-3,0,0"/>
-                        </Button>
-                        
-                        <!-- Zoom Level Display -->
-                        <Border Background="#CC000000"
-                                CornerRadius="24"
-                                Padding="12,10"
-                                BorderThickness="0">
-                            <Border.Shadow>
-                                <ThemeShadow />
-                            </Border.Shadow>
-                            <TextBlock x:Name="ZoomLevelText"
-                                       Text="100%"
-                                       Foreground="White"
-                                       FontSize="15"
-                                       FontWeight="SemiBold"
-                                       VerticalAlignment="Center"
-                                       HorizontalAlignment="Center"
-                                       MinWidth="55"
-                                       TextAlignment="Center"/>
-                        </Border>
-                        
-                        <!-- Zoom Out -->
-                        <Button x:Name="ZoomOutButton"
-                                Content="−"
-                                Width="48"
-                                Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
-                                FontSize="28"
-                                FontWeight="Normal"
-                                CornerRadius="24"
-                                BorderThickness="0"
-                                Padding="0"
-                                HorizontalContentAlignment="Center"
-                                VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom Out"
-                                Click="ZoomOut_Click">
-                            <Button.Shadow>
-                                <ThemeShadow />
-                            </Button.Shadow>
-                        </Button>
-                        
-                        <!-- Reset Zoom -->
-                        <Button x:Name="ZoomResetButton"
-                                Content="⊙"
-                                Width="48"
-                                Height="48"
-                                Background="#CC000000"
-                                Foreground="White"
-                                FontSize="22"
-                                CornerRadius="24"
-                                BorderThickness="0"
-                                Padding="0"
-                                HorizontalContentAlignment="Center"
-                                VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Reset Zoom (100%)"
-                                Click="ZoomReset_Click">
-                            <Button.Shadow>
-                                <ThemeShadow />
-                            </Button.Shadow>
-                        </Button>
-                        
-                        <!-- Separator -->
-                        <Border Height="2" 
-                                Background="#44FFFFFF" 
-                                Margin="8,4"/>
+                    <!-- Zoom In -->
+                    <Button x:Name="ZoomInButton"
+                            Width="48"
+                            Height="48"
+                            Background="#CC000000"
+                            Foreground="White"
+                            CornerRadius="24"
+                            BorderThickness="0"
+                            Padding="0"
+                            ToolTipService.ToolTip="Zoom In"
+                            Click="ZoomIn_Click">
+                        <Button.Shadow>
+                            <ThemeShadow />
+                        </Button.Shadow>
+                        <TextBlock Text="+"
+                                   FontSize="28"
+                                   FontWeight="Normal"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Margin="0,-3,0,0"/>
+                    </Button>
+                    
+                    <!-- Zoom Level Display -->
+                    <Border Background="#CC000000"
+                            CornerRadius="24"
+                            Padding="12,10"
+                            BorderThickness="0">
+                        <Border.Shadow>
+                            <ThemeShadow />
+                        </Border.Shadow>
+                        <TextBlock x:Name="ZoomLevelText"
+                                   Text="100%"
+                                   Foreground="White"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   MinWidth="55"
+                                   TextAlignment="Center"/>
+                    </Border>
+                    
+                    <!-- Zoom Out -->
+                    <Button x:Name="ZoomOutButton"
+                            Content="−"
+                            Width="48"
+                            Height="48"
+                            Background="#CC000000"
+                            Foreground="White"
+                            FontSize="28"
+                            FontWeight="Normal"
+                            CornerRadius="24"
+                            BorderThickness="0"
+                            Padding="0"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom Out"
+                            Click="ZoomOut_Click">
+                        <Button.Shadow>
+                            <ThemeShadow />
+                        </Button.Shadow>
+                    </Button>
+                    
+                    <!-- Reset Zoom -->
+                    <Button x:Name="ZoomResetButton"
+                            Content="⊙"
+                            Width="48"
+                            Height="48"
+                            Background="#CC000000"
+                            Foreground="White"
+                            FontSize="22"
+                            CornerRadius="24"
+                            BorderThickness="0"
+                            Padding="0"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Reset Zoom (100%)"
+                            Click="ZoomReset_Click">
+                        <Button.Shadow>
+                            <ThemeShadow />
+                        </Button.Shadow>
+                    </Button>
+                    
+                    <!-- Separator -->
+                    <Border Height="2" 
+                            Background="#44FFFFFF" 
+                            Margin="8,4"/>
 
-                        <!-- Quick Zoom Presets -->
-                        <Button Content="50%"
-                                Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom to 50%"
-                                Click="ZoomPreset_Click" Tag="0.5"/>
-                        <Button Content="100%"
-                                Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom to 100%"
-                                Click="ZoomPreset_Click" Tag="1.0"/>
-                        <Button Content="200%"
-                                Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom to 200%"
-                                Click="ZoomPreset_Click" Tag="2.0"/>
-                        <Button Content="500%"
-                                Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom to 500%"
-                                Click="ZoomPreset_Click" Tag="5.0"/>
-                        <Button Content="1000%"
-                                Width="48" Height="32"
-                                Background="#CC000000" Foreground="White"
-                                FontSize="10" CornerRadius="16" BorderThickness="0" Padding="0"
-                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTipService.ToolTip="Zoom to 1000%"
-                                Click="ZoomPreset_Click" Tag="10.0"/>
+                    <!-- Quick Zoom Presets -->
+                    <Button Content="50%"
+                            Width="48" Height="32"
+                            Background="#CC000000" Foreground="White"
+                            FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom to 50%"
+                            Click="ZoomPreset_Click" Tag="0.5"/>
+                    <Button Content="100%"
+                            Width="48" Height="32"
+                            Background="#CC000000" Foreground="White"
+                            FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom to 100%"
+                            Click="ZoomPreset_Click" Tag="1.0"/>
+                    <Button Content="200%"
+                            Width="48" Height="32"
+                            Background="#CC000000" Foreground="White"
+                            FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom to 200%"
+                            Click="ZoomPreset_Click" Tag="2.0"/>
+                    <Button Content="500%"
+                            Width="48" Height="32"
+                            Background="#CC000000" Foreground="White"
+                            FontSize="11" CornerRadius="16" BorderThickness="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom to 500%"
+                            Click="ZoomPreset_Click" Tag="5.0"/>
+                    <Button Content="1000%"
+                            Width="48" Height="32"
+                            Background="#CC000000" Foreground="White"
+                            FontSize="10" CornerRadius="16" BorderThickness="0" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTipService.ToolTip="Zoom to 1000%"
+                            Click="ZoomPreset_Click" Tag="10.0"/>
 
-                        <!-- Separator -->
-                        <Border Height="2" 
-                                Background="#44FFFFFF" 
-                                Margin="8,4"/>
-                        
-                        <!-- Drag/Select Mode Toggle -->
-                        <ToggleButton x:Name="DragModeToggle"
-                                      Width="48"
-                                      Height="48"
-                                      Background="#CC000000"
-                                      Foreground="White"
-                                      CornerRadius="24"
-                                      BorderThickness="0"
-                                      Padding="0"
-                                      HorizontalContentAlignment="Center"
-                                      VerticalContentAlignment="Center"
-                                      ToolTipService.ToolTip="Toggle Drag/Select Mode"
-                                      Click="DragModeToggle_Click">
-                            <ToggleButton.Shadow>
-                                <ThemeShadow />
-                            </ToggleButton.Shadow>
-                            <FontIcon x:Name="DragModeIcon" 
-                                      Glyph="&#xE7C2;" 
-                                      FontSize="20"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"/>
-                        </ToggleButton>
-                    </StackPanel>
-                </Grid>
+                    <!-- Separator -->
+                    <Border Height="2" 
+                            Background="#44FFFFFF" 
+                            Margin="8,4"/>
+                    
+                    <!-- Drag/Select Mode Toggle -->
+                    <ToggleButton x:Name="DragModeToggle"
+                                  Width="48"
+                                  Height="48"
+                                  Background="#CC000000"
+                                  Foreground="White"
+                                  CornerRadius="24"
+                                  BorderThickness="0"
+                                  Padding="0"
+                                  HorizontalContentAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  ToolTipService.ToolTip="Toggle Drag/Select Mode"
+                                  Click="DragModeToggle_Click">
+                        <ToggleButton.Shadow>
+                            <ThemeShadow />
+                        </ToggleButton.Shadow>
+                        <FontIcon x:Name="DragModeIcon" 
+                                  Glyph="&#xE7C2;" 
+                                  FontSize="20"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                    </ToggleButton>
+                </StackPanel>
             </Grid>
 
             <!-- Properties Panel (New Visual Builder) -->
@@ -685,7 +796,7 @@
         </Grid>
 
         <!-- Status Bar -->
-        <Border Grid.Row="4" 
+        <Border Grid.Row="5" 
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="0,1,0,0"

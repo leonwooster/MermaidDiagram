@@ -172,6 +172,9 @@ namespace MermaidDiagramApp
             // Initialize zoom panel wiring
             InitializeZoomPanel();
 
+            // Tab strip scrolling, mouse wheel and overflow menu
+            InitializeTabStrip();
+
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
             {

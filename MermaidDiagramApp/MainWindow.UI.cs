@@ -424,6 +424,13 @@ namespace MermaidDiagramApp
 
         private void MainWindow_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
+            // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
+            if (TryHandleTabCycleKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Close zoom panel on Escape when it's open
             if (e.Key == Windows.System.VirtualKey.Escape && _zoomPanelService.IsOpen)
             {
