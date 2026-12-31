@@ -4,7 +4,7 @@
 // window state restoration, syntax issue checking, and WinRT interop helpers.
 //
 // Partial class files by concern:
-//   MainWindow.WebView.cs       — WebView2 initialization, message handling, rendering
+//   MainWindow.WebView.cs       — WebView2 initialization, JSON message bridge, live preview, rendering
 //   MainWindow.UI.cs            — New diagram templates, fullscreen/presentation, menu/toolbar handlers
 //   MainWindow.FileOps.cs       — File open/save/close, recent files, dialog utilities
 //   MainWindow.Export.cs        — SVG/PNG export, Mermaid.js update management, about/log handlers
@@ -38,7 +38,6 @@ namespace MermaidDiagramApp
     /// </summary>
     public sealed partial class MainWindow : Window
     {
-        private DispatcherTimer? _timer;
         private bool _isWebViewReady = false;
         private string? _lastPreviewedCode = "";
         private bool _isFullScreen = false;
@@ -67,7 +66,17 @@ namespace MermaidDiagramApp
         private readonly ITabService _tabService;
         private readonly IClipboardService _clipboardService;
         private FileSystemWatcher? _fileWatcher;
-        private DateTime _lastFileChangeTime = DateTime.MinValue;
+
+        /// <summary>
+        /// Set by the first Loaded event; Loaded can fire again (e.g. when the content is
+        /// re-attached), which must not re-run WebView2 initialization or re-wire handlers.
+        /// </summary>
+        private bool _isWindowLoaded;
+
+        /// <summary>
+        /// Set once the window has closed; late callbacks (file watcher, timers) check it.
+        /// </summary>
+        private bool _isClosed;
 
         /// <summary>
         /// Gets the MainWindowViewModel for data binding and command routing.
@@ -156,6 +165,9 @@ namespace MermaidDiagramApp
             
             // Initialize synchronized scrolling
             InitializeSynchronizedScrolling();
+
+            // Live preview: editor TextChanged marks the tab dirty and debounces preview renders
+            InitializeLivePreview();
             
             // Initialize zoom panel wiring
             InitializeZoomPanel();
@@ -171,27 +183,115 @@ namespace MermaidDiagramApp
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            // Populate recent files menu and wire builder before WebView2 init
-            // so the UI shell is interactive immediately
-            PopulateRecentFilesMenu();
-            InitializeBuilderWiring();
+            // Guard against double initialization if Loaded is raised more than once
+            if (_isWindowLoaded) return;
+            _isWindowLoaded = true;
+            if (sender is FrameworkElement root)
+            {
+                root.Loaded -= MainWindow_Loaded;
+            }
 
-            // XamlRoot is now available, so command-line files may show dialogs
-            _contentLoadedTcs.TrySetResult();
+            try
+            {
+                // Populate recent files menu and wire builder before WebView2 init
+                // so the UI shell is interactive immediately
+                PopulateRecentFilesMenu();
+                InitializeBuilderWiring();
 
-            await InitializeWebViewAsync();
+                // XamlRoot is now available, so command-line files may show dialogs. They load
+                // into the editor right away, in parallel with the WebView2 initialization below.
+                _contentLoadedTcs.TrySetResult();
+
+                // Drop recent files that no longer exist, off the UI thread
+                _ = RefreshRecentFilesAsync();
+
+                await InitializeWebViewAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error during window initialization: {ex.Message}", ex);
+                _contentLoadedTcs.TrySetResult();
+            }
         }
 
         private void MainWindow_Closed(object sender, WindowEventArgs args)
         {
-            _timer?.Stop();
+            if (_isClosed) return;
+            _isClosed = true;
 
-            // Stop file watcher
-            StopFileWatcher();
+            // Save window state before tearing anything down
+            try
+            {
+                var appWindow = GetAppWindowForCurrentWindow();
+                WindowStateManager.SaveWindowState(appWindow);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to save window state: {ex.Message}");
+            }
 
-            // Save window state before closing
-            var appWindow = GetAppWindowForCurrentWindow();
-            WindowStateManager.SaveWindowState(appWindow);
+            try
+            {
+                CleanupOnClose();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Error during window cleanup: {ex.Message}");
+            }
+
+            // The background log writer is flushed and stopped by App after this handler
+            _logger.LogInformation("Main window resources released");
+        }
+
+        /// <summary>
+        /// Stops timers and the file watcher, detaches WebView2 and service event handlers, and
+        /// releases anyone still waiting on the renderer.
+        /// </summary>
+        private void CleanupOnClose()
+        {
+            // Timers
+            if (_previewDebounceTimer != null)
+            {
+                _previewDebounceTimer.Stop();
+                _previewDebounceTimer.Tick -= PreviewDebounceTimer_Tick;
+            }
+            _clipboardStatusTimer?.Stop();
+
+            // File watcher and pending reloads
+            ShutdownFileWatching();
+
+            // WebView2 subscriptions
+            if (PreviewBrowser != null)
+            {
+                PreviewBrowser.NavigationCompleted -= PreviewBrowser_NavigationCompleted;
+                PreviewBrowser.KeyDown -= PreviewBrowser_KeyDown;
+                if (PreviewBrowser.CoreWebView2 != null)
+                {
+                    PreviewBrowser.CoreWebView2.WebMessageReceived -= CoreWebView2_WebMessageReceived;
+                }
+            }
+
+            // Pending export waits
+            foreach (var pending in _pendingDiagramRequests.Values)
+            {
+                pending.TrySetResult(false);
+            }
+            _pendingDiagramRequests.Clear();
+
+            // Editor, service and view-model subscriptions
+            CodeEditor.TextChanged -= CodeEditor_TextChanged;
+            CodeEditor.PointerPressed -= CodeEditor_PointerPressed;
+            _renderingOrchestrator.RenderingStateChanged -= OnRenderingStateChanged;
+            _zoomPanelService.StateChanged -= OnZoomPanelStateChanged;
+            _tabService.ActiveTabChanged -= OnActiveTabChangedForZoomPanel;
+            BuilderViewModel.PropertyChanged -= DiagramBuilderViewModel_PropertyChanged;
+            if (_markdownToWordViewModel != null)
+            {
+                _markdownToWordViewModel.PropertyChanged -= MarkdownToWordViewModel_PropertyChanged;
+            }
+
+            // Unblock anything still waiting for the window content
+            _contentLoadedTcs.TrySetResult();
         }
 
         private void CheckForSyntaxIssues(string code)

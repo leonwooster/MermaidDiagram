@@ -1,12 +1,14 @@
 // MainWindow.FileOps.cs
 // Partial class for MainWindow containing file operations (open, save, close),
-// recent files management, dialog utilities, and file export loading helpers.
+// recent files management, dialog utilities, file export loading helpers, and the
+// file system watcher that reloads the active tab's file when it changes on disk.
 
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage;
@@ -18,38 +20,46 @@ namespace MermaidDiagramApp
 {
     public sealed partial class MainWindow
     {
+        /// <summary>
+        /// Quiet period after the last file-system event before reloading (trailing debounce):
+        /// editors raise several events per save.
+        /// </summary>
+        private static readonly TimeSpan FileReloadDebounce = TimeSpan.FromMilliseconds(300);
+
+        /// <summary>
+        /// Reads attempted when reloading a changed file. Editors that save via temp file +
+        /// rename briefly leave the file missing or locked, so failed reads are retried.
+        /// </summary>
+        private const int FileReloadMaxAttempts = 5;
+
+        private DispatcherQueueTimer? _fileReloadTimer;
+        private string? _watchedFilePath;
+        private string? _pendingReloadPath;
+        private bool _isReloadingFile;
+
         #region File Operations (Open, Save, Close)
 
         private async void Open_Click(object sender, RoutedEventArgs e)
         {
-            // Check for unsaved changes in builder before opening
-            if (_isBuilderVisible && DiagramCanvasControl != null && DiagramCanvasControl.ViewModel.HasUnsavedChanges)
+            try
             {
-                var result = await ShowUnsavedChangesDialog();
-                if (result == ContentDialogResult.None) // Cancel
+                // Check for unsaved changes in builder before opening
+                if (!await ConfirmBuilderChangesHandledAsync())
                 {
                     return;
                 }
-                else if (result == ContentDialogResult.Primary) // Save
-                {
-                    Save_Click(this, new RoutedEventArgs());
-                    // Wait a bit for save to complete
-                    await Task.Delay(100);
-                }
-                // Secondary = Discard, continue with open
-            }
-            
-            var openPicker = new FileOpenPicker();
-            WinRT_InterOp.InitializeWithWindow(openPicker, this);
 
-            openPicker.FileTypeFilter.Add(".mmdx");
-            openPicker.FileTypeFilter.Add(".mmd");
-            openPicker.FileTypeFilter.Add(".md");
-            openPicker.FileTypeFilter.Add(".markdown");
+                var openPicker = new FileOpenPicker();
+                WinRT_InterOp.InitializeWithWindow(openPicker, this);
 
-            var file = await openPicker.PickSingleFileAsync();
-            if (file != null)
-            {
+                openPicker.FileTypeFilter.Add(".mmdx");
+                openPicker.FileTypeFilter.Add(".mmd");
+                openPicker.FileTypeFilter.Add(".md");
+                openPicker.FileTypeFilter.Add(".markdown");
+
+                var file = await openPicker.PickSingleFileAsync();
+                if (file == null) return;
+
                 try
                 {
                     await OpenFileInTabAsync(file.Path);
@@ -67,22 +77,72 @@ namespace MermaidDiagramApp
                     await errorDialog.ShowAsync();
                 }
             }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error in Open: {ex.Message}", ex);
+            }
         }
 
         private async void Save_Click(object sender, RoutedEventArgs e)
         {
+            try
+            {
+                await SaveDocumentAsAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error in Save: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// If the Diagram Builder has unsaved changes, asks Save / Discard / Cancel and awaits the
+        /// save. Returns false if the user cancelled or the save did not complete.
+        /// </summary>
+        private async Task<bool> ConfirmBuilderChangesHandledAsync()
+        {
+            if (!_isBuilderVisible || DiagramCanvasControl == null || !DiagramCanvasControl.ViewModel.HasUnsavedChanges)
+            {
+                return true;
+            }
+
+            var result = await ShowUnsavedChangesDialog();
+            if (result == ContentDialogResult.None) // Cancel
+            {
+                return false;
+            }
+            if (result == ContentDialogResult.Primary) // Save
+            {
+                return await SaveDocumentAsAsync();
+            }
+            return true; // Discard
+        }
+
+        /// <summary>
+        /// Shows the Save As picker and saves <paramref name="targetTab"/> (default: the active tab;
+        /// the Diagram Builder canvas when it is visible and .mmdx is chosen).
+        /// Returns true only if the document was written.
+        /// </summary>
+        private async Task<bool> SaveDocumentAsAsync(TabState? targetTab = null)
+        {
+            SyncEditorToActiveTab();
+
+            var tab = targetTab ?? _tabService.ActiveTab;
+            var isActiveTab = tab == null || tab.Id == _tabService.ActiveTab?.Id;
+            var contentType = isActiveTab ? _currentContentType : tab!.ContentType;
+
             var savePicker = new FileSavePicker();
             WinRT_InterOp.InitializeWithWindow(savePicker, this);
 
             savePicker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-            
-            if (_isBuilderVisible && DiagramCanvasControl != null)
+
+            if (isActiveTab && _isBuilderVisible && DiagramCanvasControl != null)
             {
                 savePicker.FileTypeChoices.Add("Diagram Builder File", new List<string>() { ".mmdx" });
                 savePicker.FileTypeChoices.Add("Mermaid Diagram", new List<string>() { ".mmd" });
                 savePicker.SuggestedFileName = "NewDiagram";
             }
-            else if (_currentContentType == ContentType.Markdown || _currentContentType == ContentType.MarkdownWithMermaid)
+            else if (contentType == ContentType.Markdown || contentType == ContentType.MarkdownWithMermaid)
             {
                 savePicker.FileTypeChoices.Add("Markdown Document", new List<string>() { ".md" });
                 savePicker.FileTypeChoices.Add("Markdown", new List<string>() { ".markdown" });
@@ -96,221 +156,208 @@ namespace MermaidDiagramApp
                 savePicker.SuggestedFileName = "NewDiagram";
             }
 
-            var file = await savePicker.PickSaveFileAsync();
-            if (file != null)
+            if (tab != null && !string.IsNullOrEmpty(tab.FilePath))
             {
-                // Temporarily disable file watcher to avoid triggering reload on our own save
-                var wasWatching = _fileWatcher?.EnableRaisingEvents ?? false;
-                if (_fileWatcher != null)
-                {
-                    _fileWatcher.EnableRaisingEvents = false;
-                }
-
-                try
-                {
-                    if (file.FileType.ToLower() == ".mmdx" && DiagramCanvasControl != null)
-                    {
-                        var success = await _diagramFileService.SaveDiagramAsync(file.Path, DiagramCanvasControl.ViewModel);
-                        if (success)
-                        {
-                            _currentFilePath = file.Path;
-                            DiagramCanvasControl.ViewModel.MarkAsSaved();
-                            _logger.LogInformation($"Diagram Builder file saved: {file.Path}");
-                            UpdateWindowTitle();
-                            SetupFileWatcher(file.Path);
-                        }
-                        else
-                        {
-                            _logger.LogError($"Failed to save Diagram Builder file: {file.Path}");
-                            var errorDialog = new ContentDialog
-                            {
-                                Title = "Save Error",
-                                Content = "Failed to save the diagram file. Please try again.",
-                                CloseButtonText = "OK",
-                                XamlRoot = this.Content.XamlRoot
-                            };
-                            await errorDialog.ShowAsync();
-                        }
-                    }
-                    else
-                    {
-                        await FileIO.WriteTextAsync(file, CodeEditor.Text);
-                        _currentFilePath = file.Path;
-                        _logger.LogInformation($"File saved: {file.Path}");
-                        UpdateWindowTitle();
-                        SetupFileWatcher(file.Path);
-
-                        // Clear dirty flag on the active tab after successful save
-                        var activeTab = _tabService.ActiveTab;
-                        if (activeTab != null)
-                        {
-                            _tabService.MarkDirty(activeTab.Id, false);
-                            UpdateTabDirtyIndicator(activeTab.Id);
-                        }
-                    }
-                }
-                finally
-                {
-                    // Re-enable file watcher after a short delay to avoid detecting our own write
-                    if (wasWatching && _fileWatcher != null)
-                    {
-                        await Task.Delay(500);
-                        if (_fileWatcher != null)
-                        {
-                            _fileWatcher.EnableRaisingEvents = true;
-                        }
-                    }
-                }
+                savePicker.SuggestedFileName = Path.GetFileNameWithoutExtension(tab.FilePath);
             }
+
+            var file = await savePicker.PickSaveFileAsync();
+            if (file == null)
+            {
+                return false; // Cancelled
+            }
+
+            if (IsDiagramBuilderFile(file.Path) && isActiveTab && DiagramCanvasControl != null)
+            {
+                return await SaveDiagramBuilderFileAsync(file.Path, tab);
+            }
+
+            var content = isActiveTab ? CodeEditor.Text : tab!.EditorContent;
+            return await WriteTabToFileAsync(tab, file.Path, content);
+        }
+
+        /// <summary>
+        /// Saves a tab: directly to its file when it has one, otherwise via Save As.
+        /// Returns true only if the document was written.
+        /// </summary>
+        private async Task<bool> SaveTabAsync(TabState tab)
+        {
+            SyncEditorToActiveTab();
+
+            var isActiveTab = tab.Id == _tabService.ActiveTab?.Id;
+            var directory = string.IsNullOrEmpty(tab.FilePath) ? null : Path.GetDirectoryName(tab.FilePath);
+            if (!string.IsNullOrEmpty(directory) && !IsDiagramBuilderFile(tab.FilePath)
+                && await Task.Run(() => Directory.Exists(directory)))
+            {
+                var content = isActiveTab ? CodeEditor.Text : tab.EditorContent;
+                return await WriteTabToFileAsync(tab, tab.FilePath, content);
+            }
+
+            return await SaveDocumentAsAsync(tab);
+        }
+
+        /// <summary>
+        /// Writes text to <paramref name="filePath"/> and updates the tab (path, saved content,
+        /// dirty flag), window title, file watcher and recent files. Shows an error and returns
+        /// false if the write fails.
+        /// </summary>
+        private async Task<bool> WriteTabToFileAsync(TabState? tab, string filePath, string content)
+        {
+            try
+            {
+                await _fileOperationsService.SaveFileAsync(filePath, content);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to save '{filePath}': {ex.Message}", ex);
+                await ShowMessageAsync("Save Error", $"Failed to save the file:\n{ex.Message}");
+                return false;
+            }
+
+            var isActiveTab = tab == null || tab.Id == _tabService.ActiveTab?.Id;
+            if (tab != null)
+            {
+                if (!string.Equals(tab.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    _tabService.UpdateTabFilePath(tab.Id, filePath);
+                }
+                _tabService.UpdateTabContent(tab.Id, content);
+
+                // Text typed while the write was in flight keeps the tab dirty
+                var savedLatest = !isActiveTab || string.Equals(CodeEditor.Text, content, StringComparison.Ordinal);
+                _tabService.MarkDirty(tab.Id, !savedLatest);
+                UpdateTabDirtyIndicator(tab.Id);
+            }
+
+            if (isActiveTab)
+            {
+                _currentFilePath = filePath;
+                UpdateWindowTitle();
+                RebindFileWatcherToActiveTab();
+            }
+
+            _logger.LogInformation($"File saved: {filePath}");
+            await _fileOperationsService.AddRecentFileAsync(filePath);
+            PopulateRecentFilesMenu();
+            return true;
+        }
+
+        private async Task<bool> SaveDiagramBuilderFileAsync(string filePath, TabState? tab)
+        {
+            var success = await _diagramFileService.SaveDiagramAsync(filePath, DiagramCanvasControl!.ViewModel);
+            if (!success)
+            {
+                _logger.LogError($"Failed to save Diagram Builder file: {filePath}");
+                var errorDialog = new ContentDialog
+                {
+                    Title = "Save Error",
+                    Content = "Failed to save the diagram file. Please try again.",
+                    CloseButtonText = "OK",
+                    XamlRoot = this.Content.XamlRoot
+                };
+                await errorDialog.ShowAsync();
+                return false;
+            }
+
+            DiagramCanvasControl.ViewModel.MarkAsSaved();
+
+            // Bind the tab to the diagram file only if it isn't another document's tab
+            if (tab != null && (string.IsNullOrEmpty(tab.FilePath)
+                                || string.Equals(tab.FilePath, filePath, StringComparison.OrdinalIgnoreCase)))
+            {
+                _tabService.UpdateTabFilePath(tab.Id, filePath);
+                _tabService.MarkDirty(tab.Id, false);
+                UpdateTabDirtyIndicator(tab.Id);
+            }
+
+            _currentFilePath = filePath;
+            _logger.LogInformation($"Diagram Builder file saved: {filePath}");
+            UpdateWindowTitle();
+            RebindFileWatcherToActiveTab();
+            return true;
         }
 
         private async void Close_Click(object sender, RoutedEventArgs e)
         {
-            // Check for unsaved changes in builder before closing
-            if (_isBuilderVisible && DiagramCanvasControl != null && DiagramCanvasControl.ViewModel.HasUnsavedChanges)
+            try
             {
-                var result = await ShowUnsavedChangesDialog();
-                if (result == ContentDialogResult.None) // Cancel
+                // Check for unsaved changes in builder before closing
+                if (!await ConfirmBuilderChangesHandledAsync())
                 {
                     return;
                 }
-                else if (result == ContentDialogResult.Primary) // Save
-                {
-                    Save_Click(this, new RoutedEventArgs());
-                    await Task.Delay(100);
-                }
-                // Secondary = Discard, continue with close
-            }
 
-            // If there's an active tab, delegate to the tab close flow
-            var activeTab = _tabService.ActiveTab;
-            if (activeTab != null)
-            {
-                if (activeTab.IsDirty)
+                // If there's an active tab, delegate to the tab close flow
+                var activeTab = _tabService.ActiveTab;
+                if (activeTab != null)
                 {
-                    var dialog = new ContentDialog
+                    var wasLastTab = _tabService.Tabs.Count == 1;
+                    if (!await CloseTabAsync(activeTab))
                     {
-                        Title = "Unsaved Changes",
-                        Content = $"'{activeTab.FileName}' has unsaved changes. Do you want to save before closing?",
-                        PrimaryButtonText = "Save",
-                        SecondaryButtonText = "Discard",
-                        CloseButtonText = "Cancel",
-                        DefaultButton = ContentDialogButton.Primary,
-                        XamlRoot = this.Content.XamlRoot
-                    };
-
-                    var result = await dialog.ShowAsync();
-                    if (result == ContentDialogResult.None) // Cancel
-                    {
-                        return;
+                        return; // Cancelled
                     }
-                    if (result == ContentDialogResult.Primary) // Save
+
+                    if (wasLastTab)
                     {
-                        Save_Click(this, new RoutedEventArgs());
-                        await Task.Delay(200);
+                        ResetBuilderAndExportState();
+                        UpdateWindowTitle();
+                        _logger.LogInformation("Last tab closed, document cleared");
                     }
-                    // Discard falls through to removal
                 }
-
-                _tabService.RemoveTab(activeTab.Id);
-                SyncTabBarFromService();
-
-                // If no tabs remain, create a fresh Untitled tab
-                if (_tabService.Tabs.Count == 0)
+                else
                 {
+                    // No active tab — fall back to legacy close behavior
                     StopFileWatcher();
-
-                    var untitledTab = _tabService.AddTab(string.Empty, string.Empty, ContentType.Unknown);
-                    _tabService.SetActiveTab(untitledTab.Id);
-                    SyncTabBarFromService();
-
                     _currentFilePath = string.Empty;
-                    CodeEditor.Text = string.Empty;
-                    _currentContentType = ContentType.Unknown;
-                    _lastPreviewedCode = null;
-
-                    // Clear the diagram builder canvas if visible
-                    if (_isBuilderVisible && DiagramCanvasControl != null)
-                    {
-                        DiagramCanvasControl.ClearVisuals();
-                        DiagramCanvasControl.ViewModel.ClearCanvas();
-                        DiagramCanvasControl.ViewModel.MarkAsSaved();
-                    }
-
-                    // Hide the builder panels if visible
-                    if (_isBuilderVisible)
-                    {
-                        _isBuilderVisible = false;
-                        if (BuilderTool != null)
-                        {
-                            BuilderTool.IsChecked = false;
-                        }
-                        UpdateBuilderVisibility();
-                    }
-
-                    // Clear export state
-                    if (_markdownToWordViewModel != null)
-                    {
-                        _markdownToWordViewModel.MarkdownFilePath = null;
-                    }
+                    SetEditorTextProgrammatically(string.Empty);
+                    ResetBuilderAndExportState();
 
                     await UpdatePreview();
-                    // Explicitly clear the WebView2 since UpdatePreview can't render empty content
-                    if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+                    // Explicitly clear the preview (also drops stale click-to-navigate markers),
+                    // even if the preview is currently hidden
+                    if (_isWebViewReady)
                     {
-                        try
-                        {
-                            await PreviewBrowser.ExecuteScriptAsync(
-                                "document.getElementById('content-container').innerHTML = '';");
-                        }
-                        catch { }
+                        await ClearPreviewAsync();
                     }
                     UpdateWindowTitle();
-                    _logger.LogInformation("Last tab closed, document cleared");
+                    _logger.LogInformation("Document closed");
                 }
             }
-            else
+            catch (Exception ex)
             {
-                // No active tab — fall back to legacy close behavior
-                StopFileWatcher();
-                _currentFilePath = string.Empty;
-                CodeEditor.Text = string.Empty;
+                _logger.LogError($"Error in Close: {ex.Message}", ex);
+            }
+        }
 
-                if (_isBuilderVisible && DiagramCanvasControl != null)
-                {
-                    DiagramCanvasControl.ClearVisuals();
-                    DiagramCanvasControl.ViewModel.ClearCanvas();
-                    DiagramCanvasControl.ViewModel.MarkAsSaved();
-                }
+        /// <summary>
+        /// Clears and hides the Diagram Builder and resets the Word export file after the
+        /// document was closed.
+        /// </summary>
+        private void ResetBuilderAndExportState()
+        {
+            // Clear the diagram builder canvas if visible
+            if (_isBuilderVisible && DiagramCanvasControl != null)
+            {
+                DiagramCanvasControl.ClearVisuals();
+                DiagramCanvasControl.ViewModel.ClearCanvas();
+                DiagramCanvasControl.ViewModel.MarkAsSaved();
+            }
 
-                if (_isBuilderVisible)
+            // Hide the builder panels if visible
+            if (_isBuilderVisible)
+            {
+                _isBuilderVisible = false;
+                if (BuilderTool != null)
                 {
-                    _isBuilderVisible = false;
-                    if (BuilderTool != null)
-                    {
-                        BuilderTool.IsChecked = false;
-                    }
-                    UpdateBuilderVisibility();
+                    BuilderTool.IsChecked = false;
                 }
+                UpdateBuilderVisibility();
+            }
 
-                if (_markdownToWordViewModel != null)
-                {
-                    _markdownToWordViewModel.MarkdownFilePath = null;
-                }
-
-                await UpdatePreview();
-                // Explicitly clear the WebView2 since UpdatePreview can't render empty content
-                if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
-                {
-                    try
-                    {
-                        await PreviewBrowser.ExecuteScriptAsync(
-                            "document.getElementById('content-container').innerHTML = '';");
-                    }
-                    catch { }
-                }
-                UpdateWindowTitle();
-                _logger.LogInformation("Document closed");
+            // Clear export state
+            if (_markdownToWordViewModel != null)
+            {
+                _markdownToWordViewModel.MarkdownFilePath = null;
             }
         }
 
@@ -355,7 +402,7 @@ namespace MermaidDiagramApp
                     }
 
                     RecentFilesMenu.Items.Add(new MenuFlyoutSeparator());
-                    
+
                     var clearItem = new MenuFlyoutItem
                     {
                         Text = "Clear Recent Files"
@@ -367,6 +414,27 @@ namespace MermaidDiagramApp
             catch (Exception ex)
             {
                 _logger.LogError($"Error populating recent files menu: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// Drops recent files that no longer exist (checked on the thread pool, so slow or
+        /// disconnected drives never block startup) and refreshes the menu if anything changed.
+        /// </summary>
+        private async Task RefreshRecentFilesAsync()
+        {
+            try
+            {
+                var removed = await _fileOperationsService.CleanupRecentFilesAsync();
+                if (removed > 0)
+                {
+                    _logger.LogDebug($"Removed {removed} missing file(s) from recent files");
+                    PopulateRecentFilesMenu();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to refresh recent files: {ex.Message}");
             }
         }
 
@@ -389,7 +457,7 @@ namespace MermaidDiagramApp
         {
             try
             {
-                if (!File.Exists(filePath))
+                if (!await Task.Run(() => File.Exists(filePath)))
                 {
                     var dialog = new ContentDialog
                     {
@@ -403,7 +471,7 @@ namespace MermaidDiagramApp
                     var result = await dialog.ShowAsync();
                     if (result == ContentDialogResult.Primary)
                     {
-                        _fileOperationsService.RemoveRecentFile(filePath);
+                        await _fileOperationsService.RemoveRecentFileAsync(filePath);
                         PopulateRecentFilesMenu();
                     }
                     return;
@@ -429,15 +497,19 @@ namespace MermaidDiagramApp
         /// <summary>
         /// Opens a file from disk into the editor and preview, reusing the existing tab if the file
         /// is already open. Shared by File &gt; Open, Recent Files and command-line / Explorer activation.
-        /// Throws on failure so each caller can decide how to report it.
+        /// Reopening an open file switches to its tab: unsaved edits are kept (never replaced by the
+        /// file on disk); a clean tab is refreshed from disk. Throws on failure so each caller can
+        /// decide how to report it.
         /// </summary>
         private async Task OpenFileInTabAsync(string filePath)
         {
-            var file = await StorageFile.GetFileFromPathAsync(filePath);
-            _currentFilePath = file.Path;
-            SetupFileWatcher(file.Path);
+            // Keep the outgoing tab's editor text and scroll position before anything changes
+            await SaveActiveTabStateAsync();
 
-            if (file.FileType.ToLower() == ".mmdx")
+            var file = await StorageFile.GetFileFromPathAsync(filePath);
+            var existingTab = _tabService.FindTabByFilePath(file.Path);
+
+            if (IsDiagramBuilderFile(file.Path))
             {
                 var diagramFile = await _diagramFileService.LoadDiagramAsync(file.Path);
                 if (diagramFile == null)
@@ -458,76 +530,129 @@ namespace MermaidDiagramApp
                     DiagramCanvasControl.ShowLoading();
                     DiagramCanvasControl.ClearVisuals();
                     DiagramCanvasControl.ViewModel.ClearCanvas();
-                    await Task.Delay(50);
+                    await Task.Delay(50); // let the loading indicator render
                     _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
                     DiagramCanvasControl.ViewModel.MarkAsSaved();
                     await Task.Delay(150);
                     DiagramCanvasControl.HideLoading();
                     DiagramCanvasControl.Focus(FocusState.Programmatic);
-                    CodeEditor.Text = diagramFile.MermaidCode;
-                    await UpdatePreview();
                 }
+
+                // The diagram's Mermaid code lives in its own tab (never in another file's tab)
+                SyncEditorToActiveTab();
+                var tab = existingTab;
+                if (tab == null)
+                {
+                    tab = AddTabReplacingPristineUntitled(file.Path, diagramFile.MermaidCode, ContentType.Mermaid);
+                }
+                else if (!tab.IsDirty)
+                {
+                    _tabService.UpdateTabContent(tab.Id, diagramFile.MermaidCode);
+                }
+                await ActivateTabAsync(tab);
 
                 _logger.LogInformation($"Diagram Builder file loaded: {file.Path}");
             }
-            else
+            else if (existingTab != null)
             {
-                var fileContent = await FileIO.ReadTextAsync(file);
-
-                // Auto-optimize Mermaid diagrams for text overflow
-                if (file.FileType.ToLower() == ".mmd")
-                {
-                    if (_fileOperationsService.NeedsMermaidOptimization(fileContent))
-                    {
-                        fileContent = _fileOperationsService.OptimizeMermaidContent(fileContent);
-                        _logger.LogInformation("Diagram text was automatically optimized to prevent overflow");
-                    }
-                }
-
                 // Tab dedup: if file is already open, switch to existing tab
-                var existingTab = _tabService.FindTabByFilePath(file.Path);
-                if (existingTab != null)
+                SyncEditorToActiveTab();
+                if (existingTab.IsDirty)
                 {
-                    _tabService.SetActiveTab(existingTab.Id);
+                    _logger.LogInformation($"'{existingTab.FileName}' is already open with unsaved changes; switching to its tab without reloading");
                 }
                 else
                 {
-                    // Detect content type from file extension
-                    var contentType = _contentTypeDetector.DetectContentType(fileContent, file.FileType);
-                    var newTab = _tabService.AddTab(file.Path, fileContent, contentType);
-                    _tabService.SetActiveTab(newTab.Id);
+                    var diskContent = await ReadTextFileAsync(file);
+                    _tabService.UpdateTabContent(existingTab.Id, diskContent);
                 }
-                SyncTabBarFromService();
+                await ActivateTabAsync(existingTab);
+            }
+            else
+            {
+                var fileContent = await ReadTextFileAsync(file);
 
-                // Set editor state from the active tab
-                CodeEditor.Text = fileContent;
-                _currentFilePath = file.Path;
-                await UpdatePreview();
+                // Detect content type from file extension
+                var contentType = _contentTypeDetector.DetectContentType(fileContent, file.FileType);
 
-                // Scroll preview to top for newly opened file
-                if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
-                {
-                    try { await PreviewBrowser.ExecuteScriptAsync("window.scrollTo(0, 0)"); }
-                    catch { }
-                }
+                // Keep anything typed in the outgoing tab while the file was being read
+                SyncEditorToActiveTab();
+                var newTab = AddTabReplacingPristineUntitled(file.Path, fileContent, contentType);
 
-                if (file.FileType.ToLower() == ".md" ||
-                    file.FileType.ToLower() == ".markdown" ||
-                    file.FileType.ToLower() == ".mmd")
-                {
-                    await LoadMarkdownFileForExport(file.Path);
-                }
+                // Loads the editor (programmatic: not a user edit), renders immediately and
+                // starts the new tab scrolled to the top
+                await ActivateTabAsync(newTab);
+            }
+
+            if (IsTextDocument(file.Path))
+            {
+                await LoadMarkdownFileForExport(file.Path);
             }
 
             UpdateWindowTitle();
-            _fileOperationsService.AddRecentFile(file.Path);
+            await _fileOperationsService.AddRecentFileAsync(file.Path);
             PopulateRecentFilesMenu();
         }
 
-        private void ClearRecentFiles_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// Adds a tab for a newly opened file. The empty, unmodified Untitled tab created at
+        /// startup is replaced instead of being left behind.
+        /// </summary>
+        private TabState AddTabReplacingPristineUntitled(string filePath, string content, ContentType contentType)
         {
-            _fileOperationsService.ClearRecentFiles();
-            PopulateRecentFilesMenu();
+            var active = _tabService.ActiveTab;
+            var pristine = active != null
+                && string.IsNullOrEmpty(active.FilePath)
+                && !active.IsDirty
+                && string.IsNullOrEmpty(active.EditorContent)
+                    ? active
+                    : null;
+
+            var tab = _tabService.AddTab(filePath, content, contentType);
+            if (pristine != null)
+            {
+                _tabService.RemoveTab(pristine.Id);
+            }
+            return tab;
+        }
+
+        /// <summary>
+        /// Reads a text document, auto-optimizing Mermaid diagrams for text overflow.
+        /// </summary>
+        private async Task<string> ReadTextFileAsync(StorageFile file)
+        {
+            var fileContent = await FileIO.ReadTextAsync(file);
+
+            if (string.Equals(file.FileType, ".mmd", StringComparison.OrdinalIgnoreCase)
+                && _fileOperationsService.NeedsMermaidOptimization(fileContent))
+            {
+                fileContent = _fileOperationsService.OptimizeMermaidContent(fileContent);
+                _logger.LogInformation("Diagram text was automatically optimized to prevent overflow");
+            }
+
+            return fileContent;
+        }
+
+        private static bool IsDiagramBuilderFile(string? path) =>
+            string.Equals(Path.GetExtension(path), ".mmdx", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsTextDocument(string? path)
+        {
+            var extension = Path.GetExtension(path)?.ToLowerInvariant();
+            return extension == ".md" || extension == ".markdown" || extension == ".mmd";
+        }
+
+        private async void ClearRecentFiles_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await _fileOperationsService.ClearRecentFilesAsync();
+                PopulateRecentFilesMenu();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to clear recent files: {ex.Message}", ex);
+            }
         }
 
         #endregion
@@ -583,14 +708,14 @@ namespace MermaidDiagramApp
                 if (_markdownToWordViewModel != null)
                 {
                     _markdownToWordViewModel.MarkdownFilePath = null;
-                    
+
                     var content = CodeEditor.Text;
-                    
+
                     if (Path.GetExtension(filePath).ToLower() == ".mmd")
                     {
                         content = $"# Mermaid Diagram\n\n```mermaid\n{content}\n```";
                     }
-                    
+
                     await _markdownToWordViewModel.LoadMarkdownFileAsync(filePath, content);
                     _logger.Log(LogLevel.Information, $"File loaded for export: {filePath}");
                 }
@@ -618,11 +743,24 @@ namespace MermaidDiagramApp
 
         #region File System Watcher
 
+        /// <summary>
+        /// Points the file watcher at the active tab's file (or stops it for Untitled tabs).
+        /// Called whenever the active tab changes, is saved under a new name, or is closed.
+        /// </summary>
+        private void RebindFileWatcherToActiveTab()
+        {
+            SetupFileWatcher(_tabService.ActiveTab?.FilePath ?? string.Empty);
+        }
+
         private void SetupFileWatcher(string filePath)
         {
+            if (_fileWatcher != null && string.Equals(_watchedFilePath, filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return; // Already watching this file
+            }
+
             // Dispose existing watcher if any
-            _fileWatcher?.Dispose();
-            _fileWatcher = null;
+            StopFileWatcher();
 
             if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
                 return;
@@ -635,90 +773,228 @@ namespace MermaidDiagramApp
                 if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(fileName))
                     return;
 
+                // FileName/CreationTime catch editors that save by writing a temp file and
+                // renaming it over the original (no Changed event for the original name).
                 _fileWatcher = new FileSystemWatcher(directory)
                 {
                     Filter = fileName,
-                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size,
-                    EnableRaisingEvents = true
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+                    IncludeSubdirectories = false
                 };
 
-                _fileWatcher.Changed += OnFileChanged;
+                _fileWatcher.Changed += OnWatchedFileChanged;
+                _fileWatcher.Created += OnWatchedFileChanged;
+                _fileWatcher.Renamed += OnWatchedFileRenamed;
+                _fileWatcher.Error += OnFileWatcherError;
+                _fileWatcher.EnableRaisingEvents = true;
+                _watchedFilePath = filePath;
+
                 _logger.LogInformation($"File watcher enabled for: {filePath}");
             }
             catch (Exception ex)
             {
                 _logger.LogError($"Failed to setup file watcher: {ex.Message}");
+                StopFileWatcher();
             }
         }
 
-        private async void OnFileChanged(object sender, FileSystemEventArgs e)
+        // FileSystemWatcher events arrive on thread-pool threads.
+        private void OnWatchedFileChanged(object sender, FileSystemEventArgs e)
         {
-            // Debounce: Ignore rapid successive changes (some editors trigger multiple events)
-            var now = DateTime.Now;
-            if ((now - _lastFileChangeTime).TotalMilliseconds < 500)
-                return;
+            ScheduleFileReload(e.FullPath);
+        }
 
-            _lastFileChangeTime = now;
+        private void OnWatchedFileRenamed(object sender, RenamedEventArgs e)
+        {
+            // Only a rename *to* the watched name means new content (atomic save)
+            ScheduleFileReload(e.FullPath);
+        }
 
-            // Wait a bit to ensure file is fully written
-            await Task.Delay(100);
+        private void OnFileWatcherError(object sender, System.IO.ErrorEventArgs e)
+        {
+            _logger.LogWarning($"File watcher error: {e.GetException()?.Message}");
 
-            // Dispatch to UI thread
-            DispatcherQueue.TryEnqueue(async () =>
+            // The internal buffer overflowed or the folder became unavailable: re-create the
+            // watcher and check the file once in case a change was missed.
+            DispatcherQueue.TryEnqueue(() =>
             {
-                try
-                {
-                    await ReloadCurrentFile();
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError($"Error reloading file: {ex.Message}");
-                }
+                var path = _watchedFilePath;
+                if (_isClosed || string.IsNullOrEmpty(path)) return;
+                StopFileWatcher();
+                SetupFileWatcher(path);
+                ScheduleFileReload(path);
             });
         }
 
-        private async Task ReloadCurrentFile()
+        /// <summary>
+        /// Trailing debounce: every event restarts the timer, so the reload runs once, shortly
+        /// after the last event of a save burst.
+        /// </summary>
+        private void ScheduleFileReload(string path)
         {
-            if (string.IsNullOrEmpty(_currentFilePath) || !File.Exists(_currentFilePath))
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (_isClosed || !string.Equals(path, _watchedFilePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                _pendingReloadPath = path;
+                if (_fileReloadTimer == null)
+                {
+                    _fileReloadTimer = DispatcherQueue.CreateTimer();
+                    _fileReloadTimer.IsRepeating = false;
+                    _fileReloadTimer.Interval = FileReloadDebounce;
+                    _fileReloadTimer.Tick += FileReloadTimer_Tick;
+                }
+                _fileReloadTimer.Stop();
+                _fileReloadTimer.Start();
+            });
+        }
+
+        private async void FileReloadTimer_Tick(DispatcherQueueTimer sender, object args)
+        {
+            if (_isReloadingFile)
+            {
+                // A reload is still running; try again after it
+                sender.Start();
                 return;
+            }
 
-            _logger.LogInformation($"Reloading file: {_currentFilePath}");
+            var path = _pendingReloadPath;
+            _pendingReloadPath = null;
+            if (string.IsNullOrEmpty(path) || _isClosed) return;
 
-            var extension = Path.GetExtension(_currentFilePath).ToLower();
-
+            _isReloadingFile = true;
             try
             {
-                if (extension == ".mmdx")
-                {
-                    var diagramFile = await _diagramFileService.LoadDiagramAsync(_currentFilePath);
-                    if (diagramFile != null && DiagramCanvasControl != null)
-                    {
-                        DiagramCanvasControl.ShowLoading();
-                        DiagramCanvasControl.ClearVisuals();
-                        DiagramCanvasControl.ViewModel.ClearCanvas();
-                        await Task.Delay(50);
-                        _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
-                        DiagramCanvasControl.ViewModel.MarkAsSaved();
-                        await Task.Delay(150);
-                        DiagramCanvasControl.HideLoading();
-                        DiagramCanvasControl.Focus(FocusState.Programmatic);
-                        CodeEditor.Text = diagramFile.MermaidCode;
-                        await UpdatePreview();
-                        _logger.LogInformation("Diagram Builder file reloaded successfully");
-                    }
-                }
-                else if (extension == ".mmd" || extension == ".md" || extension == ".markdown")
-                {
-                    var content = await File.ReadAllTextAsync(_currentFilePath);
-                    CodeEditor.Text = content;
-                    await UpdatePreview();
-                    _logger.LogInformation("Text file reloaded successfully");
-                }
+                await ReloadFileFromDiskAsync(path);
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Failed to reload file: {ex.Message}");
+                _logger.LogError($"Error reloading file: {ex.Message}", ex);
             }
+            finally
+            {
+                _isReloadingFile = false;
+            }
+        }
+
+        /// <summary>
+        /// Reloads the tab for <paramref name="path"/> after an external change. The editor is
+        /// only updated when the content actually differs; a tab with unsaved edits is never
+        /// overwritten (and becomes clean if the disk now matches the edits, e.g. our own save).
+        /// </summary>
+        private async Task ReloadFileFromDiskAsync(string path)
+        {
+            var tab = _tabService.FindTabByFilePath(path);
+            if (tab == null) return;
+
+            var isActiveTab = tab.Id == _tabService.ActiveTab?.Id;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+
+            if (extension == ".mmdx")
+            {
+                await ReloadDiagramBuilderFileAsync(path, tab, isActiveTab);
+                return;
+            }
+
+            if (extension != ".mmd" && extension != ".md" && extension != ".markdown")
+            {
+                return;
+            }
+
+            var content = await ReadFileWithRetryAsync(path);
+            if (content == null) return;
+
+            if (isActiveTab)
+            {
+                SyncEditorToActiveTab();
+            }
+
+            if (string.Equals(content, tab.EditorContent, StringComparison.Ordinal))
+            {
+                if (tab.IsDirty)
+                {
+                    _tabService.MarkDirty(tab.Id, false);
+                    UpdateTabDirtyIndicator(tab.Id);
+                }
+                return; // Nothing new (e.g. our own save)
+            }
+
+            if (tab.IsDirty)
+            {
+                _logger.LogWarning($"'{tab.FileName}' changed on disk but has unsaved changes; keeping the edited version");
+                return;
+            }
+
+            _logger.LogInformation($"Reloading file: {path}");
+            _tabService.UpdateTabContent(tab.Id, content);
+            if (isActiveTab)
+            {
+                SetEditorTextProgrammatically(content);
+                _lastPreviewedCode = null;
+                await UpdatePreview();
+            }
+            _logger.LogInformation("Text file reloaded successfully");
+        }
+
+        private async Task ReloadDiagramBuilderFileAsync(string path, TabState tab, bool isActiveTab)
+        {
+            if (!isActiveTab || DiagramCanvasControl == null) return;
+            if (DiagramCanvasControl.ViewModel.HasUnsavedChanges || tab.IsDirty)
+            {
+                _logger.LogWarning($"'{tab.FileName}' changed on disk but has unsaved changes; keeping the edited version");
+                return;
+            }
+
+            var diagramFile = await _diagramFileService.LoadDiagramAsync(path);
+            if (diagramFile == null) return;
+
+            DiagramCanvasControl.ShowLoading();
+            DiagramCanvasControl.ClearVisuals();
+            DiagramCanvasControl.ViewModel.ClearCanvas();
+            await Task.Delay(50); // let the loading indicator render
+            _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
+            DiagramCanvasControl.ViewModel.MarkAsSaved();
+            await Task.Delay(150);
+            DiagramCanvasControl.HideLoading();
+            DiagramCanvasControl.Focus(FocusState.Programmatic);
+
+            _tabService.UpdateTabContent(tab.Id, diagramFile.MermaidCode);
+            SetEditorTextProgrammatically(diagramFile.MermaidCode);
+            _lastPreviewedCode = null;
+            await UpdatePreview();
+            _logger.LogInformation("Diagram Builder file reloaded successfully");
+        }
+
+        /// <summary>
+        /// Reads a file, retrying with a short backoff while it is missing or locked (the window
+        /// between delete and rename of an atomic save). Returns null if it stays unreadable.
+        /// </summary>
+        private async Task<string?> ReadFileWithRetryAsync(string path)
+        {
+            for (var attempt = 1; attempt <= FileReloadMaxAttempts; attempt++)
+            {
+                try
+                {
+                    if (!File.Exists(path))
+                    {
+                        throw new FileNotFoundException("File is temporarily missing", path);
+                    }
+                    return await File.ReadAllTextAsync(path);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    if (attempt == FileReloadMaxAttempts)
+                    {
+                        _logger.LogWarning($"Could not read changed file after {attempt} attempts: {ex.Message}");
+                        return null;
+                    }
+                    await Task.Delay(TimeSpan.FromMilliseconds(100 * attempt));
+                }
+            }
+            return null;
         }
 
         private void StopFileWatcher()
@@ -726,10 +1002,29 @@ namespace MermaidDiagramApp
             if (_fileWatcher != null)
             {
                 _fileWatcher.EnableRaisingEvents = false;
-                _fileWatcher.Changed -= OnFileChanged;
+                _fileWatcher.Changed -= OnWatchedFileChanged;
+                _fileWatcher.Created -= OnWatchedFileChanged;
+                _fileWatcher.Renamed -= OnWatchedFileRenamed;
+                _fileWatcher.Error -= OnFileWatcherError;
                 _fileWatcher.Dispose();
                 _fileWatcher = null;
                 _logger.LogInformation("File watcher stopped");
+            }
+            _watchedFilePath = null;
+        }
+
+        /// <summary>
+        /// Stops watching and cancels any pending reload (window closing).
+        /// </summary>
+        private void ShutdownFileWatching()
+        {
+            StopFileWatcher();
+            _pendingReloadPath = null;
+            if (_fileReloadTimer != null)
+            {
+                _fileReloadTimer.Stop();
+                _fileReloadTimer.Tick -= FileReloadTimer_Tick;
+                _fileReloadTimer = null;
             }
         }
 

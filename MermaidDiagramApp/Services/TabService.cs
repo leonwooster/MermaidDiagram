@@ -107,6 +107,15 @@ public class TabService : ITabService
         }
     }
 
+    public void UpdateTabFilePath(Guid tabId, string filePath)
+    {
+        var tab = _tabs.FirstOrDefault(t => t.Id == tabId);
+        if (tab is not null)
+        {
+            tab.FilePath = filePath ?? string.Empty;
+        }
+    }
+
     public void MarkDirty(Guid tabId, bool isDirty)
     {
         var tab = _tabs.FirstOrDefault(t => t.Id == tabId);

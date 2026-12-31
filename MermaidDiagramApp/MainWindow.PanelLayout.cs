@@ -1,11 +1,13 @@
 // MainWindow.PanelLayout.cs
 // Partial class for MainWindow containing the editor/preview panel layout toggle
 // (Split View → Editor Only → Preview Only), its menu-bar button, View menu items,
-// and the F8 shortcut. Mode/width bookkeeping lives in PanelLayoutState.
+// and the F8 shortcut. Mode/width bookkeeping lives in PanelLayoutState. While the preview is
+// hidden (Editor Only) renders are deferred and caught up as soon as it is shown again.
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using MermaidDiagramApp.Services;
+using MermaidDiagramApp.Services.Logging;
 
 namespace MermaidDiagramApp
 {
@@ -76,6 +78,35 @@ namespace MermaidDiagramApp
             PreviewColumn.Width = ToGridLength(_panelLayout.PreviewWidth);
             EditorPreviewSplitter.Visibility = _panelLayout.IsSplitterVisible ? Visibility.Visible : Visibility.Collapsed;
             UpdatePanelLayoutControls();
+            CatchUpDeferredPreview();
+        }
+
+        /// <summary>
+        /// True when the preview panel is on screen: Split / Preview Only, or full screen /
+        /// presentation mode (which always show the preview).
+        /// </summary>
+        private bool IsPreviewVisible => _isFullScreen || _isPresentationMode || _panelLayout.IsPreviewVisible;
+
+        /// <summary>
+        /// Renders immediately if edits were made while the preview was hidden (Editor Only).
+        /// Call whenever the preview may have become visible.
+        /// </summary>
+        private void CatchUpDeferredPreview()
+        {
+            if (!_previewRenderDeferred || !IsPreviewVisible) return;
+
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (!_previewRenderDeferred || !IsPreviewVisible) return;
+                try
+                {
+                    await UpdatePreview();
+                }
+                catch (System.Exception ex)
+                {
+                    _logger.LogError($"Deferred preview render failed: {ex.Message}", ex);
+                }
+            });
         }
 
         /// <summary>

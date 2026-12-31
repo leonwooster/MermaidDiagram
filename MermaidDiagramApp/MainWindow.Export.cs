@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,30 +25,53 @@ namespace MermaidDiagramApp
 
         private async void ExportSvg_Click(object sender, RoutedEventArgs e)
         {
-            if (PreviewBrowser?.CoreWebView2 == null) return;
-
-            var svg = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync("getSvg()");
-            var unescapedSvg = System.Text.Json.JsonSerializer.Deserialize<string>(svg);
-
-            if (string.IsNullOrEmpty(unescapedSvg)) return;
-
-            var modifiedSvg = AddBackgroundToSvg(unescapedSvg);
-
-            var savePicker = new FileSavePicker();
-            WinRT_InterOp.InitializeWithWindow(savePicker, this);
-
-            savePicker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
-            savePicker.FileTypeChoices.Add("SVG Image", new List<string>() { ".svg" });
-            savePicker.SuggestedFileName = "Diagram";
-
-            var file = await savePicker.PickSaveFileAsync();
-            if (file != null)
+            try
             {
-                await FileIO.WriteTextAsync(file, modifiedSvg);
+                if (PreviewBrowser?.CoreWebView2 == null) return;
+
+                // Off-screen diagrams render lazily; make sure every diagram exists before export
+                await EnsureAllDiagramsRenderedAsync();
+
+                var svg = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync("getSvg()");
+                var unescapedSvg = System.Text.Json.JsonSerializer.Deserialize<string>(svg);
+
+                if (string.IsNullOrEmpty(unescapedSvg)) return;
+
+                var modifiedSvg = AddBackgroundToSvg(unescapedSvg);
+
+                var savePicker = new FileSavePicker();
+                WinRT_InterOp.InitializeWithWindow(savePicker, this);
+
+                savePicker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
+                savePicker.FileTypeChoices.Add("SVG Image", new List<string>() { ".svg" });
+                savePicker.SuggestedFileName = "Diagram";
+
+                var file = await savePicker.PickSaveFileAsync();
+                if (file != null)
+                {
+                    await FileIO.WriteTextAsync(file, modifiedSvg);
+                    _logger.LogInformation($"SVG exported to {file.Path} ({modifiedSvg.Length} characters)");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"SVG export failed: {ex.Message}", ex);
             }
         }
 
         private async void ExportPng_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await ExportPngAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"PNG export failed: {ex.Message}", ex);
+            }
+        }
+
+        private async Task ExportPngAsync()
         {
             if (PreviewBrowser?.CoreWebView2 == null) return;
 
@@ -70,6 +94,9 @@ namespace MermaidDiagramApp
             {
                 try
                 {
+                    // Off-screen diagrams render lazily; make sure every diagram exists before capture
+                    await EnsureAllDiagramsRenderedAsync();
+
                     using var stream = new MemoryStream();
                     await PreviewBrowser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream.AsRandomAccessStream());
                     stream.Position = 0;
@@ -175,7 +202,17 @@ namespace MermaidDiagramApp
 
             try
             {
-                var versionInfo = await _mermaidUpdateService.CheckForUpdatesAsync();
+                if (_isClosed) return;
+
+                // Automatic check: at most once per 24 hours (timestamp persisted in settings),
+                // using the small npm "latest" manifest. Returns null when not due.
+                var versionInfo = await _mermaidUpdateService.ThrottledCheckForUpdatesAsync();
+                if (versionInfo == null)
+                {
+                    _logger.LogDebug("Mermaid update check skipped (already checked within 24 hours)");
+                    return;
+                }
+
                 _logger.LogInformation($"Mermaid update check: Current={versionInfo.CurrentVersion}, Latest={versionInfo.LatestVersion}, UpdateAvailable={versionInfo.UpdateAvailable}");
 
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
@@ -222,7 +259,7 @@ namespace MermaidDiagramApp
                 _logger.LogError($"Failed to check for Mermaid.js updates: {ex.Message}", ex);
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
                 {
-                    if (UpdateInfoBar.ActionButton is Button button)
+                    if (UpdateInfoBar?.ActionButton is Button button)
                     {
                         button.Visibility = Visibility.Collapsed;
                         UpdateInfoBar.IsOpen = false;
@@ -233,74 +270,125 @@ namespace MermaidDiagramApp
 
         private async void UpdateMermaid_Click(object sender, RoutedEventArgs e)
         {
-            if (UpdateInfoBar.ActionButton is Button updateButton)
-            {
-                updateButton.IsEnabled = false;
-            }
-            UpdateInfoBar.Message = "Updating Mermaid.js...";
-            UpdateInfoBar.Severity = InfoBarSeverity.Informational;
-
             try
             {
+                if (UpdateInfoBar.ActionButton is Button updateButton)
+                {
+                    updateButton.IsEnabled = false;
+                }
+                UpdateInfoBar.Message = "Updating Mermaid.js...";
+                UpdateInfoBar.Severity = InfoBarSeverity.Informational;
+
                 var versionInfo = await _mermaidUpdateService.CheckForUpdatesAsync();
-                
+
                 if (string.IsNullOrEmpty(versionInfo.LatestVersion))
                 {
-                    UpdateInfoBar.Message = "Could not determine the latest version.";
-                    UpdateInfoBar.Severity = InfoBarSeverity.Error;
-                    if (UpdateInfoBar.ActionButton is Button btn)
-                    {
-                        btn.IsEnabled = true;
-                    }
+                    ShowUpdateError("Could not determine the latest version.");
                     return;
                 }
 
                 var success = await _mermaidUpdateService.DownloadAndInstallUpdateAsync(versionInfo.LatestVersion);
-                
+
                 if (!success)
                 {
-                    UpdateInfoBar.Message = "Failed to download and install the update.";
-                    UpdateInfoBar.Severity = InfoBarSeverity.Error;
-                    if (UpdateInfoBar.ActionButton is Button btn)
-                    {
-                        btn.IsEnabled = true;
-                    }
+                    ShowUpdateError("Failed to download and install the update.");
                     return;
                 }
 
+                _logger.LogInformation($"Mermaid.js {versionInfo.LatestVersion} installed to Data\\Mermaid");
+
+                // Only the HTTP disk cache can hold the old mermaid.min.js; cookies, local
+                // storage and other user data are left untouched.
                 if (PreviewBrowser?.CoreWebView2 != null)
                 {
-                    try 
+                    try
                     {
-                        await PreviewBrowser.CoreWebView2.Profile.ClearBrowsingDataAsync();
-                        _logger.LogInformation("Successfully cleared WebView2 cache");
+                        await PreviewBrowser.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+                        _logger.LogInformation("Cleared WebView2 disk cache");
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning($"Failed to clear WebView2 cache: {ex.Message}");
+                        _logger.LogWarning($"Failed to clear WebView2 disk cache: {ex.Message}");
                     }
+                }
+
+                // The new Mermaid.js is mapped at startup: ask before restarting if work would be lost
+                if (!await ConfirmRestartWithUnsavedChangesAsync(versionInfo.LatestVersion))
+                {
+                    UpdateInfoBar.Message = $"Mermaid.js {versionInfo.LatestVersion} is installed and will be used the next time you start the app.";
+                    UpdateInfoBar.Severity = InfoBarSeverity.Success;
+                    UpdateInfoBar.IsOpen = true;
+                    if (UpdateInfoBar.ActionButton is Button laterButton)
+                    {
+                        laterButton.Visibility = Visibility.Collapsed;
+                    }
+                    return;
                 }
 
                 UpdateInfoBar.Message = $"Mermaid.js has been successfully updated to version {versionInfo.LatestVersion}. Restarting application...";
                 UpdateInfoBar.Severity = InfoBarSeverity.Success;
                 UpdateInfoBar.IsOpen = true;
-                
+
+                // Let the message render before the window goes away
                 await Task.Delay(1000);
-                
+
                 _logger.LogInformation("Restarting application to apply Mermaid.js update...");
-                AppInstance.Restart("");
+                LoggingService.Instance.Flush(TimeSpan.FromSeconds(2));
+                var failure = AppInstance.Restart("");
+                _logger.LogWarning($"Automatic restart failed ({failure}); exiting");
                 Application.Current.Exit();
             }
             catch (Exception ex)
             {
                 _logger.LogError($"Failed to update Mermaid.js: {ex.Message}", ex);
-                UpdateInfoBar.Message = $"Update failed: {ex.Message}";
-                UpdateInfoBar.Severity = InfoBarSeverity.Error;
-                if (UpdateInfoBar.ActionButton is Button button)
-                {
-                    button.IsEnabled = true;
-                }
+                ShowUpdateError($"Update failed: {ex.Message}");
             }
+        }
+
+        private void ShowUpdateError(string message)
+        {
+            UpdateInfoBar.Message = message;
+            UpdateInfoBar.Severity = InfoBarSeverity.Error;
+            if (UpdateInfoBar.ActionButton is Button button)
+            {
+                button.IsEnabled = true;
+            }
+        }
+
+        /// <summary>
+        /// Returns true when the app may restart now: either nothing is unsaved, or the user chose
+        /// "Restart Now" after being warned which documents have unsaved changes.
+        /// </summary>
+        private async Task<bool> ConfirmRestartWithUnsavedChangesAsync(string version)
+        {
+            SyncEditorToActiveTab();
+
+            var unsaved = _tabService.Tabs.Where(t => t.IsDirty).Select(t => t.FileName).ToList();
+            if (_isBuilderVisible && DiagramCanvasControl?.ViewModel.HasUnsavedChanges == true)
+            {
+                unsaved.Add("Diagram Builder");
+            }
+
+            if (unsaved.Count == 0)
+            {
+                return true;
+            }
+
+            var dialog = new ContentDialog
+            {
+                Title = "Restart to Apply Mermaid.js Update",
+                Content = $"Mermaid.js {version} is installed. Restarting now will discard unsaved changes in:\n\n"
+                    + string.Join("\n", unsaved.Select(name => "• " + name))
+                    + "\n\nSave your work first, or restart later to use the new version.",
+                PrimaryButtonText = "Restart Now",
+                CloseButtonText = "Later",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = this.Content.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            _logger.LogInformation($"Unsaved changes in {unsaved.Count} document(s); user chose {(result == ContentDialogResult.Primary ? "restart now" : "restart later")}");
+            return result == ContentDialogResult.Primary;
         }
 
         #endregion
@@ -308,6 +396,18 @@ namespace MermaidDiagramApp
         #region About and Log Handlers
 
         private async void About_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                await ShowAboutDialogAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to show About dialog: {ex.Message}", ex);
+            }
+        }
+
+        private async Task ShowAboutDialogAsync()
         {
             string versionString;
             string installDateString;
@@ -339,43 +439,15 @@ namespace MermaidDiagramApp
                 }
             }
 
-            string mermaidVersionString = "Mermaid.js Version: Checking...";
-            string versionContent = string.Empty;
-
+            string mermaidVersionString;
             try
             {
-                var mermaidFolderPath = System.IO.Path.Combine(
-                    MermaidDiagramApp.Services.AppEnvironment.LocalDataPath, "Mermaid");
-                System.IO.Directory.CreateDirectory(mermaidFolderPath);
-                var versionFilePath = System.IO.Path.Combine(mermaidFolderPath, "mermaid-version.txt");
-
-                try
-                {
-                    if (System.IO.File.Exists(versionFilePath))
-                    {
-                        versionContent = await System.IO.File.ReadAllTextAsync(versionFilePath);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError($"Error reading version file: {ex.Message}", ex);
-                }
-
-                if (string.IsNullOrWhiteSpace(versionContent))
-                {
-                    versionContent = "10.9.0";
-                    try
-                    {
-                        await System.IO.File.WriteAllTextAsync(versionFilePath, versionContent);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError($"Error writing default version: {ex.Message}", ex);
-                    }
-                }
-
-                mermaidVersionString = $"Mermaid.js Version: {versionContent.Trim()}";
-                _logger.LogInformation($"Mermaid version: {versionContent.Trim()}");
+                // Prefer what the renderer actually loaded; otherwise what it is configured to load
+                var location = _mermaidLocation ?? await Task.Run(() => _mermaidUpdateService.ResolveMermaidScript());
+                var version = _loadedMermaidVersion ?? location.DisplayVersion;
+                var source = _loadedMermaidSource ?? location.SourceName;
+                mermaidVersionString = $"Mermaid.js Version: {version} ({source})";
+                _logger.LogInformation($"Mermaid version: {version} ({source})");
             }
             catch (Exception ex)
             {

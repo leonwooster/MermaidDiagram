@@ -14,13 +14,53 @@ namespace MermaidDiagramApp
         #region Builder Panel
 
         /// <summary>
+        /// True once the builder controls have been connected to each other.
+        /// </summary>
+        private bool _isBuilderWired;
+
+        /// <summary>
+        /// Creates the deferred (x:Load="False") builder controls on first use and wires them.
+        /// Keeps startup from constructing the hidden canvas, toolbox and properties panel.
+        /// </summary>
+        private void EnsureBuilderControlsLoaded()
+        {
+            if (DiagramCanvasControl == null || PropertiesPanelControl == null || ShapeToolboxControl == null)
+            {
+                // FindName realizes x:Load="False" elements and fills their generated fields
+                FindBuilderControl("ShapeToolboxControl");
+                FindBuilderControl("DiagramCanvasControl");
+                FindBuilderControl("PropertiesPanelControl");
+                _logger.LogDebug("[Builder] Deferred builder controls loaded");
+            }
+
+            InitializeBuilderWiring();
+        }
+
+        private void FindBuilderControl(string name)
+        {
+            try
+            {
+                (this.Content as FrameworkElement)?.FindName(name);
+            }
+            catch (System.Exception ex)
+            {
+                _logger.LogError($"[Builder] Failed to load {name}: {ex.Message}", ex);
+            }
+        }
+
+        /// <summary>
         /// Wires up the visual builder components (canvas, properties panel, toolbox).
-        /// Called from MainWindow_Loaded after WebView initialization.
+        /// Called from MainWindow_Loaded before WebView initialization; a no-op until the deferred
+        /// builder controls exist (they are wired when the builder is first shown). Idempotent.
         /// </summary>
         private void InitializeBuilderWiring()
         {
+            if (_isBuilderWired) return;
+
             if (DiagramCanvasControl != null && PropertiesPanelControl != null && ShapeToolboxControl != null)
             {
+                _isBuilderWired = true;
+
                 // Connect canvas ViewModel to properties panel
                 DiagramCanvasControl.ViewModel.PropertyChanged += (s, args) =>
                 {
@@ -53,10 +93,12 @@ namespace MermaidDiagramApp
 
         private void UpdateBuilderVisibility()
         {
-            _logger.Log(LogLevel.Information, $"[Builder] UpdateBuilderVisibility called, _isBuilderVisible={_isBuilderVisible}");
+            _logger.Log(LogLevel.Debug, $"[Builder] UpdateBuilderVisibility called, _isBuilderVisible={_isBuilderVisible}");
 
             if (_isBuilderVisible)
             {
+                EnsureBuilderControlsLoaded();
+
                 // Collapse unused columns
                 ToolboxColumn.Width = new GridLength(0);
                 ToolboxSplitter.Visibility = Visibility.Collapsed;
@@ -135,23 +177,23 @@ namespace MermaidDiagramApp
 
         private void LogBuilderColumnState(string context)
         {
-            _logger.Log(LogLevel.Information, $"[Builder] === Column State: {context} ===");
-            _logger.Log(LogLevel.Information, $"[Builder] Col0 ToolboxColumn:    Width={ToolboxColumn.Width}, ActualWidth={ToolboxColumn.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col1 ToolboxSplitter:  Vis={ToolboxSplitter.Visibility}, ActualW={ToolboxSplitter.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col2 BuilderColumn:    Width={BuilderColumn.Width}, ActualWidth={BuilderColumn.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col3 CanvasSplitter:   Vis={CanvasSplitter.Visibility}, ActualW={CanvasSplitter.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col4 EditorColumn:     Width={EditorColumn.Width}, ActualWidth={EditorColumn.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col5 EditorPrevSplit:  Vis={EditorPreviewSplitter.Visibility}, ActualW={EditorPreviewSplitter.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col6 PreviewColumn:    Width={PreviewColumn.Width}, ActualWidth={PreviewColumn.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col7 PropSplitter:     Vis={PropertiesSplitter.Visibility}, ActualW={PropertiesSplitter.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] Col8 PropertiesColumn: Width={PropertiesColumn.Width}, ActualWidth={PropertiesColumn.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] ToolboxPanel:    Col={Grid.GetColumn(ToolboxPanel)}, Vis={ToolboxPanel.Visibility}, ActualW={ToolboxPanel.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] CanvasPanel:     Col={Grid.GetColumn(CanvasPanel)}, Vis={CanvasPanel.Visibility}, ActualW={CanvasPanel.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] PropertiesPanel: Col={Grid.GetColumn(PropertiesPanel)}, Vis={PropertiesPanel.Visibility}, ActualW={PropertiesPanel.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] CodeEditor:      Vis={CodeEditor.Visibility}, ActualW={CodeEditor.ActualWidth}");
-            _logger.Log(LogLevel.Information, $"[Builder] CanvasSplitter ResizeBehavior={CanvasSplitter.ResizeBehavior}, ResizeDirection={CanvasSplitter.ResizeDirection}");
-            _logger.Log(LogLevel.Information, $"[Builder] EditorPreviewSplitter ResizeBehavior={EditorPreviewSplitter.ResizeBehavior}, ResizeDirection={EditorPreviewSplitter.ResizeDirection}");
-            _logger.Log(LogLevel.Information, $"[Builder] === End Column State ===");
+            _logger.Log(LogLevel.Debug, $"[Builder] === Column State: {context} ===");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col0 ToolboxColumn:    Width={ToolboxColumn.Width}, ActualWidth={ToolboxColumn.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col1 ToolboxSplitter:  Vis={ToolboxSplitter.Visibility}, ActualW={ToolboxSplitter.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col2 BuilderColumn:    Width={BuilderColumn.Width}, ActualWidth={BuilderColumn.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col3 CanvasSplitter:   Vis={CanvasSplitter.Visibility}, ActualW={CanvasSplitter.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col4 EditorColumn:     Width={EditorColumn.Width}, ActualWidth={EditorColumn.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col5 EditorPrevSplit:  Vis={EditorPreviewSplitter.Visibility}, ActualW={EditorPreviewSplitter.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col6 PreviewColumn:    Width={PreviewColumn.Width}, ActualWidth={PreviewColumn.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col7 PropSplitter:     Vis={PropertiesSplitter.Visibility}, ActualW={PropertiesSplitter.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] Col8 PropertiesColumn: Width={PropertiesColumn.Width}, ActualWidth={PropertiesColumn.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] ToolboxPanel:    Col={Grid.GetColumn(ToolboxPanel)}, Vis={ToolboxPanel.Visibility}, ActualW={ToolboxPanel.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] CanvasPanel:     Col={Grid.GetColumn(CanvasPanel)}, Vis={CanvasPanel.Visibility}, ActualW={CanvasPanel.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] PropertiesPanel: Col={Grid.GetColumn(PropertiesPanel)}, Vis={PropertiesPanel.Visibility}, ActualW={PropertiesPanel.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] CodeEditor:      Vis={CodeEditor.Visibility}, ActualW={CodeEditor.ActualWidth}");
+            _logger.Log(LogLevel.Debug, $"[Builder] CanvasSplitter ResizeBehavior={CanvasSplitter.ResizeBehavior}, ResizeDirection={CanvasSplitter.ResizeDirection}");
+            _logger.Log(LogLevel.Debug, $"[Builder] EditorPreviewSplitter ResizeBehavior={EditorPreviewSplitter.ResizeBehavior}, ResizeDirection={EditorPreviewSplitter.ResizeDirection}");
+            _logger.Log(LogLevel.Debug, $"[Builder] === End Column State ===");
         }
 
         private void DiagramBuilderViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)

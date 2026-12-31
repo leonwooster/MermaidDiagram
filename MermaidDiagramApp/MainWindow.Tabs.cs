@@ -1,10 +1,13 @@
 // MainWindow.Tabs.cs
 // Partial class for MainWindow containing tab-related UI logic:
 // tab selection changes, tab close with dirty-check dialog,
-// tab bar synchronization, dirty indicators, and scroll position save/restore.
+// incremental tab bar synchronization, dirty indicators, and scroll position save/restore.
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -17,9 +20,15 @@ namespace MermaidDiagramApp
     {
         /// <summary>
         /// Guard flag to prevent re-entrant handling of SelectionChanged
-        /// while we are programmatically rebuilding the tab bar.
+        /// while we are programmatically updating the tab bar.
         /// </summary>
         private bool _isSyncingTabs;
+
+        /// <summary>
+        /// Incremented on every tab activation; an activation that resumes after a newer one
+        /// started (rapid tab clicks while a render is awaited) stops instead of overwriting it.
+        /// </summary>
+        private int _tabActivationSequence;
 
         /// <summary>
         /// Handles tab selection changes. Saves outgoing tab state and loads
@@ -29,45 +38,34 @@ namespace MermaidDiagramApp
         {
             if (_isSyncingTabs) return;
 
-            // Determine the outgoing tab from the removed selection
-            TabState? outgoingTab = null;
-            if (e.RemovedItems.Count > 0 && e.RemovedItems[0] is TabViewItem removedItem
-                && removedItem.Tag is Guid outgoingId)
+            try
             {
-                outgoingTab = _tabService.Tabs.FirstOrDefault(t => t.Id == outgoingId);
-            }
-
-            // Save outgoing tab state
-            if (outgoingTab != null)
-            {
-                _tabService.UpdateTabContent(outgoingTab.Id, CodeEditor.Text);
-                await SaveCurrentTabScrollPosition();
-            }
-
-            // Determine the incoming tab from the added selection
-            if (e.AddedItems.Count > 0 && e.AddedItems[0] is TabViewItem addedItem
-                && addedItem.Tag is Guid incomingId)
-            {
-                var incomingTab = _tabService.Tabs.FirstOrDefault(t => t.Id == incomingId);
-                if (incomingTab != null)
+                if (e.AddedItems.Count == 0 || e.AddedItems[0] is not TabViewItem { Tag: Guid incomingId })
                 {
-                    _tabService.SetActiveTab(incomingId);
-
-                    // Load incoming tab state into the editor
-                    CodeEditor.Text = incomingTab.EditorContent;
-                    _currentContentType = incomingTab.ContentType;
-                    _currentFilePath = incomingTab.FilePath;
-
-                    // Update window title to reflect the new tab
-                    UpdateWindowTitle();
-
-                    // Trigger re-render by resetting the last previewed code
-                    _lastPreviewedCode = null;
-                    await UpdatePreview();
-
-                    // Restore scroll position after render
-                    await RestoreTabScrollPosition();
+                    return;
                 }
+
+                var incomingTab = _tabService.Tabs.FirstOrDefault(t => t.Id == incomingId);
+                if (incomingTab == null || incomingTab.Id == _tabService.ActiveTab?.Id)
+                {
+                    return;
+                }
+
+                // Save outgoing tab state (editor text and preview scroll) before switching
+                var outgoingTab = _tabService.ActiveTab;
+                await SaveActiveTabStateAsync();
+
+                // Keep anything typed while the scroll position was being read
+                if (outgoingTab != null && outgoingTab.Id == _tabService.ActiveTab?.Id)
+                {
+                    SyncEditorToActiveTab();
+                }
+
+                await ActivateTabAsync(incomingTab);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error switching tabs: {ex.Message}", ex);
             }
         }
 
@@ -77,49 +75,37 @@ namespace MermaidDiagramApp
         /// </summary>
         private async void PreviewTabView_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
         {
-            if (args.Tab?.Tag is not Guid tabId) return;
-
-            var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == tabId);
-            if (tab == null) return;
-
-            if (tab.IsDirty)
+            try
             {
-                var dialog = new ContentDialog
-                {
-                    Title = "Unsaved Changes",
-                    Content = $"'{tab.FileName}' has unsaved changes. Do you want to save before closing?",
-                    PrimaryButtonText = "Save",
-                    SecondaryButtonText = "Discard",
-                    CloseButtonText = "Cancel",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = this.Content.XamlRoot
-                };
+                if (args.Tab?.Tag is not Guid tabId) return;
 
-                var result = await dialog.ShowAsync();
+                var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == tabId);
+                if (tab == null) return;
 
-                if (result == ContentDialogResult.None)
-                {
-                    // Cancel — keep the tab open
-                    return;
-                }
+                await CloseTabAsync(tab);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error closing tab: {ex.Message}", ex);
+            }
+        }
 
-                if (result == ContentDialogResult.Primary)
-                {
-                    // Save — save the file, then close
-                    // Ensure the editor has the latest content for this tab
-                    if (_tabService.ActiveTab?.Id == tabId)
-                    {
-                        _tabService.UpdateTabContent(tabId, CodeEditor.Text);
-                    }
-                    Save_Click(this, new RoutedEventArgs());
-                    // Allow a moment for the save picker to complete
-                    await Task.Delay(200);
-                }
-                // Discard falls through to removal below
+        /// <summary>
+        /// Closes <paramref name="tab"/>, asking to save first if it has unsaved changes.
+        /// Returns false if the user cancelled (or the save did not complete).
+        /// </summary>
+        private async Task<bool> CloseTabAsync(TabState tab)
+        {
+            // Make sure the tab holds the latest editor text before deciding/saving
+            SyncEditorToActiveTab();
+
+            if (tab.IsDirty && !await ConfirmSaveBeforeCloseAsync(tab))
+            {
+                return false;
             }
 
-            _tabService.RemoveTab(tabId);
-            SyncTabBarFromService();
+            var wasActive = _tabService.ActiveTab?.Id == tab.Id;
+            _tabService.RemoveTab(tab.Id);
 
             if (_tabService.Tabs.Count == 0)
             {
@@ -128,75 +114,179 @@ namespace MermaidDiagramApp
                 _tabService.SetActiveTab(untitledTab.Id);
                 SyncTabBarFromService();
 
-                CodeEditor.Text = string.Empty;
+                _tabActivationSequence++;
+                SetEditorTextProgrammatically(string.Empty);
                 _currentFilePath = string.Empty;
                 _currentContentType = ContentType.Unknown;
                 _lastPreviewedCode = null;
+                RebindFileWatcherToActiveTab();
+                UpdateWindowTitle();
 
-                if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+                await UpdatePreview();
+                // Explicitly clear the preview (also drops stale click-to-navigate markers),
+                // even if the preview is currently hidden
+                if (_isWebViewReady)
                 {
-                    try
-                    {
-                        await PreviewBrowser.ExecuteScriptAsync(
-                            "document.getElementById('content-container').innerHTML = '';");
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning($"Failed to clear preview: {ex.Message}");
-                    }
+                    await ClearPreviewAsync();
                 }
             }
             else
             {
-                // Load the newly active tab's content into editor and preview.
-                // SyncTabBarFromService sets _isSyncingTabs which blocks
-                // SelectionChanged, so we must do this explicitly.
+                SyncTabBarFromService();
+
+                // Closing a background tab leaves the editor alone; closing the active tab loads
+                // the newly active one (SyncTabBarFromService suppresses SelectionChanged).
                 var newActive = _tabService.ActiveTab;
-                if (newActive != null)
+                if (wasActive && newActive != null)
                 {
-                    CodeEditor.Text = newActive.EditorContent;
-                    _currentContentType = newActive.ContentType;
-                    _currentFilePath = newActive.FilePath;
-                    _lastPreviewedCode = null;
-                    UpdateWindowTitle();
-                    await UpdatePreview();
-                    await RestoreTabScrollPosition();
+                    await ActivateTabAsync(newActive);
                 }
             }
+
+            _logger.LogInformation($"Closed tab '{tab.FileName}'");
+            return true;
         }
 
         /// <summary>
-        /// Rebuilds the TabView items from the current <see cref="ITabService.Tabs"/> collection.
-        /// Sets the selected item to match the active tab.
+        /// Shows Save / Discard / Cancel for a dirty tab and awaits the save when chosen.
+        /// Returns true if the tab may be closed.
+        /// </summary>
+        private async Task<bool> ConfirmSaveBeforeCloseAsync(TabState tab)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "Unsaved Changes",
+                Content = $"'{tab.FileName}' has unsaved changes. Do you want to save before closing?",
+                PrimaryButtonText = "Save",
+                SecondaryButtonText = "Discard",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = this.Content.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.None)
+            {
+                return false; // Cancel — keep the tab open
+            }
+
+            if (result == ContentDialogResult.Primary)
+            {
+                // Save — close only once the save actually succeeded (not cancelled/failed)
+                return await SaveTabAsync(tab);
+            }
+
+            return true; // Discard
+        }
+
+        /// <summary>
+        /// Makes <paramref name="tab"/> the active tab and loads it into the editor and preview.
+        /// The editor shows the tab's in-memory text (including unsaved edits) and its dirty flag
+        /// is kept. The file watcher is re-bound to the tab's file.
+        /// </summary>
+        private async Task ActivateTabAsync(TabState tab)
+        {
+            var activation = ++_tabActivationSequence;
+
+            _tabService.SetActiveTab(tab.Id);
+            SyncTabBarFromService();
+
+            // Load incoming tab state into the editor (not a user edit: keeps the dirty flag)
+            SetEditorTextProgrammatically(tab.EditorContent);
+            _currentContentType = tab.ContentType;
+            _currentFilePath = tab.FilePath;
+
+            // Update window title and file watcher to reflect the new tab
+            UpdateWindowTitle();
+            RebindFileWatcherToActiveTab();
+
+            // Render immediately (bypassing the typing debounce)
+            _lastPreviewedCode = null;
+            await UpdatePreview();
+            if (activation != _tabActivationSequence) return;
+
+            // Restore scroll position after render
+            await RestoreTabScrollPosition();
+        }
+
+        /// <summary>
+        /// Stores the editor text and preview scroll position in the active tab.
+        /// Call before switching tabs or opening another file.
+        /// </summary>
+        private async Task SaveActiveTabStateAsync()
+        {
+            var activeTab = _tabService.ActiveTab;
+            if (activeTab == null) return;
+
+            SyncEditorToActiveTab();
+            await SaveTabScrollPositionAsync(activeTab.Id);
+        }
+
+        /// <summary>
+        /// Copies the editor text into the active tab's state (no-op when unchanged).
+        /// </summary>
+        private void SyncEditorToActiveTab()
+        {
+            SyncActiveTabContent(CodeEditor.Text);
+        }
+
+        /// <summary>
+        /// Updates the TabView items to match <see cref="ITabService.Tabs"/> incrementally:
+        /// existing items are reused (only changed headers are updated), closed tabs are removed,
+        /// new tabs inserted, and the selection is set to the active tab.
         /// </summary>
         internal void SyncTabBarFromService()
         {
             _isSyncingTabs = true;
             try
             {
-                PreviewTabView.TabItems.Clear();
+                var tabs = _tabService.Tabs;
+                var items = PreviewTabView.TabItems;
+                var wantedIds = new HashSet<Guid>(tabs.Select(t => t.Id));
 
-                foreach (var tab in _tabService.Tabs)
+                // Remove items whose tabs were closed (or that have no tab ID)
+                for (var i = items.Count - 1; i >= 0; i--)
                 {
-                    var header = tab.IsDirty ? $"● {tab.FileName}" : tab.FileName;
-                    var tabItem = new TabViewItem
+                    if (items[i] is not TabViewItem { Tag: Guid id } || !wantedIds.Contains(id))
                     {
-                        Header = header,
-                        Tag = tab.Id,
-                        IsClosable = true
-                    };
-                    PreviewTabView.TabItems.Add(tabItem);
+                        items.RemoveAt(i);
+                    }
+                }
+
+                var existing = new Dictionary<Guid, TabViewItem>();
+                foreach (var item in items.OfType<TabViewItem>())
+                {
+                    if (item.Tag is Guid id) existing[id] = item;
+                }
+
+                // Insert new tabs and fix ordering, touching only what differs
+                for (var index = 0; index < tabs.Count; index++)
+                {
+                    var tab = tabs[index];
+                    if (!existing.TryGetValue(tab.Id, out var tabItem))
+                    {
+                        tabItem = new TabViewItem { Tag = tab.Id, IsClosable = true };
+                        items.Insert(index, tabItem);
+                    }
+                    else if (!ReferenceEquals(items[index], tabItem))
+                    {
+                        items.Remove(tabItem);
+                        items.Insert(index, tabItem);
+                    }
+
+                    var header = FormatTabHeader(tab);
+                    if (!Equals(tabItem.Header, header))
+                    {
+                        tabItem.Header = header;
+                    }
                 }
 
                 // Select the active tab
                 var activeTab = _tabService.ActiveTab;
                 if (activeTab != null)
                 {
-                    var activeItem = PreviewTabView.TabItems
-                        .OfType<TabViewItem>()
-                        .FirstOrDefault(item => item.Tag is Guid id && id == activeTab.Id);
-
-                    if (activeItem != null)
+                    var activeItem = FindTabViewItem(activeTab.Id);
+                    if (activeItem != null && !ReferenceEquals(PreviewTabView.SelectedItem, activeItem))
                     {
                         PreviewTabView.SelectedItem = activeItem;
                     }
@@ -216,42 +306,75 @@ namespace MermaidDiagramApp
             var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == tabId);
             if (tab == null) return;
 
-            var tabItem = PreviewTabView.TabItems
-                .OfType<TabViewItem>()
-                .FirstOrDefault(item => item.Tag is Guid id && id == tabId);
-
+            var tabItem = FindTabViewItem(tabId);
             if (tabItem != null)
             {
-                tabItem.Header = tab.IsDirty ? $"● {tab.FileName}" : tab.FileName;
+                var header = FormatTabHeader(tab);
+                if (!Equals(tabItem.Header, header))
+                {
+                    tabItem.Header = header;
+                }
             }
         }
 
-        /// <summary>
-        /// Reads the current scroll position from the WebView2 preview via JavaScript
-        /// and stores it in the active tab's state.
-        /// </summary>
-        private async Task SaveCurrentTabScrollPosition()
+        private static string FormatTabHeader(TabState tab) =>
+            tab.IsDirty ? $"● {tab.FileName}" : tab.FileName;
+
+        private TabViewItem? FindTabViewItem(Guid tabId)
         {
-            var activeTab = _tabService.ActiveTab;
-            if (activeTab == null || !_isWebViewReady) return;
+            foreach (var item in PreviewTabView.TabItems)
+            {
+                if (item is TabViewItem { Tag: Guid id } tabItem && id == tabId)
+                {
+                    return tabItem;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Reads the preview scroll position with a single script call and stores it in the
+        /// given tab's state.
+        /// </summary>
+        private async Task SaveTabScrollPositionAsync(Guid tabId)
+        {
+            if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
 
             try
             {
-                var scrollXResult = await PreviewBrowser.ExecuteScriptAsync("window.scrollX");
-                var scrollYResult = await PreviewBrowser.ExecuteScriptAsync("window.scrollY");
-
-                double.TryParse(scrollXResult, System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture, out var scrollX);
-                double.TryParse(scrollYResult, System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture, out var scrollY);
-
-                _tabService.UpdateScrollPosition(activeTab.Id, scrollY, scrollX);
+                var json = await PreviewBrowser.ExecuteScriptAsync("[window.scrollX, window.scrollY]");
+                var (scrollX, scrollY) = ParseScrollPosition(json);
+                _tabService.UpdateScrollPosition(tabId, scrollY, scrollX);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning($"Failed to save scroll position: {ex.Message}");
-                _tabService.UpdateScrollPosition(activeTab.Id, 0, 0);
+                _tabService.UpdateScrollPosition(tabId, 0, 0);
             }
+        }
+
+        /// <summary>
+        /// Parses the "[x, y]" JSON returned by the scroll script; invalid input yields (0, 0).
+        /// </summary>
+        private static (double X, double Y) ParseScrollPosition(string? json)
+        {
+            if (string.IsNullOrEmpty(json)) return (0, 0);
+            try
+            {
+                using var document = JsonDocument.Parse(json);
+                var root = document.RootElement;
+                if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() >= 2
+                    && root[0].TryGetDouble(out var x) && root[1].TryGetDouble(out var y)
+                    && double.IsFinite(x) && double.IsFinite(y))
+                {
+                    return (x, y);
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall through to the default
+            }
+            return (0, 0);
         }
 
         /// <summary>
@@ -260,14 +383,13 @@ namespace MermaidDiagramApp
         private async Task RestoreTabScrollPosition()
         {
             var activeTab = _tabService.ActiveTab;
-            if (activeTab == null || !_isWebViewReady) return;
+            if (activeTab == null || !_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
 
             try
             {
-                var scrollX = activeTab.ScrollLeft;
-                var scrollY = activeTab.ScrollTop;
-                var script = $"window.scrollTo({scrollX.ToString(System.Globalization.CultureInfo.InvariantCulture)}, {scrollY.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
-                await PreviewBrowser.ExecuteScriptAsync(script);
+                var scrollX = activeTab.ScrollLeft.ToString(CultureInfo.InvariantCulture);
+                var scrollY = activeTab.ScrollTop.ToString(CultureInfo.InvariantCulture);
+                await PreviewBrowser.ExecuteScriptAsync($"window.scrollTo({scrollX}, {scrollY})");
             }
             catch (Exception ex)
             {

@@ -1,8 +1,9 @@
 // MainWindow.CommandLine.cs
 // Partial class for MainWindow that opens files passed on the command line, via Explorer
 // (.md file association / MSIX file activation) or forwarded from a second app instance.
-// Files are queued until the window content is loaded and the WebView2 preview is ready,
-// then opened through the shared OpenFileInTabAsync path.
+// Files are queued only until the window content is loaded (dialogs need a XamlRoot), then
+// opened through the shared OpenFileInTabAsync path while WebView2 is still initializing: the
+// editor shows the text immediately and the preview renders as soon as the renderer is ready.
 
 using System;
 using System.Collections.Generic;
@@ -19,14 +20,7 @@ namespace MermaidDiagramApp
 {
     public sealed partial class MainWindow
     {
-        /// <summary>
-        /// Maximum time to wait for the preview to become ready before opening external files
-        /// anyway (the preview re-renders the active document once it does become ready).
-        /// </summary>
-        private static readonly TimeSpan ExternalOpenPreviewTimeout = TimeSpan.FromSeconds(20);
-
         private readonly TaskCompletionSource _contentLoadedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _previewReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly SemaphoreSlim _externalOpenLock = new(1, 1);
 
         /// <summary>
@@ -54,11 +48,12 @@ namespace MermaidDiagramApp
                 await _externalOpenLock.WaitAsync();
                 try
                 {
+                    // No wait for the WebView2 preview: the file loads into the editor right away
+                    // and OnWebViewReady renders the active tab once the renderer is up.
                     await _contentLoadedTcs.Task;
-                    var ready = await Task.WhenAny(_previewReadyTcs.Task, Task.Delay(ExternalOpenPreviewTimeout));
-                    if (ready != _previewReadyTcs.Task)
+                    if (!_isWebViewReady)
                     {
-                        _logger.LogWarning("Preview not ready yet; opening requested files anyway");
+                        _logger.LogInformation("Opening requested files while the preview is still initializing");
                     }
 
                     await OpenExternalFilesCoreAsync(request);

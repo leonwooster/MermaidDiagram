@@ -22,7 +22,14 @@ namespace MermaidDiagramApp
 
         private async void CopyAsImage_Click(object sender, RoutedEventArgs e)
         {
-            await ExecuteCopyAsImageAsync();
+            try
+            {
+                await ExecuteCopyAsImageAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Copy as image failed: {ex.Message}", ex);
+            }
         }
 
         private async Task ExecuteCopyAsImageAsync()
@@ -37,6 +44,9 @@ namespace MermaidDiagramApp
 
         private async Task<byte[]> CapturePngAsync()
         {
+            // Off-screen diagrams render lazily; make sure every diagram exists before capture
+            await EnsureAllDiagramsRenderedAsync();
+
             // For Mermaid diagrams, extract the SVG and rasterize it to get a clean diagram image
             // (not a viewport screenshot). Fall back to CapturePreviewAsync for Markdown content
             // or if SVG extraction fails.

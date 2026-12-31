@@ -13,14 +13,18 @@ namespace MermaidDiagramApp.Services.Export;
 /// </summary>
 public class LatexToOmmlConverter
 {
-    private readonly XslCompiledTransform _mml2omml;
+    /// <summary>
+    /// The compiled MML2OMML.xsl. Compiling the (large) stylesheet is expensive, so it happens on
+    /// the first equation conversion — i.e. only when a document with math is exported to Word —
+    /// rather than when the export pipeline is created.
+    /// </summary>
+    private readonly Lazy<XslCompiledTransform> _mml2omml;
     private readonly ILogger _logger;
 
     public LatexToOmmlConverter(ILogger logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        _mml2omml = new XslCompiledTransform();
         var xslPath = Path.Combine(AppEnvironment.AssetsPath, "MML2OMML.xsl");
 
         if (!File.Exists(xslPath))
@@ -29,8 +33,13 @@ public class LatexToOmmlConverter
             throw new FileNotFoundException("MML2OMML.xsl stylesheet not found. Math export to Word will not work.", xslPath);
         }
 
-        _mml2omml.Load(xslPath, new XsltSettings(true, true), new XmlUrlResolver());
-        _logger.LogInformation("LatexToOmmlConverter initialized with MML2OMML.xsl");
+        _mml2omml = new Lazy<XslCompiledTransform>(() =>
+        {
+            var transform = new XslCompiledTransform();
+            transform.Load(xslPath, new XsltSettings(true, true), new XmlUrlResolver());
+            _logger.LogInformation("LatexToOmmlConverter loaded MML2OMML.xsl");
+            return transform;
+        }, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>
@@ -41,7 +50,7 @@ public class LatexToOmmlConverter
     protected LatexToOmmlConverter(ILogger logger, bool skipXslLoad)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _mml2omml = new XslCompiledTransform();
+        _mml2omml = new Lazy<XslCompiledTransform>(() => new XslCompiledTransform());
     }
 
     /// <summary>
@@ -84,7 +93,7 @@ public class LatexToOmmlConverter
                 ConformanceLevel = ConformanceLevel.Fragment
             });
 
-            _mml2omml.Transform(xmlReader, xmlWriter);
+            _mml2omml.Value.Transform(xmlReader, xmlWriter);
             var omml = outputWriter.ToString();
 
             if (string.IsNullOrWhiteSpace(omml))

@@ -78,6 +78,29 @@ namespace MermaidDiagramApp.Services
         void ClearRecentFiles();
 
         /// <summary>
+        /// Adds a file to the recent files list; the existence check and save run off the caller's thread.
+        /// </summary>
+        /// <param name="filePath">The path of the file to add.</param>
+        Task AddRecentFileAsync(string filePath);
+
+        /// <summary>
+        /// Removes a file from the recent files list and saves the list off the caller's thread.
+        /// </summary>
+        /// <param name="filePath">The path of the file to remove.</param>
+        Task RemoveRecentFileAsync(string filePath);
+
+        /// <summary>
+        /// Clears all recent files and saves the list off the caller's thread.
+        /// </summary>
+        Task ClearRecentFilesAsync();
+
+        /// <summary>
+        /// Removes recent files that no longer exist; existence checks run off the caller's thread.
+        /// </summary>
+        /// <returns>The number of entries removed.</returns>
+        Task<int> CleanupRecentFilesAsync();
+
+        /// <summary>
         /// Gets the window title based on the current file path.
         /// </summary>
         /// <param name="filePath">The current file path, or null if no file is open.</param>

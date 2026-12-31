@@ -77,15 +77,20 @@ public class MermaidRenderer : IContentRenderer
     /// <summary>
     /// Generates the JavaScript command to render Mermaid in WebView2.
     /// </summary>
-    public string GenerateRenderScript(string content, string theme)
+    /// <param name="renderOptionsJson">
+    /// Optional JSON object passed to <c>window.renderMermaid</c> as its options
+    /// (render ID, document ID, diagram line map).
+    /// </param>
+    public string GenerateRenderScript(string content, string theme, string? renderOptionsJson = null)
     {
         // Escape content for JavaScript
         var escapedContent = System.Text.Json.JsonSerializer.Serialize(content);
+        var options = string.IsNullOrWhiteSpace(renderOptionsJson) ? "null" : renderOptionsJson;
         
         return $@"
             (async function() {{
                 try {{
-                    await window.renderMermaid({escapedContent}, '{theme}');
+                    await window.renderMermaid({escapedContent}, '{theme}', {options});
                 }} catch (error) {{
                     console.error('Mermaid render error:', error);
                     window.chrome.webview.postMessage({{

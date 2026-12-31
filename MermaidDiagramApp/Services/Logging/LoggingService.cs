@@ -60,6 +60,53 @@ namespace MermaidDiagramApp.Services.Logging
             }
         }
 
+        /// <summary>
+        /// Blocks until queued log entries are written (or <paramref name="timeout"/> elapses)
+        /// without stopping logging. Use before an abrupt exit such as an app restart.
+        /// </summary>
+        public void Flush(TimeSpan timeout)
+        {
+            foreach (var sink in _sinks.OfType<RollingFileLogSink>())
+            {
+                sink.Flush(timeout);
+            }
+        }
+
+        /// <summary>
+        /// Writes every queued log entry to disk, then stops the background writers. Call once on
+        /// application exit; later log calls are dropped. Safe to call more than once.
+        /// </summary>
+        public void Shutdown()
+        {
+            IReadOnlyList<ILogSink> sinks;
+            lock (_syncRoot)
+            {
+                if (!_initialized)
+                {
+                    return;
+                }
+
+                sinks = _sinks;
+                if (_traceListener != null)
+                {
+                    System.Diagnostics.Trace.Listeners.Remove(_traceListener);
+                    _traceListener = null;
+                }
+            }
+
+            foreach (var sink in sinks)
+            {
+                try
+                {
+                    (sink as IDisposable)?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"Failed to shut down log sink: {ex.Message}");
+                }
+            }
+        }
+
         public ILogger CreateLogger(string categoryName)
         {
             if (string.IsNullOrWhiteSpace(categoryName))

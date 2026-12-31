@@ -1,39 +1,36 @@
 using System;
 using System.Collections.Concurrent;
-using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using MermaidDiagramApp.Models;
 
 namespace MermaidDiagramApp.Services.Rendering;
 
 /// <summary>
 /// Detects content type from file content and extension.
-/// Implements caching for performance optimization.
+/// Results are cached by exact content, so re-detecting unchanged text (every preview render
+/// re-checks the editor text) does not re-scan it.
 /// </summary>
-public class ContentTypeDetector : IContentTypeDetector
+public partial class ContentTypeDetector : IContentTypeDetector
 {
+    /// <summary>
+    /// Only documents up to this size are kept in the multi-entry cache; larger documents rely on
+    /// the single most-recent-result slot so the cache never pins several big strings in memory.
+    /// </summary>
+    internal const int MaxCachedContentLength = 64 * 1024;
+
+    /// <summary>Maximum number of entries in the multi-entry cache before it is reset.</summary>
+    internal const int MaxCacheEntries = 64;
+
     private readonly ConcurrentDictionary<string, Func<string, ContentType>> _customRules = new();
-    private readonly ConcurrentDictionary<string, ContentType> _detectionCache = new();
-    
-    // Mermaid diagram keywords to detect in content
-    private static readonly string[] MermaidKeywords = new[]
-    {
-        "graph",
-        "flowchart",
-        "sequenceDiagram",
-        "classDiagram",
-        "stateDiagram",
-        "erDiagram",
-        "gantt",
-        "pie",
-        "journey",
-        "gitGraph",
-        "mindmap",
-        "timeline",
-        "quadrantChart",
-        "requirementDiagram",
-        "C4Context"
-    };
+    private readonly ConcurrentDictionary<(string Extension, string Content), ContentType> _detectionCache = new();
+    private DetectionResult? _lastResult;
+    private long _analysisCount;
+
+    /// <summary>
+    /// Number of times content was actually analyzed (cache misses). For tests and diagnostics.
+    /// </summary>
+    internal long AnalysisCount => Interlocked.Read(ref _analysisCount);
 
     public ContentType DetectContentType(string content, string fileExtension)
     {
@@ -43,193 +40,127 @@ public class ContentTypeDetector : IContentTypeDetector
         // Normalize extension
         fileExtension = fileExtension?.ToLowerInvariant().TrimStart('.') ?? string.Empty;
 
-        // Check cache first
-        var cacheKey = $"{fileExtension}:{content.GetHashCode()}";
-        if (_detectionCache.TryGetValue(cacheKey, out var cachedType))
-            return cachedType;
+        // Fast path: same text as the previous call (reference check first, then ordinal compare)
+        var last = Volatile.Read(ref _lastResult);
+        if (last != null
+            && last.Extension == fileExtension
+            && (ReferenceEquals(last.Content, content) || string.Equals(last.Content, content, StringComparison.Ordinal)))
+        {
+            return last.Type;
+        }
 
-        ContentType detectedType;
+        var cacheable = content.Length <= MaxCachedContentLength;
+        if (cacheable && _detectionCache.TryGetValue((fileExtension, content), out var cachedType))
+        {
+            Volatile.Write(ref _lastResult, new DetectionResult(fileExtension, content, cachedType));
+            return cachedType;
+        }
+
+        Interlocked.Increment(ref _analysisCount);
 
         // Check custom rules first
-        if (_customRules.TryGetValue(fileExtension, out var customRule))
-        {
-            detectedType = customRule(content);
-        }
-        else
-        {
-            detectedType = DetectContentTypeInternal(content, fileExtension);
-        }
+        var detectedType = _customRules.TryGetValue(fileExtension, out var customRule)
+            ? customRule(content)
+            : DetectContentTypeInternal(content, fileExtension);
 
-        // Cache the result
-        _detectionCache.TryAdd(cacheKey, detectedType);
+        if (cacheable)
+        {
+            if (_detectionCache.Count >= MaxCacheEntries)
+            {
+                _detectionCache.Clear();
+            }
+            _detectionCache[(fileExtension, content)] = detectedType;
+        }
+        Volatile.Write(ref _lastResult, new DetectionResult(fileExtension, content, detectedType));
 
         return detectedType;
     }
 
-    private ContentType DetectContentTypeInternal(string content, string fileExtension)
+    private static ContentType DetectContentTypeInternal(string content, string fileExtension)
     {
         // CONTENT-FIRST DETECTION: Analyze content patterns before considering file extension
         // This ensures pasted content is correctly detected regardless of file type
-        
-        var hasMermaidBlocks = ContainsMermaidCodeBlocks(content);
-        var hasMarkdownIndicators = ContainsMarkdownIndicators(content);
-        var hasMermaidKeywords = ContainsMermaidKeywords(content, checkFirst10Lines: true);
-        
-        System.Diagnostics.Debug.WriteLine($"[ContentDetector] Analysis - MermaidBlocks: {hasMermaidBlocks}, MarkdownIndicators: {hasMarkdownIndicators}, MermaidKeywords: {hasMermaidKeywords}, Extension: '{fileExtension}'");
-        
+
         // Priority 1: Mermaid code blocks (```mermaid) = MarkdownWithMermaid
         // This is the strongest indicator - explicit Mermaid blocks in markdown
-        if (hasMermaidBlocks)
+        if (ContainsMermaidCodeBlocks(content))
         {
-            System.Diagnostics.Debug.WriteLine($"[ContentDetector] Detected MarkdownWithMermaid (explicit mermaid code blocks)");
             return ContentType.MarkdownWithMermaid;
         }
-        
+
+        var hasMermaidKeywords = ContainsMermaidKeywords(content);
+
         // Priority 2: Markdown indicators = Markdown or MarkdownWithMermaid
-        // If content has markdown syntax (headers, lists, tables, etc.)
-        if (hasMarkdownIndicators)
+        // If content has markdown syntax (headers, lists, tables, etc.); Mermaid keywords in the
+        // first lines as well mean Mermaid mixed with markdown outside code blocks.
+        if (ContainsMarkdownIndicators(content))
         {
-            // Check if there are also Mermaid keywords in the content
-            // This handles cases where Mermaid diagrams are mixed with markdown but not in code blocks
-            if (hasMermaidKeywords)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ContentDetector] Detected MarkdownWithMermaid (markdown + mermaid keywords)");
-                return ContentType.MarkdownWithMermaid;
-            }
-            
-            System.Diagnostics.Debug.WriteLine($"[ContentDetector] Detected Markdown (has markdown indicators)");
-            return ContentType.Markdown;
+            return hasMermaidKeywords ? ContentType.MarkdownWithMermaid : ContentType.Markdown;
         }
-        
+
         // Priority 3: Pure Mermaid keywords at start of content
         // If content starts with Mermaid diagram syntax (no markdown formatting)
         if (hasMermaidKeywords)
         {
-            System.Diagnostics.Debug.WriteLine($"[ContentDetector] Detected Mermaid (pure mermaid syntax)");
             return ContentType.Mermaid;
         }
-        
+
         // Priority 4: File extension hints (only as fallback)
         // Use file extension only when content analysis is inconclusive
-        if (!string.IsNullOrEmpty(fileExtension))
+        if (fileExtension == "mmd")
         {
-            if (fileExtension == "mmd")
-            {
-                System.Diagnostics.Debug.WriteLine($"[ContentDetector] Defaulting to Mermaid (mmd extension, no clear content indicators)");
-                return ContentType.Mermaid;
-            }
-            
-            if (fileExtension == "md" || fileExtension == "markdown")
-            {
-                System.Diagnostics.Debug.WriteLine($"[ContentDetector] Defaulting to Markdown (md extension, no clear content indicators)");
-                return ContentType.Markdown;
-            }
-        }
-        
-        // Priority 5: Final fallback
-        // When pasting content with no file extension and no clear indicators, default to Markdown
-        // Markdown is more forgiving and can still render plain text
-        System.Diagnostics.Debug.WriteLine($"[ContentDetector] Defaulting to Markdown (no clear indicators)");
-        return ContentType.Markdown;
-    }
-
-    private ContentType AnalyzeMarkdownContent(string content)
-    {
-        // First, check if document contains Mermaid code blocks (```mermaid)
-        // This takes priority as it's the most explicit indicator
-        var hasMermaidBlocks = ContainsMermaidCodeBlocks(content);
-        System.Diagnostics.Debug.WriteLine($"[ContentDetector] Has Mermaid blocks: {hasMermaidBlocks}");
-        
-        if (hasMermaidBlocks)
-        {
-            return ContentType.MarkdownWithMermaid;
+            return ContentType.Mermaid;
         }
 
-        // Check if content has Markdown indicators anywhere in the document
-        // If it has Markdown syntax, treat as Markdown (not Mermaid)
-        if (ContainsMarkdownIndicators(content))
+        if (fileExtension == "md" || fileExtension == "markdown")
         {
             return ContentType.Markdown;
         }
 
-        // Check first 10 lines for Mermaid keywords
-        // Only treat as pure Mermaid if it starts with Mermaid syntax
-        // and has no Markdown indicators
-        if (ContainsMermaidKeywords(content, checkFirst10Lines: true))
-        {
-            return ContentType.Mermaid;
-        }
-
-        // Default to Markdown for .md files
+        // Priority 5: Final fallback
+        // When pasting content with no file extension and no clear indicators, default to Markdown
+        // Markdown is more forgiving and can still render plain text
         return ContentType.Markdown;
     }
 
-    private bool ContainsMarkdownIndicators(string content)
+    private static bool ContainsMarkdownIndicators(string content) =>
+        MarkdownIndicatorRegex().IsMatch(content);
+
+    /// <summary>
+    /// Looks for a Mermaid diagram keyword at the start of one of the first 10 lines.
+    /// </summary>
+    private static bool ContainsMermaidKeywords(string content) =>
+        MermaidKeywordRegex().IsMatch(FirstLines(content, 10));
+
+    private static bool ContainsMermaidCodeBlocks(string content) =>
+        MermaidCodeBlockRegex().IsMatch(content);
+
+    /// <summary>
+    /// Returns the first <paramref name="count"/> lines without splitting the whole document.
+    /// </summary>
+    internal static ReadOnlySpan<char> FirstLines(string content, int count)
     {
-        if (string.IsNullOrWhiteSpace(content))
-            return false;
-
-        // Check for common Markdown syntax patterns
-        var patterns = new[]
+        var index = -1;
+        for (var line = 0; line < count; line++)
         {
-            @"^#{1,6}\s+",           // Headers (# ## ### etc at start of line)
-            @"\*\*[^*]+\*\*",       // Bold with **
-            @"__[^_]+__",            // Bold with __
-            @"^\s*[-*+]\s+",         // Unordered lists
-            @"^\s*\d+\.\s+",        // Ordered lists
-            @"\[.+\]\(.+\)",        // Links [text](url)
-            @"^>\s+",                // Blockquotes
-            @"^\s*```",              // Code blocks
-            @"\|.+\|",               // Tables
-        };
-
-        foreach (var pattern in patterns)
-        {
-            if (Regex.IsMatch(content, pattern, RegexOptions.Multiline))
-                return true;
+            index = content.IndexOf('\n', index + 1);
+            if (index < 0) return content.AsSpan();
         }
-
-        return false;
+        return content.AsSpan(0, index);
     }
 
-    private bool ContainsMermaidKeywords(string content, bool checkFirst10Lines)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-            return false;
+    // Common Markdown syntax: headers, bold (** / __), unordered/ordered lists, links,
+    // blockquotes, code fences, tables.
+    [GeneratedRegex(@"^#{1,6}\s+|\*\*[^*]+\*\*|__[^_]+__|^\s*[-*+]\s+|^\s*\d+\.\s+|\[.+\]\(.+\)|^>\s+|^\s*```|\|.+\|", RegexOptions.Multiline)]
+    private static partial Regex MarkdownIndicatorRegex();
 
-        var searchContent = content;
-        if (checkFirst10Lines)
-        {
-            var lines = content.Split('\n', StringSplitOptions.None).Take(10);
-            searchContent = string.Join('\n', lines);
-        }
+    // Mermaid diagram keywords at the start of a line (after optional whitespace).
+    [GeneratedRegex(@"(^|\n)\s*(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4Context)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex MermaidKeywordRegex();
 
-        // Check for Mermaid keywords at the start of lines
-        foreach (var keyword in MermaidKeywords)
-        {
-            // Match keyword at start of line or after whitespace
-            var pattern = $@"(^|\n)\s*{Regex.Escape(keyword)}\b";
-            if (Regex.IsMatch(searchContent, pattern, RegexOptions.IgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    private bool ContainsMermaidCodeBlocks(string content)
-    {
-        // Look for ```mermaid code blocks
-        // Match: ```mermaid (with optional whitespace and newline/end of string)
-        var pattern = @"```\s*mermaid\b";
-        var result = Regex.IsMatch(content, pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline);
-        System.Diagnostics.Debug.WriteLine($"[ContentDetector] Mermaid block pattern match: {result}");
-        if (result)
-        {
-            var match = Regex.Match(content, pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline);
-            System.Diagnostics.Debug.WriteLine($"[ContentDetector] Found at position: {match.Index}, matched text: '{match.Value}'");
-        }
-        return result;
-    }
+    // ```mermaid code fences (optional whitespace between the fence and the language).
+    [GeneratedRegex(@"```\s*mermaid\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex MermaidCodeBlockRegex();
 
     public void RegisterDetectionRule(string extension, Func<string, ContentType> rule)
     {
@@ -241,7 +172,7 @@ public class ContentTypeDetector : IContentTypeDetector
 
         extension = extension.ToLowerInvariant().TrimStart('.');
         _customRules[extension] = rule;
-        
+
         // Clear cache when rules change
         ClearCache();
     }
@@ -249,5 +180,8 @@ public class ContentTypeDetector : IContentTypeDetector
     public void ClearCache()
     {
         _detectionCache.Clear();
+        Volatile.Write(ref _lastResult, null);
     }
+
+    private sealed record DetectionResult(string Extension, string Content, ContentType Type);
 }

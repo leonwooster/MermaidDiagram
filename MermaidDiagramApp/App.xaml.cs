@@ -97,6 +97,13 @@ namespace MermaidDiagramApp
             _window.Activate();
             _logger.Log(LogLevel.Information, "Main window activated");
 
+            // Flush and stop the background log writer when the window closes
+            _window.Closed += (s, e) =>
+            {
+                _logger.Log(LogLevel.Information, "Main window closed; shutting down");
+                LoggingService.Instance.Shutdown();
+            };
+
             var mainWindow = (MainWindow)_window;
             if (singleInstance.IsPrimary)
             {
@@ -222,7 +229,9 @@ namespace MermaidDiagramApp
         {
             var config = new LoggingConfiguration
             {
-                MinimumLevel = LogLevel.Debug,
+                // Release builds log Information and above (startup, renderer ready, Mermaid
+                // source/version, warnings, errors); Debug builds also log the per-render detail.
+                MinimumLevel = DefaultMinimumLogLevel,
                 CustomLogDirectory = System.IO.Path.Combine(MermaidDiagramApp.Services.AppEnvironment.LocalDataPath, "Logs"),
                 LogFileName = "app.log",
                 FileSizeLimitBytes = 2 * 1024 * 1024,
@@ -230,6 +239,16 @@ namespace MermaidDiagramApp
             };
 
             LoggingService.Instance.Initialize(config);
+
+            // Safety net for exits that bypass the window Closed handler (e.g. Application.Exit
+            // during a restart): write any queued log entries before the process ends.
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => LoggingService.Instance.Shutdown();
         }
+
+#if DEBUG
+        internal const LogLevel DefaultMinimumLogLevel = LogLevel.Debug;
+#else
+        internal const LogLevel DefaultMinimumLogLevel = LogLevel.Information;
+#endif
     }
 }

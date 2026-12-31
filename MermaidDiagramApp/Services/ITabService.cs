@@ -49,6 +49,11 @@ public interface ITabService
     void UpdateTabContent(Guid tabId, string content);
 
     /// <summary>
+    /// Changes the file a tab is bound to (e.g. after "Save As" of an Untitled tab).
+    /// </summary>
+    void UpdateTabFilePath(Guid tabId, string filePath);
+
+    /// <summary>
     /// Sets or clears the dirty flag on the specified tab.
     /// </summary>
     void MarkDirty(Guid tabId, bool isDirty);

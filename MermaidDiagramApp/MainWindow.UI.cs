@@ -179,6 +179,9 @@ namespace MermaidDiagramApp
                 PropertiesColumn.Width = new GridLength(0);
                 PropertiesPanel.Visibility = Visibility.Collapsed;
                 PropertiesSplitter.Visibility = Visibility.Collapsed;
+
+                // The preview may have been hidden (Editor Only) with deferred edits
+                CatchUpDeferredPreview();
             }
             else
             {
@@ -223,6 +226,7 @@ namespace MermaidDiagramApp
                 PropertiesSplitter.Visibility = Visibility.Collapsed;
             }
             _isPresentationMode = !_isPresentationMode;
+            CatchUpDeferredPreview();
         }
 
         private void MainWindow_KeyDown(object sender, KeyRoutedEventArgs e)

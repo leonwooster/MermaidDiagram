@@ -250,95 +250,102 @@ namespace MermaidDiagramApp
         /// </summary>
         private async void ExportToWord_Click(object sender, RoutedEventArgs e)
         {
-            EnsureMarkdownToWordInitialized();
-
-            // If the ViewModel was just initialized, seed it with current editor content
-            if (_markdownToWordViewModel != null && !_markdownToWordViewModel.CanExport)
+            try
             {
-                var code = CodeEditor.Text;
-                if (!string.IsNullOrWhiteSpace(code))
+                EnsureMarkdownToWordInitialized();
+
+                // If the ViewModel was just initialized, seed it with current editor content
+                if (_markdownToWordViewModel != null && !_markdownToWordViewModel.CanExport)
                 {
-                    if (_currentContentType == Models.ContentType.Mermaid)
+                    var code = CodeEditor.Text;
+                    if (!string.IsNullOrWhiteSpace(code))
                     {
-                        var wrappedContent = $"# Mermaid Diagram\n\n```mermaid\n{code}\n```";
-                        _markdownToWordViewModel.UpdateMarkdownContent(wrappedContent);
+                        if (_currentContentType == Models.ContentType.Mermaid)
+                        {
+                            var wrappedContent = $"# Mermaid Diagram\n\n```mermaid\n{code}\n```";
+                            _markdownToWordViewModel.UpdateMarkdownContent(wrappedContent);
+                        }
+                        else
+                        {
+                            _markdownToWordViewModel.UpdateMarkdownContent(code);
+                        }
+                    }
+                }
+
+                if (_markdownToWordViewModel == null || !_markdownToWordViewModel.CanExport)
+                {
+                    return;
+                }
+
+                // Check if WebView2 is ready for Mermaid rendering
+                if (!_isWebViewReady)
+                {
+                    var warningDialog = new ContentDialog
+                    {
+                        Title = "WebView2 Not Ready",
+                        Content = "The preview system is still initializing. Please wait a moment and try again.\n\nNote: Mermaid diagrams may not render properly if the preview system is not fully loaded.",
+                        CloseButtonText = "OK",
+                        XamlRoot = this.Content.XamlRoot
+                    };
+                    await warningDialog.ShowAsync();
+                    return;
+                }
+
+                try
+                {
+                    // Create save file picker
+                    var picker = new FileSavePicker();
+                
+                    // Get the window handle for the picker
+                    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                    WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+
+                    // Configure picker
+                    picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+                    picker.FileTypeChoices.Add("Word Document", new[] { ".docx" });
+                
+                    // Suggest a file name based on the Markdown file
+                    if (!string.IsNullOrWhiteSpace(_markdownToWordViewModel.MarkdownFilePath))
+                    {
+                        var markdownFileName = Path.GetFileNameWithoutExtension(_markdownToWordViewModel.MarkdownFilePath);
+                        picker.SuggestedFileName = markdownFileName;
                     }
                     else
                     {
-                        _markdownToWordViewModel.UpdateMarkdownContent(code);
+                        picker.SuggestedFileName = "document";
+                    }
+
+                    // Show picker
+                    var file = await picker.PickSaveFileAsync();
+                    if (file != null)
+                    {
+                        _logger.Log(LogLevel.Information, $"Exporting to Word: {file.Path}");
+
+                        // Set output path
+                        _markdownToWordViewModel.SetOutputPath(file.Path);
+
+                        // Show progress dialog
+                        await ShowExportProgressDialog();
                     }
                 }
-            }
-
-            if (_markdownToWordViewModel == null || !_markdownToWordViewModel.CanExport)
-            {
-                return;
-            }
-
-            // Check if WebView2 is ready for Mermaid rendering
-            if (!_isWebViewReady)
-            {
-                var warningDialog = new ContentDialog
+                catch (Exception ex)
                 {
-                    Title = "WebView2 Not Ready",
-                    Content = "The preview system is still initializing. Please wait a moment and try again.\n\nNote: Mermaid diagrams may not render properly if the preview system is not fully loaded.",
-                    CloseButtonText = "OK",
-                    XamlRoot = this.Content.XamlRoot
-                };
-                await warningDialog.ShowAsync();
-                return;
-            }
-
-            try
-            {
-                // Create save file picker
-                var picker = new FileSavePicker();
+                    _logger.Log(LogLevel.Error, "Failed to export to Word", ex);
                 
-                // Get the window handle for the picker
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-
-                // Configure picker
-                picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
-                picker.FileTypeChoices.Add("Word Document", new[] { ".docx" });
-                
-                // Suggest a file name based on the Markdown file
-                if (!string.IsNullOrWhiteSpace(_markdownToWordViewModel.MarkdownFilePath))
-                {
-                    var markdownFileName = Path.GetFileNameWithoutExtension(_markdownToWordViewModel.MarkdownFilePath);
-                    picker.SuggestedFileName = markdownFileName;
-                }
-                else
-                {
-                    picker.SuggestedFileName = "document";
-                }
-
-                // Show picker
-                var file = await picker.PickSaveFileAsync();
-                if (file != null)
-                {
-                    _logger.Log(LogLevel.Information, $"Exporting to Word: {file.Path}");
-
-                    // Set output path
-                    _markdownToWordViewModel.SetOutputPath(file.Path);
-
-                    // Show progress dialog
-                    await ShowExportProgressDialog();
+                    // Show error dialog
+                    var errorDialog = new ContentDialog
+                    {
+                        Title = "Export Error",
+                        Content = $"Failed to export to Word:\n{ex.Message}",
+                        CloseButtonText = "OK",
+                        XamlRoot = this.Content.XamlRoot
+                    };
+                    await errorDialog.ShowAsync();
                 }
             }
             catch (Exception ex)
             {
-                _logger.Log(LogLevel.Error, "Failed to export to Word", ex);
-                
-                // Show error dialog
-                var errorDialog = new ContentDialog
-                {
-                    Title = "Export Error",
-                    Content = $"Failed to export to Word:\n{ex.Message}",
-                    CloseButtonText = "OK",
-                    XamlRoot = this.Content.XamlRoot
-                };
-                await errorDialog.ShowAsync();
+                _logger.LogError($"Export to Word failed: {ex.Message}", ex);
             }
         }
 

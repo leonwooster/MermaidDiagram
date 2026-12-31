@@ -77,45 +77,66 @@ namespace MermaidDiagramApp
 
         private async void AutoDetectMode_Click(object sender, RoutedEventArgs e)
         {
-            _logger.LogInformation("Switching to auto-detect mode");
-            _lastPreviewedCode = null;
-            await UpdatePreview();
+            try
+            {
+                _logger.LogInformation("Switching to auto-detect mode");
+                _lastPreviewedCode = null;
+                await UpdatePreview();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to switch to auto-detect mode: {ex.Message}", ex);
+            }
         }
 
         private async void ForceMermaidMode_Click(object sender, RoutedEventArgs e)
         {
-            _logger.LogInformation("Forcing Mermaid rendering mode");
-            
-            var code = CodeEditor.Text;
-            var context = new RenderingContext
+            try
             {
-                FileExtension = "mmd",
-                FilePath = _currentFilePath,
-                ForcedContentType = ContentType.Mermaid,
-                EnableMermaidInMarkdown = false,
-                Theme = ThemeMode.Dark
-            };
+                _logger.LogInformation("Forcing Mermaid rendering mode");
 
-            await ExecuteRenderingScript(code, ContentType.Mermaid, context);
-            UpdateRenderModeIndicator(ContentType.Mermaid);
+                var code = CodeEditor.Text;
+                var context = new RenderingContext
+                {
+                    FileExtension = "mmd",
+                    FilePath = _currentFilePath,
+                    ForcedContentType = ContentType.Mermaid,
+                    EnableMermaidInMarkdown = false,
+                    Theme = ThemeMode.Dark
+                };
+
+                await ExecuteRenderingScript(code, ContentType.Mermaid, context);
+                UpdateRenderModeIndicator(ContentType.Mermaid);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to force Mermaid rendering mode: {ex.Message}", ex);
+            }
         }
 
         private async void ForceMarkdownMode_Click(object sender, RoutedEventArgs e)
         {
-            _logger.LogInformation("Forcing Markdown rendering mode");
-            
-            var code = CodeEditor.Text;
-            var context = new RenderingContext
+            try
             {
-                FileExtension = "md",
-                FilePath = _currentFilePath,
-                ForcedContentType = ContentType.Markdown,
-                EnableMermaidInMarkdown = true,
-                Theme = ThemeMode.Dark
-            };
+                _logger.LogInformation("Forcing Markdown rendering mode");
 
-            await ExecuteRenderingScript(code, ContentType.Markdown, context);
-            UpdateRenderModeIndicator(ContentType.Markdown);
+                var code = CodeEditor.Text;
+                var context = new RenderingContext
+                {
+                    FileExtension = "md",
+                    FilePath = _currentFilePath,
+                    ForcedContentType = ContentType.Markdown,
+                    EnableMermaidInMarkdown = true,
+                    Theme = ThemeMode.Dark
+                };
+
+                await ExecuteRenderingScript(code, ContentType.Markdown, context);
+                UpdateRenderModeIndicator(ContentType.Markdown);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to force Markdown rendering mode: {ex.Message}", ex);
+            }
         }
 
         #endregion
@@ -179,14 +200,28 @@ namespace MermaidDiagramApp
         {
             if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
 
-            if (_isPanModeEnabled)
-            {
-                await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(@"
+            // Both scripts are wrapped in an IIFE: ExecuteScriptAsync runs in the page's global
+            // scope, so a top-level `const body` threw "Identifier 'body' has already been
+            // declared" the second time pan mode was enabled. Enabling also removes any handlers
+            // left from a previous enable, so toggling never stacks duplicate listeners.
+            var script = _isPanModeEnabled
+                ? @"(function () {
+                    const removePanHandlers = function () {
+                        const handlers = window.panHandlers;
+                        if (!handlers) return;
+                        document.removeEventListener('mousedown', handlers.mouseDownHandler, true);
+                        document.removeEventListener('mouseleave', handlers.mouseLeaveHandler, true);
+                        document.removeEventListener('mouseup', handlers.mouseUpHandler, true);
+                        document.removeEventListener('mousemove', handlers.mouseMoveHandler, true);
+                        window.panHandlers = null;
+                    };
+                    removePanHandlers();
+
                     const body = document.body;
                     body.style.cursor = 'grab';
 
                     let isDown = false;
-                    let startX, startY, scrollLeft, scrollTop;
+                    let startX = 0, startY = 0, scrollLeft = 0, scrollTop = 0;
 
                     const mouseDownHandler = (e) => {
                         isDown = true;
@@ -210,10 +245,8 @@ namespace MermaidDiagramApp
                     const mouseMoveHandler = (e) => {
                         if (!isDown) return;
                         e.preventDefault();
-                        const x = e.pageX;
-                        const y = e.pageY;
-                        const walkX = x - startX;
-                        const walkY = y - startY;
+                        const walkX = e.pageX - startX;
+                        const walkY = e.pageY - startY;
                         window.scrollTo(scrollLeft - walkX, scrollTop - walkY);
                     };
 
@@ -222,20 +255,26 @@ namespace MermaidDiagramApp
                     document.addEventListener('mouseleave', mouseLeaveHandler, true);
                     document.addEventListener('mouseup', mouseUpHandler, true);
                     document.addEventListener('mousemove', mouseMoveHandler, true);
-                ");
-            }
-            else
-            {
-                await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(@"
+                })();"
+                : @"(function () {
                     document.body.style.cursor = 'default';
-                    if (window.panHandlers) {
-                        document.removeEventListener('mousedown', window.panHandlers.mouseDownHandler, true);
-                        document.removeEventListener('mouseleave', window.panHandlers.mouseLeaveHandler, true);
-                        document.removeEventListener('mouseup', window.panHandlers.mouseUpHandler, true);
-                        document.removeEventListener('mousemove', window.panHandlers.mouseMoveHandler, true);
+                    const handlers = window.panHandlers;
+                    if (handlers) {
+                        document.removeEventListener('mousedown', handlers.mouseDownHandler, true);
+                        document.removeEventListener('mouseleave', handlers.mouseLeaveHandler, true);
+                        document.removeEventListener('mouseup', handlers.mouseUpHandler, true);
+                        document.removeEventListener('mousemove', handlers.mouseMoveHandler, true);
                         window.panHandlers = null;
                     }
-                ");
+                })();";
+
+            try
+            {
+                await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(script);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to update pan mode: {ex.Message}");
             }
         }
 

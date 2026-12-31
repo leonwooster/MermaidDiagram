@@ -1,17 +1,18 @@
 // MainWindow.WebView.cs
-// Partial class for MainWindow containing WebView2 initialization, message handling,
-// rendering script execution, zoom controls, and JavaScript interop code.
+// Partial class for MainWindow containing WebView2 initialization, the JSON message bridge,
+// live preview scheduling (debounced editor TextChanged), rendering script execution,
+// and JavaScript interop code.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
-using System.Text.Json;
-using Windows.Storage;
 using MermaidDiagramApp.Models;
+using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Rendering;
 using MermaidDiagramApp.Services.Logging;
 
@@ -19,18 +20,62 @@ namespace MermaidDiagramApp
 {
     /// <summary>
     /// Partial class for MainWindow containing WebView2 initialization, message handling,
-    /// rendering, zoom controls, and JavaScript interop code.
+    /// live preview scheduling, rendering, and JavaScript interop code.
     /// </summary>
     public sealed partial class MainWindow : Window
     {
-        private DispatcherTimer? _checkTimer;
+        /// <summary>
+        /// Safety net: if the renderer never reports 'ready', probe the page once after this long.
+        /// </summary>
+        private static readonly TimeSpan RendererReadyTimeout = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// Virtual host serving the bundled Assets folder (UnifiedRenderer.html and its libraries).
+        /// </summary>
+        private const string AssetsVirtualHost = "appassets";
+
+        /// <summary>
+        /// How long exports wait for deferred (off-screen) diagrams to finish rendering.
+        /// </summary>
+        private static readonly TimeSpan PendingDiagramsTimeout = TimeSpan.FromSeconds(10);
+
+        private readonly RenderRequestTracker _renderTracker = new();
+        private readonly PreviewRenderScheduler _previewRenderScheduler = new();
+        private readonly Dictionary<int, TaskCompletionSource<bool>> _pendingDiagramRequests = new();
+        private int _nextDiagramRequestId;
+        private DispatcherTimer? _previewDebounceTimer;
+
+        /// <summary>
+        /// True when an edit happened while the preview panel was hidden; the preview renders
+        /// as soon as it becomes visible again.
+        /// </summary>
+        private bool _previewRenderDeferred;
+
+        /// <summary>
+        /// Text most recently loaded into the editor by code (file open, reload, tab switch).
+        /// TextChanged events reporting exactly this text are not user edits and must not mark
+        /// the tab dirty. Content-based so it also works if the editor raises the event late.
+        /// </summary>
+        private string? _programmaticEditorText;
+
+        /// <summary>
+        /// The Mermaid.js the preview was told to load (Data\Mermaid update or bundled copy).
+        /// </summary>
+        private MermaidScriptLocation? _mermaidLocation;
+
+        /// <summary>
+        /// Mermaid version and source the renderer reported in its 'ready' message.
+        /// </summary>
+        private string? _loadedMermaidVersion;
+        private string? _loadedMermaidSource;
+
+        #region WebView initialization and readiness
 
         private void OnWebViewReady()
         {
             if (_isWebViewReady) return;
             _isWebViewReady = true;
-            _checkTimer?.Stop();
-            _logger.LogInformation("WebView2 ready (consolidated handler)");
+            _logger.LogInformation("WebView2 renderer ready");
             DispatcherQueue.TryEnqueue(async () =>
             {
                 try
@@ -38,17 +83,22 @@ namespace MermaidDiagramApp
                     // Hide loading overlay now that WebView is ready
                     PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
 
+                    // Files opened at startup are already in the editor (they load in parallel
+                    // with WebView2 initialization); render whatever the active tab holds now.
                     _lastPreviewedCode = null;
                     await UpdatePreview();
+
+                    // A file opened before the renderer was ready could not be handed to the Word
+                    // export yet (it needs the WebView); do that now.
+                    if (IsTextDocument(_currentFilePath)
+                        && string.IsNullOrEmpty(_markdownToWordViewModel?.MarkdownFilePath))
+                    {
+                        await LoadMarkdownFileForExport(_currentFilePath);
+                    }
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError($"Error updating preview after ready: {ex.Message}", ex);
-                }
-                finally
-                {
-                    // Release any files queued from the command line now that the preview can render them
-                    _previewReadyTcs.TrySetResult();
                 }
             });
         }
@@ -62,6 +112,9 @@ namespace MermaidDiagramApp
                 var assetsPath = MermaidDiagramApp.Services.AppEnvironment.AssetsPath;
                 _logger.LogInformation($"Initializing WebView with assets from: {assetsPath}");
 
+                // Decide which Mermaid.js to load (file checks) while WebView2 starts up
+                var mermaidLocationTask = Task.Run(() => _mermaidUpdateService.ResolveMermaidScript());
+
                 // Ensure WebView2 is initialized
                 var webView2Environment = await CoreWebView2Environment.CreateAsync();
                 await PreviewBrowser.EnsureCoreWebView2Async(webView2Environment);
@@ -74,298 +127,576 @@ namespace MermaidDiagramApp
                 coreWebView2.Settings.IsWebMessageEnabled = true;
 
                 // Map the packaged Assets folder into a virtual host so scripts/css can be loaded
-                const string virtualHost = "appassets";
+                MapVirtualHost(coreWebView2, AssetsVirtualHost, assetsPath);
 
-                try
-                {
-                    coreWebView2.ClearVirtualHostNameToFolderMapping(virtualHost);
-                }
-                catch (Exception clearEx)
-                {
-                    _logger.LogDebug($"No existing host mapping to clear: {clearEx.Message}");
-                }
+                // Map Data\Mermaid (downloaded Mermaid.js update) when it is the source to use
+                _mermaidLocation = await mermaidLocationTask;
+                ConfigureMermaidDataHost(coreWebView2, _mermaidLocation);
 
-                coreWebView2.SetVirtualHostNameToFolderMapping(
-                    virtualHost,
-                    assetsPath,
-                    CoreWebView2HostResourceAccessKind.Allow);
+                // Single JSON message bridge for every JS -> C# message (ready, render results,
+                // forwarded shortcuts, click-to-navigate, diagram actions, logs).
+                coreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
 
-                _logger.LogInformation($"Virtual host 'https://{virtualHost}/' mapped to {assetsPath}");
+                // Handle navigation results (errors are logged; success double-checks readiness)
+                PreviewBrowser.NavigationCompleted += PreviewBrowser_NavigationCompleted;
 
-                // Set up console/message handling
-                coreWebView2.WebMessageReceived += (s, e) =>
-                {
-                    var message = e.TryGetWebMessageAsString();
-                    _logger.LogDebug($"[WebView2 Message] {message}");
-
-                    // Try to parse as JSON for structured messages
-                    try
-                    {
-                        var jsonDoc = JsonDocument.Parse(message);
-                        var root = jsonDoc.RootElement;
-                        
-                        if (root.TryGetProperty("type", out var typeElement))
-                        {
-                            var messageType = typeElement.GetString();
-                            
-                            if (messageType == "ready")
-                            {
-                                _logger.LogInformation("Received ready message from UnifiedRenderer");
-                                OnWebViewReady();
-                            }
-                            else if (messageType == "renderComplete")
-                            {
-                                if (root.TryGetProperty("mode", out var modeElement))
-                                {
-                                    _logger.LogInformation($"Render completed in {modeElement.GetString()} mode");
-                                }
-                            }
-                            else if (messageType == "renderError")
-                            {
-                                if (root.TryGetProperty("error", out var errorElement))
-                                {
-                                    _logger.LogError($"Render error from WebView: {errorElement.GetString()}");
-                                }
-                            }
-                            else if (messageType == "log")
-                            {
-                                if (root.TryGetProperty("message", out var msgElement))
-                                {
-                                    _logger.LogDebug($"[WebView Log] {msgElement.GetString()}");
-                                }
-                            }
-                            else if (messageType == "diagramAction")
-                            {
-                                var action = root.GetProperty("action").GetString();
-                                var svgContent = root.GetProperty("svgContent").GetString();
-
-                                if (!string.IsNullOrEmpty(action) && !string.IsNullOrEmpty(svgContent))
-                                {
-                                    DispatcherQueue.TryEnqueue(() =>
-                                    {
-                                        if (action == "zoom")
-                                        {
-                                            _zoomPanelService.Open(svgContent);
-                                        }
-                                        else if (action == "downloadPng")
-                                        {
-                                            _ = ExportDiagramAsPngAsync(svgContent);
-                                        }
-                                        else if (action == "copyAsImage")
-                                        {
-                                            _ = CopyDiagramSvgAsImageAsync(svgContent);
-                                        }
-                                    });
-                                }
-                            }
-                            else if (messageType == "keypress")
-                            {
-                                var key = root.TryGetProperty("key", out var keyEl) ? keyEl.GetString() : null;
-                                var ctrlKey = root.TryGetProperty("ctrlKey", out var ctrlEl) && ctrlEl.GetBoolean();
-                                var shiftKey = root.TryGetProperty("shiftKey", out var shiftEl) && shiftEl.GetBoolean();
-
-                                if (key == "C" && ctrlKey && shiftKey)
-                                {
-                                    DispatcherQueue.TryEnqueue(() =>
-                                    {
-                                        CopyAsImage_Click(this, new RoutedEventArgs());
-                                    });
-                                }
-                                else if (key == "F8" && !ctrlKey && !shiftKey)
-                                {
-                                    // WebView2 swallows keys, so the button's F8 accelerator
-                                    // doesn't fire while the preview has focus
-                                    DispatcherQueue.TryEnqueue(() =>
-                                    {
-                                        CyclePanelLayout();
-                                    });
-                                }
-                            }
-                            else if (messageType == "scrollToLine")
-                            {
-                                if (root.TryGetProperty("line", out var lineEl))
-                                {
-                                    var line = lineEl.GetInt32();
-                                    _logger.LogDebug($"Preview click: scrollToLine {line}");
-                                    DispatcherQueue.TryEnqueue(() =>
-                                    {
-                                        ScrollEditorToLine(line);
-                                    });
-                                }
-                            }
-                        }
-                    }
-                    catch (JsonException)
-                    {
-                        // Not JSON, check for legacy messages
-                        if (string.Equals(message, "MermaidReady", StringComparison.Ordinal))
-                        {
-                            _logger.LogInformation("Received legacy MermaidReady message");
-                            OnWebViewReady();
-                        }
-                    }
-                };
-
-                // Handle navigation errors
-                PreviewBrowser.NavigationCompleted += (s, e) =>
-                {
-                    if (!e.IsSuccess)
-                    {
-                        _logger.LogWarning($"Navigation failed: {e.WebErrorStatus}");
-                    }
-                };
-
-                // Set up keyboard event interception via JavaScript
-                coreWebView2.WebMessageReceived += (s, e) =>
-                {
-                    var message = e.TryGetWebMessageAsString();
-                    
-                    // Handle keyboard shortcuts sent from JavaScript
-                    if (message == "F11_PRESSED")
-                    {
-                        DispatcherQueue.TryEnqueue(() =>
-                        {
-                            ToggleFullScreen_Click(this, new RoutedEventArgs());
-                        });
-                    }
-                    else if (message == "ESCAPE_PRESSED")
-                    {
-                        DispatcherQueue.TryEnqueue(() =>
-                        {
-                            if (_isFullScreen)
-                            {
-                                ToggleFullScreen_Click(this, new RoutedEventArgs());
-                            }
-                            else if (_isPresentationMode)
-                            {
-                                PresentationMode_Click(this, new RoutedEventArgs());
-                            }
-                        });
-                    }
-                };
-
-                // Navigate to the packaged Unified Renderer page through the virtual host
-                var hostPageUri = new Uri($"https://{virtualHost}/UnifiedRenderer.html");
+                // Navigate to the packaged Unified Renderer page through the virtual host. The
+                // query tells the page where the Data\Mermaid script is (empty for bundled).
+                // The page posts a 'ready' message once its libraries have loaded.
+                var hostPageUri = new Uri($"https://{AssetsVirtualHost}/UnifiedRenderer.html"
+                    + MermaidVersionResolver.BuildRendererQuery(_mermaidLocation));
                 coreWebView2.Navigate(hostPageUri.ToString());
                 _logger.LogInformation($"Navigating WebView to {hostPageUri}");
 
-                // Set up a timer to check if renderers are loaded (250ms interval, 60 iterations = ~15s timeout)
-                _checkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-                int checkCount = 0;
-                _checkTimer.Tick += async (s, e) =>
-                {
-                    checkCount++;
-                    if (checkCount > 60) // ~15 second timeout at 250ms intervals
-                    {
-                        _checkTimer.Stop();
-                        _logger.LogWarning("Renderer initialization timed out");
-                        _previewReadyTcs.TrySetResult();
-                        return;
-                    }
-
-                    try
-                    {
-                        // Check if both mermaid and markdown-it are loaded
-                        var isReady = await PreviewBrowser.ExecuteScriptAsync(
-                            "window.mermaid !== undefined && window.md !== undefined");
-                        if (isReady == "true")
-                        {
-                            OnWebViewReady();
-                        }
-                        else
-                        {
-                            _logger.LogDebug($"Waiting for renderers... (attempt {checkCount})");
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError($"Error checking renderer readiness: {ex.Message}", ex);
-                    }
-                };
-
-                _checkTimer.Start();
+                _ = WatchRendererReadyTimeoutAsync();
             }
             catch (Exception ex)
             {
                 _logger.LogError($"Error initializing WebView: {ex.Message}", ex);
-                _previewReadyTcs.TrySetResult();
                 // Show error in the UI
-                var errorMessage = $"Error initializing diagram preview: {ex.Message}";
-                PreviewBrowser.NavigateToString($"<div style='color:red; padding:20px;'>{errorMessage}</div>");
+                try
+                {
+                    PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+                    var errorMessage = System.Net.WebUtility.HtmlEncode($"Error initializing diagram preview: {ex.Message}");
+                    PreviewBrowser.NavigateToString($"<div style='color:red; padding:20px;'>{errorMessage}</div>");
+                }
+                catch (Exception displayEx)
+                {
+                    _logger.LogWarning($"Could not display WebView initialization error: {displayEx.Message}");
+                }
             }
         }
 
-        private void PreviewBrowser_NavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+        private void MapVirtualHost(CoreWebView2 coreWebView2, string hostName, string folderPath)
         {
-            _logger.LogDebug($"Navigation completed. IsSuccess: {args.IsSuccess}, WebErrorStatus: {args.WebErrorStatus}");
-            if (args.IsSuccess)
+            try
             {
-                // Get the Mermaid.js version once the page is loaded
-                _ = Task.Run(async () =>
+                coreWebView2.ClearVirtualHostNameToFolderMapping(hostName);
+            }
+            catch (Exception clearEx)
+            {
+                _logger.LogDebug($"No existing host mapping to clear: {clearEx.Message}");
+            }
+
+            coreWebView2.SetVirtualHostNameToFolderMapping(
+                hostName,
+                folderPath,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            _logger.LogInformation($"Virtual host 'https://{hostName}/' mapped to {folderPath}");
+        }
+
+        /// <summary>
+        /// Maps https://mermaid-data.local/ to Data\Mermaid when the downloaded update is the
+        /// selected Mermaid.js, and logs which source and version the preview will use.
+        /// </summary>
+        private void ConfigureMermaidDataHost(CoreWebView2 coreWebView2, MermaidScriptLocation location)
+        {
+            if (location.IsUserData)
+            {
+                try
                 {
-                    var versionJson = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync("mermaid.version()");
-                    var versionString = JsonSerializer.Deserialize<string>(versionJson);
-                    if (Version.TryParse(versionString, out var version))
+                    MapVirtualHost(coreWebView2, MermaidVersionResolver.UserDataVirtualHost, location.Directory);
+                }
+                catch (Exception ex)
+                {
+                    // The page falls back to the bundled copy when the mapped script can't load
+                    _logger.LogWarning($"Could not map {location.Directory}; the bundled Mermaid.js will be used: {ex.Message}");
+                }
+            }
+
+            _logger.LogInformation($"Mermaid.js source: {location.SourceName}, version {location.DisplayVersion} ({location.ScriptPath})");
+        }
+
+        /// <summary>
+        /// One-shot readiness timeout (no polling). If the 'ready' message never arrived, probe
+        /// the page once, then stop blocking command-line file opening.
+        /// </summary>
+        private async Task WatchRendererReadyTimeoutAsync()
+        {
+            try
+            {
+                await Task.Delay(RendererReadyTimeout);
+                if (_isWebViewReady) return;
+
+                if (await ProbeRendererReadyAsync())
+                {
+                    _logger.LogWarning("Renderer 'ready' message was not received; readiness detected by probe");
+                    OnWebViewReady();
+                    return;
+                }
+
+                _logger.LogWarning("Renderer initialization timed out");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error checking renderer readiness: {ex.Message}", ex);
+            }
+        }
+
+        private async Task<bool> ProbeRendererReadyAsync()
+        {
+            if (PreviewBrowser?.CoreWebView2 == null) return false;
+            try
+            {
+                var result = await PreviewBrowser.ExecuteScriptAsync("window.__rendererReady === true");
+                return result == "true";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Renderer readiness probe failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        private async void PreviewBrowser_NavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            try
+            {
+                if (!args.IsSuccess)
+                {
+                    _logger.LogWarning($"Navigation failed: {args.WebErrorStatus}");
+                    return;
+                }
+
+                _logger.LogDebug("Preview navigation completed");
+                if (_isWebViewReady) return;
+
+                // The 'ready' message normally arrives after this (libraries load asynchronously);
+                // a single probe covers the case where it was posted before we got here.
+                if (await ProbeRendererReadyAsync())
+                {
+                    OnWebViewReady();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error handling preview navigation: {ex.Message}", ex);
+            }
+        }
+
+        #endregion
+
+        #region JSON message bridge
+
+        private void CoreWebView2_WebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string json;
+            try
+            {
+                // WebMessageAsJson works for objects and strings alike, unlike
+                // TryGetWebMessageAsString which throws for postMessage({ ... }).
+                json = e.WebMessageAsJson;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Unreadable WebView2 message: {ex.Message}");
+                return;
+            }
+
+            if (!WebMessageParser.TryParse(json, out var message) || message == null)
+            {
+                _logger.LogDebug($"Ignoring unrecognized WebView2 message: {Truncate(json, 200)}");
+                return;
+            }
+
+            try
+            {
+                HandleWebMessage(message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error handling WebView2 message '{message.Type}': {ex.Message}", ex);
+            }
+        }
+
+        private void HandleWebMessage(WebMessage message)
+        {
+            switch (message.Type)
+            {
+                case WebMessageTypes.Ready:
+                    HandleRendererReady(message);
+                    break;
+
+                case WebMessageTypes.InitError:
+                    _logger.LogError($"Renderer initialization failed: {LogSanitizer.Sanitize(message.GetString("error"))}");
+                    PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+                    break;
+
+                case WebMessageTypes.RenderComplete:
+                    HandleRenderComplete(message);
+                    break;
+
+                case WebMessageTypes.RenderSuperseded:
+                    _logger.LogDebug($"Renderer discarded superseded render {message.GetInt64("renderId")}");
+                    break;
+
+                case WebMessageTypes.RenderError:
+                    HandleRenderError(message);
+                    break;
+
+                case WebMessageTypes.AllDiagramsRendered:
+                {
+                    var requestId = message.GetInt32("requestId");
+                    if (requestId.HasValue && _pendingDiagramRequests.TryGetValue(requestId.Value, out var pending))
                     {
-                        _mermaidVersion = version;
+                        pending.TrySetResult(message.GetBoolean("success", true));
                     }
-                });
+                    break;
+                }
 
-                OnWebViewReady();
+                case WebMessageTypes.Log:
+                    HandleRendererLog(message);
+                    break;
 
-                // Start timer only after the page is loaded
-                _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-                _timer.Tick += Timer_Tick;
-                _timer.Start();
+                case WebMessageTypes.DiagramAction:
+                    HandleDiagramAction(message);
+                    break;
+
+                case WebMessageTypes.KeyPress:
+                    HandleForwardedKey(message.ToKeyboardEvent());
+                    break;
+
+                case WebMessageTypes.ScrollToLine:
+                {
+                    var line = message.GetInt32("line");
+                    if (line is > 0)
+                    {
+                        _logger.LogDebug($"Preview click: scrollToLine {line}");
+                        DispatcherQueue.TryEnqueue(() => ScrollEditorToLine(line.Value));
+                    }
+                    break;
+                }
+
+                case WebMessageTypes.Legacy:
+                    HandleLegacyWebMessage(message.Text);
+                    break;
+
+                default:
+                    _logger.LogDebug($"Unhandled WebView2 message type: {message.Type}");
+                    break;
             }
         }
 
-        private async void Timer_Tick(object? sender, object e)
+        /// <summary>
+        /// Records and logs (at Information level, so it is always in app.log) which Mermaid
+        /// source and version the renderer actually loaded, then marks the preview ready.
+        /// </summary>
+        private void HandleRendererReady(WebMessage message)
         {
-            var currentCode = CodeEditor.Text;
-            if (currentCode != _lastPreviewedCode)
+            var mermaidVersion = message.GetString("mermaidVersion");
+            var source = message.GetString("mermaidSource");
+            if (MermaidVersionResolver.TryParseVersion(mermaidVersion, out var version))
             {
-                // Sync content change with the active tab
-                var activeTab = _tabService.ActiveTab;
-                if (activeTab != null)
+                _mermaidVersion = version;
+            }
+
+            _loadedMermaidVersion = string.IsNullOrWhiteSpace(mermaidVersion) ? null : mermaidVersion;
+            _loadedMermaidSource = DescribeMermaidSource(source);
+
+            if (source == null)
+            {
+                // Older page without source reporting
+                _logger.LogInformation($"Received ready message from UnifiedRenderer (Mermaid {mermaidVersion ?? "unknown"})");
+            }
+            else
+            {
+                _logger.LogInformation($"Mermaid.js {_loadedMermaidVersion ?? "(unknown version)"} loaded from {_loadedMermaidSource}");
+                if (_mermaidLocation?.IsUserData == true && source != "data")
                 {
-                    _tabService.UpdateTabContent(activeTab.Id, currentCode);
+                    _logger.LogWarning($"Mermaid.js from Data\\Mermaid could not be loaded; using {_loadedMermaidSource} instead");
+                }
+            }
+
+            OnWebViewReady();
+        }
+
+        private static string DescribeMermaidSource(string? source) => source switch
+        {
+            "data" => @"Data\Mermaid",
+            "bundled" => "bundled Assets",
+            "cdn" => "CDN",
+            "none" => "nowhere (Mermaid unavailable)",
+            null => "unknown source",
+            _ => source
+        };
+
+        private void HandleRenderComplete(WebMessage message)
+        {
+            var mode = message.GetString("mode") ?? "unknown";
+            var renderId = message.GetInt64("renderId");
+            if (renderId == null)
+            {
+                _logger.LogDebug($"Render completed in {mode} mode");
+                return;
+            }
+
+            if (_renderTracker.TryComplete(renderId.Value))
+            {
+                PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+                var cached = message.GetBoolean("cached") ? " (cached)" : string.Empty;
+                _logger.LogDebug($"Render {renderId} completed in {mode} mode{cached}");
+            }
+            else
+            {
+                _logger.LogDebug($"Ignoring stale render result {renderId} (latest {_renderTracker.LatestRenderId})");
+            }
+        }
+
+        private void HandleRenderError(WebMessage message)
+        {
+            var error = LogSanitizer.Sanitize(message.GetString("error"));
+            var renderId = message.GetInt64("renderId");
+            if (renderId == null)
+            {
+                // Export renders and legacy scripts carry no render ID
+                _logger.LogWarning($"Render error from WebView: {error}");
+            }
+            else if (_renderTracker.TryComplete(renderId.Value))
+            {
+                // Syntax errors are expected while typing; the preview shows them inline
+                _logger.LogDebug($"Render {renderId} failed: {error}");
+            }
+            else
+            {
+                _logger.LogDebug($"Ignoring error from stale render {renderId}: {error}");
+            }
+        }
+
+        private void HandleRendererLog(WebMessage message)
+        {
+            // Renderer log lines may quote diagram output: never write SVG markup to app.log
+            var text = LogSanitizer.Sanitize(message.GetString("message"));
+            switch (message.GetString("level"))
+            {
+                case "error":
+                    _logger.LogError($"[WebView] {text}");
+                    break;
+                case "warn":
+                    _logger.LogWarning($"[WebView] {text}");
+                    break;
+                default:
+                    _logger.LogDebug($"[WebView] {text}");
+                    break;
+            }
+        }
+
+        private void HandleDiagramAction(WebMessage message)
+        {
+            var action = message.GetString("action");
+            var svgContent = message.GetString("svgContent");
+            if (string.IsNullOrEmpty(action) || string.IsNullOrEmpty(svgContent)) return;
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (action == "zoom")
+                {
+                    _zoomPanelService.Open(svgContent);
+                }
+                else if (action == "downloadPng")
+                {
+                    _ = ExportDiagramAsPngAsync(svgContent);
+                }
+                else if (action == "copyAsImage")
+                {
+                    _ = CopyDiagramSvgAsImageAsync(svgContent);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Runs host shortcuts forwarded from the preview. WebView2 swallows keys, so the
+        /// window's keyboard accelerators don't fire while the preview has focus.
+        /// </summary>
+        private void HandleForwardedKey(KeyboardEventMessage key)
+        {
+            var noModifiers = !key.CtrlKey && !key.ShiftKey && !key.AltKey;
+            switch (key.Key)
+            {
+                case "F11":
+                    DispatcherQueue.TryEnqueue(() => ToggleFullScreen_Click(this, new RoutedEventArgs()));
+                    break;
+
+                case "Escape":
+                    DispatcherQueue.TryEnqueue(ExitFullScreenOrPresentation);
+                    break;
+
+                case "F5" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => RefreshPreview_Click(this, new RoutedEventArgs()));
+                    break;
+
+                case "F5" when noModifiers:
+                    DispatcherQueue.TryEnqueue(() => PresentationMode_Click(this, new RoutedEventArgs()));
+                    break;
+
+                case "F7" when noModifiers:
+                    DispatcherQueue.TryEnqueue(() => CheckSyntax_Click(this, new RoutedEventArgs()));
+                    break;
+
+                case "F8" when noModifiers:
+                    DispatcherQueue.TryEnqueue(CyclePanelLayout);
+                    break;
+
+                case "C" when key.CtrlKey && key.ShiftKey:
+                    DispatcherQueue.TryEnqueue(() => CopyAsImage_Click(this, new RoutedEventArgs()));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Plain-string messages from older page/script versions.
+        /// </summary>
+        private void HandleLegacyWebMessage(string? text)
+        {
+            switch (text)
+            {
+                case "MermaidReady":
+                    _logger.LogInformation("Received legacy MermaidReady message");
+                    OnWebViewReady();
+                    break;
+
+                case "F11_PRESSED":
+                    HandleForwardedKey(new KeyboardEventMessage { Type = WebMessageTypes.KeyPress, Key = "F11" });
+                    break;
+
+                case "ESCAPE_PRESSED":
+                    HandleForwardedKey(new KeyboardEventMessage { Type = WebMessageTypes.KeyPress, Key = "Escape" });
+                    break;
+
+                default:
+                    _logger.LogDebug($"Ignoring legacy WebView2 message: {Truncate(text, 200)}");
+                    break;
+            }
+        }
+
+        private void ExitFullScreenOrPresentation()
+        {
+            if (_isFullScreen)
+            {
+                ToggleFullScreen_Click(this, new RoutedEventArgs());
+            }
+            else if (_isPresentationMode)
+            {
+                PresentationMode_Click(this, new RoutedEventArgs());
+            }
+        }
+
+        /// <summary>
+        /// Shortens untrusted text for logging, replacing any SVG markup with a size placeholder.
+        /// </summary>
+        private static string Truncate(string? text, int maxLength) => LogSanitizer.Sanitize(text, maxLength);
+
+        #endregion
+
+        #region Live preview (editor TextChanged + debounce)
+
+        private void InitializeLivePreview()
+        {
+            _previewDebounceTimer = new DispatcherTimer();
+            _previewDebounceTimer.Tick += PreviewDebounceTimer_Tick;
+            CodeEditor.TextChanged += CodeEditor_TextChanged;
+        }
+
+        /// <summary>
+        /// Loads text into the editor without treating it as a user edit (no dirty flag, no
+        /// debounced render — callers render immediately via <see cref="UpdatePreview"/>).
+        /// </summary>
+        private void SetEditorTextProgrammatically(string text)
+        {
+            _programmaticEditorText = text;
+            CodeEditor.Text = text;
+        }
+
+        private void CodeEditor_TextChanged(TextControlBoxNS.TextControlBox sender)
+        {
+            try
+            {
+                if (_programmaticEditorText != null)
+                {
+                    var text = CodeEditor.Text;
+                    if (string.Equals(text, _programmaticEditorText, StringComparison.Ordinal))
+                    {
+                        return; // Programmatic load (file open / reload / tab switch)
+                    }
+                    _programmaticEditorText = null; // First real edit since the load
+                }
+
+                // Typing marks the active tab dirty immediately; content is synced to the tab
+                // when the (debounced) preview render reads the editor text.
+                var activeTab = _tabService.ActiveTab;
+                if (activeTab != null && !activeTab.IsDirty)
+                {
                     _tabService.MarkDirty(activeTab.Id, true);
                     UpdateTabDirtyIndicator(activeTab.Id);
                 }
 
-                CheckForSyntaxIssues(currentCode);
-
-                // BuilderViewModel.ParseMermaidCode(currentCode); // Commented out to disable buggy visual builder logic
-                await UpdatePreview();
-                
-                // Sync content with Export to Word system if a Markdown or Mermaid file is loaded
-                if (_markdownToWordViewModel != null && 
-                    !string.IsNullOrWhiteSpace(_markdownToWordViewModel.MarkdownFilePath))
-                {
-                    var fileExtension = Path.GetExtension(_markdownToWordViewModel.MarkdownFilePath).ToLower();
-                    
-                    // Handle both Markdown files and Mermaid files
-                    if (fileExtension == ".md" || fileExtension == ".markdown")
-                    {
-                        // For Markdown files, use content as-is
-                        if (_currentContentType == ContentType.Markdown || _currentContentType == ContentType.MarkdownWithMermaid)
-                        {
-                            _markdownToWordViewModel.UpdateMarkdownContent(currentCode);
-                        }
-                    }
-                    else if (fileExtension == ".mmd")
-                    {
-                        // For Mermaid files, wrap in Markdown code block
-                        var wrappedContent = $"# Mermaid Diagram\n\n```mermaid\n{currentCode}\n```";
-                        _markdownToWordViewModel.UpdateMarkdownContent(wrappedContent);
-                    }
-                }
+                SchedulePreviewRender();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error handling editor text change: {ex.Message}", ex);
             }
         }
 
+        /// <summary>
+        /// Debounces preview renders while typing: renders after the user pauses, but at least
+        /// once per max-wait interval during continuous typing; large documents wait longer.
+        /// </summary>
+        private void SchedulePreviewRender()
+        {
+            if (_previewDebounceTimer == null) return;
+
+            // Size tier from the last synced content: avoids copying the whole editor text on
+            // every keystroke and is accurate to within one render cycle.
+            var approximateLength = _tabService.ActiveTab?.EditorContent.Length ?? _lastPreviewedCode?.Length ?? 0;
+            var delay = _previewRenderScheduler.NotifyChange(Environment.TickCount64, approximateLength);
+            _previewDebounceTimer.Stop();
+            _previewDebounceTimer.Interval = delay > TimeSpan.Zero ? delay : TimeSpan.FromMilliseconds(1);
+            _previewDebounceTimer.Start();
+        }
+
+        private void CancelPendingPreviewRender()
+        {
+            _previewDebounceTimer?.Stop();
+            _previewRenderScheduler.Reset();
+        }
+
+        private async void PreviewDebounceTimer_Tick(object? sender, object e)
+        {
+            _previewDebounceTimer?.Stop();
+            try
+            {
+                await UpdatePreview();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Debounced preview render failed: {ex.Message}", ex);
+            }
+        }
+
+        private void SyncActiveTabContent(string code)
+        {
+            var activeTab = _tabService.ActiveTab;
+            if (activeTab != null && !string.Equals(activeTab.EditorContent, code, StringComparison.Ordinal))
+            {
+                _tabService.UpdateTabContent(activeTab.Id, code);
+            }
+        }
+
+        #endregion
+
+        #region Rendering
+
+        /// <summary>
+        /// Renders the editor content immediately (file open, tab switch, refresh, and the
+        /// debounced live preview). Skipped while the preview panel is hidden; the render is
+        /// deferred until the preview is shown again.
+        /// </summary>
         private async Task UpdatePreview()
         {
+            // An explicit render supersedes any pending debounced render
+            CancelPendingPreviewRender();
+
             try
             {
                 if (PreviewBrowser?.CoreWebView2 == null)
@@ -375,38 +706,51 @@ namespace MermaidDiagramApp
                 }
 
                 var code = CodeEditor.Text;
+                SyncActiveTabContent(code);
+
                 if (code == _lastPreviewedCode)
                 {
                     return; // Skip if the code hasn't changed
                 }
 
-                // If the editor is empty, clear the preview directly
+                // When no file is loaded, use empty extension to let content detection work
+                var fileExtension = !string.IsNullOrEmpty(_currentFilePath)
+                    ? Path.GetExtension(_currentFilePath).TrimStart('.')
+                    : string.Empty;
+
+                if (!IsPreviewVisible)
+                {
+                    // Editor Only: skip the WebView render until the preview is shown again, but
+                    // keep the detected content type and export state current.
+                    _previewRenderDeferred = true;
+                    _renderTracker.Invalidate(_tabService.ActiveTab?.Id ?? Guid.Empty);
+                    if (!string.IsNullOrWhiteSpace(code))
+                    {
+                        // Detection results are cached by content: unchanged text is not re-scanned
+                        var detected = _contentTypeDetector.DetectContentType(code, fileExtension);
+                        if (detected != ContentType.Unknown)
+                        {
+                            _currentContentType = detected;
+                            UpdateExportContent(code);
+                        }
+                    }
+                    _logger.LogDebug("Preview hidden; render deferred until it is shown");
+                    return;
+                }
+                _previewRenderDeferred = false;
+
+                var ticket = _renderTracker.Begin(_tabService.ActiveTab?.Id ?? Guid.Empty);
+
+                // If the editor is empty, clear the preview (and its click-to-navigate markers)
                 if (string.IsNullOrWhiteSpace(code))
                 {
-                    try
-                    {
-                        await PreviewBrowser.ExecuteScriptAsync(
-                            "document.getElementById('content-container').innerHTML = '';");
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning($"Failed to clear preview: {ex.Message}");
-                    }
+                    await ClearPreviewAsync(ticket);
                     _lastPreviewedCode = code;
                     return;
                 }
 
-                _logger.LogDebug($"Updating preview with code length: {code.Length}");
-
-                // Clear detection cache to ensure fresh content type detection
-                _contentTypeDetector.ClearCache();
-
-                // Create rendering context
-                // When no file is loaded, use empty extension to let content detection work
-                var fileExtension = !string.IsNullOrEmpty(_currentFilePath) 
-                    ? Path.GetExtension(_currentFilePath).TrimStart('.') 
-                    : string.Empty;
-
+                // Create rendering context (content type detection is cached by exact content,
+                // so unchanged text is not re-scanned)
                 var context = new RenderingContext
                 {
                     FileExtension = fileExtension,
@@ -418,7 +762,13 @@ namespace MermaidDiagramApp
 
                 // Use orchestrator to render content
                 var renderResult = await _renderingOrchestrator.RenderAsync(code, context);
-                
+
+                if (!_renderTracker.IsCurrent(ticket))
+                {
+                    _logger.LogDebug($"Render {ticket.RenderId} superseded before script execution");
+                    return;
+                }
+
                 if (!renderResult.Success)
                 {
                     _logger.LogError($"Rendering failed: {renderResult.ErrorMessage}");
@@ -426,10 +776,12 @@ namespace MermaidDiagramApp
                 }
 
                 _currentContentType = renderResult.DetectedContentType;
-                _logger.LogInformation($"Detected content type: {_currentContentType}");
+                _logger.LogDebug($"Detected content type: {_currentContentType}");
+
+                CheckForSyntaxIssues(code);
 
                 // Execute appropriate JavaScript rendering based on content type
-                var rendered = await ExecuteRenderingScript(code, renderResult.DetectedContentType, context);
+                var rendered = await ExecuteRenderingScript(code, renderResult.DetectedContentType, context, ticket);
 
                 // Only mark as previewed if the render actually executed
                 if (!rendered)
@@ -437,24 +789,7 @@ namespace MermaidDiagramApp
                     return;
                 }
 
-                // Update export ViewModel with current content so export menu is enabled
-                EnsureMarkdownToWordInitialized();
-                if (_markdownToWordViewModel != null)
-                {
-                    if (_currentContentType == ContentType.Markdown || _currentContentType == ContentType.MarkdownWithMermaid)
-                    {
-                        _markdownToWordViewModel.UpdateMarkdownContent(code);
-                        _logger.LogDebug("Updated export ViewModel with Markdown content");
-                    }
-                    else if (_currentContentType == ContentType.Mermaid)
-                    {
-                        // Wrap Mermaid diagram in Markdown format for export
-                        var wrappedContent = $"# Mermaid Diagram\n\n```mermaid\n{code}\n```";
-                        _markdownToWordViewModel.UpdateMarkdownContent(wrappedContent);
-                        _logger.LogDebug("Updated export ViewModel with wrapped Mermaid content");
-                    }
-                }
-
+                UpdateExportContent(code);
                 _lastPreviewedCode = code;
             }
             catch (Exception ex)
@@ -463,7 +798,27 @@ namespace MermaidDiagramApp
             }
         }
 
-        private async Task<bool> ExecuteRenderingScript(string content, ContentType contentType, RenderingContext context)
+        /// <summary>
+        /// Keeps the export ViewModel in sync with the previewed content so the export menu is enabled.
+        /// </summary>
+        private void UpdateExportContent(string code)
+        {
+            EnsureMarkdownToWordInitialized();
+            if (_markdownToWordViewModel == null) return;
+
+            if (_currentContentType == ContentType.Markdown || _currentContentType == ContentType.MarkdownWithMermaid)
+            {
+                _markdownToWordViewModel.UpdateMarkdownContent(code);
+            }
+            else if (_currentContentType == ContentType.Mermaid)
+            {
+                // Wrap Mermaid diagram in Markdown format for export
+                var wrappedContent = $"# Mermaid Diagram\n\n```mermaid\n{code}\n```";
+                _markdownToWordViewModel.UpdateMarkdownContent(wrappedContent);
+            }
+        }
+
+        private async Task<bool> ExecuteRenderingScript(string content, ContentType contentType, RenderingContext context, RenderTicket? ticket = null)
         {
             // Check if WebView is ready
             if (!_isWebViewReady)
@@ -472,60 +827,46 @@ namespace MermaidDiagramApp
                 return false;
             }
 
-            var escapedContent = JsonSerializer.Serialize(content);
+            var renderTicket = ticket ?? _renderTracker.Begin(_tabService.ActiveTab?.Id ?? Guid.Empty);
             var theme = context.Theme.ToString().ToLower();
+            var renderOptionsJson = BuildRenderOptionsJson(content, contentType, renderTicket);
 
+            // The document text is JSON-encoded exactly once: by the renderer's script generator,
+            // or here only when falling back to the inline script.
             string script;
 
             switch (contentType)
             {
                 case ContentType.Mermaid:
                     var mermaidRenderer = _renderingOrchestrator.GetRenderer(ContentType.Mermaid) as MermaidRenderer;
-                    script = mermaidRenderer?.GenerateRenderScript(content, theme) 
-                        ?? $"if (window.renderMermaid) {{ window.renderMermaid({escapedContent}, '{theme}'); }}";
+                    script = mermaidRenderer?.GenerateRenderScript(content, theme, renderOptionsJson)
+                        ?? $"if (window.renderMermaid) {{ window.renderMermaid({JsonSerializer.Serialize(content)}, '{theme}', {renderOptionsJson}); }}";
                     break;
 
                 case ContentType.Markdown:
                 case ContentType.MarkdownWithMermaid:
                     var markdownRenderer = _renderingOrchestrator.GetRenderer(ContentType.Markdown) as MarkdownRenderer;
                     var enableMermaid = contentType == ContentType.MarkdownWithMermaid || context.EnableMermaidInMarkdown;
-                    var styleSettings = _styleSettingsService.LoadSettings();
-                    script = markdownRenderer?.GenerateRenderScript(content, enableMermaid, theme, styleSettings, context.FilePath)
-                        ?? $"if (window.renderMarkdown) {{ window.renderMarkdown({escapedContent}, {enableMermaid.ToString().ToLower()}, '{theme}'); }}";
+                    // Reuse the settings already loaded for this render's context
+                    var styleSettings = context.StyleSettings ?? _styleSettingsService.LoadSettings();
+                    script = markdownRenderer?.GenerateRenderScript(content, enableMermaid, theme, styleSettings, context.FilePath, renderOptionsJson)
+                        ?? $"if (window.renderMarkdown) {{ window.renderMarkdown({JsonSerializer.Serialize(content)}, {enableMermaid.ToString().ToLower()}, '{theme}', null, {JsonSerializer.Serialize(context.FilePath)}, {renderOptionsJson}); }}";
                     break;
 
                 default:
                     _logger.LogWarning($"Unknown content type: {contentType}, defaulting to Mermaid");
-                    script = $"if (window.renderMermaid) {{ window.renderMermaid({escapedContent}, '{theme}'); }}";
+                    script = $"if (window.renderMermaid) {{ window.renderMermaid({JsonSerializer.Serialize(content)}, '{theme}', {renderOptionsJson}); }}";
                     break;
             }
 
             try
             {
-                var result = await PreviewBrowser.ExecuteScriptAsync(script);
-                _logger.LogDebug($"Render script executed: {result}");
+                // Starts the (queued, async) render in the page; completion arrives as a
+                // 'renderComplete' message carrying this render ID.
+                await PreviewBrowser.ExecuteScriptAsync(script);
 
-                // Hide loading overlay now that content is rendered
+                // Hide loading overlay now that content is rendering
                 PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
-                
-                // Setup scroll synchronization after rendering.
-                // Use a longer delay to ensure Mermaid.js async rendering is fully complete
-                // (the renderComplete message fires after DOM is updated).
-                if (contentType == ContentType.Mermaid || 
-                    contentType == ContentType.Markdown || 
-                    contentType == ContentType.MarkdownWithMermaid)
-                {
-                    // Delay setup to allow async rendering (Mermaid.js) to finish DOM updates
-                    _ = Task.Run(async () =>
-                    {
-                        await Task.Delay(1500);
-                        DispatcherQueue.TryEnqueue(async () =>
-                        {
-                            await SetupScrollSynchronization();
-                        });
-                    });
-                }
-
                 return true;
             }
             catch (Exception ex)
@@ -535,10 +876,67 @@ namespace MermaidDiagramApp
             }
         }
 
+        /// <summary>
+        /// Clears the preview and supersedes any in-flight render, dropping stale scroll markers
+        /// and click-to-navigate data.
+        /// </summary>
+        private async Task ClearPreviewAsync(RenderTicket? ticket = null)
+        {
+            var clearTicket = ticket ?? _renderTracker.Invalidate(_tabService.ActiveTab?.Id ?? Guid.Empty);
+            if (PreviewBrowser?.CoreWebView2 == null) return;
+
+            try
+            {
+                await PreviewBrowser.ExecuteScriptAsync(
+                    $"if (window.clearPreview) {{ window.clearPreview({clearTicket.RenderId}); }} " +
+                    "else { var c = document.getElementById('content-container'); if (c) { c.innerHTML = ''; } }");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to clear preview: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Renders every deferred (off-screen) diagram before an export reads the preview DOM.
+        /// Returns false if the renderer is unavailable or did not finish within the timeout.
+        /// </summary>
+        private async Task<bool> EnsureAllDiagramsRenderedAsync()
+        {
+            if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return false;
+
+            var requestId = ++_nextDiagramRequestId;
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingDiagramRequests[requestId] = completion;
+            try
+            {
+                await PreviewBrowser.ExecuteScriptAsync(
+                    $"if (window.renderAllPendingDiagrams) {{ window.renderAllPendingDiagrams({requestId}); }} " +
+                    $"else {{ window.chrome.webview.postMessage({{ type: 'allDiagramsRendered', requestId: {requestId}, success: true }}); }}");
+
+                var finished = await Task.WhenAny(completion.Task, Task.Delay(PendingDiagramsTimeout));
+                if (finished != completion.Task)
+                {
+                    _logger.LogWarning("Timed out waiting for deferred diagrams to render");
+                    return false;
+                }
+                return await completion.Task;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Failed to render deferred diagrams: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                _pendingDiagramRequests.Remove(requestId);
+            }
+        }
+
         private void OnRenderingStateChanged(object? sender, RenderingStateChangedEventArgs e)
         {
-            _logger.LogInformation($"Rendering state changed: {e.State}");
-            
+            _logger.LogDebug($"Rendering state changed: {e.State}");
+
             if (e.State == RenderingState.Failed && e.Result != null)
             {
                 _logger.LogError($"Rendering failed: {e.Result.ErrorMessage}");
@@ -552,5 +950,7 @@ namespace MermaidDiagramApp
                 });
             }
         }
+
+        #endregion
     }
 }

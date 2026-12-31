@@ -239,9 +239,10 @@
 
             <!-- Removed old left AI panel; floating prompt is used instead -->
 
-            <!-- Shape Toolbox (New Visual Builder) -->
+            <!-- Shape Toolbox (New Visual Builder). The builder controls use x:Load="False" so they
+                 are only created the first time the builder is shown (see EnsureBuilderControlsLoaded). -->
             <Border x:Name="ToolboxPanel" Grid.Column="0" Visibility="Collapsed">
-                <views:ShapeToolbox x:Name="ShapeToolboxControl"/>
+                <views:ShapeToolbox x:Name="ShapeToolboxControl" x:Load="False"/>
             </Border>
 
             <ctk:GridSplitter x:Name="ToolboxSplitter"
@@ -254,7 +255,7 @@
 
             <!-- Visual Canvas (New Visual Builder) -->
             <Border x:Name="CanvasPanel" Grid.Column="2" Visibility="Collapsed">
-                <views:DiagramCanvas x:Name="DiagramCanvasControl"/>
+                <views:DiagramCanvas x:Name="DiagramCanvasControl" x:Load="False"/>
             </Border>
 
             <ctk:GridSplitter x:Name="CanvasSplitter"
@@ -651,7 +652,7 @@
                               Background="Transparent"/>
 
             <Border x:Name="PropertiesPanel" Grid.Column="8" Visibility="Collapsed">
-                <views:PropertiesPanel x:Name="PropertiesPanelControl"/>
+                <views:PropertiesPanel x:Name="PropertiesPanelControl" x:Load="False"/>
             </Border>
 
             <!-- Zoom Panel Splitter -->

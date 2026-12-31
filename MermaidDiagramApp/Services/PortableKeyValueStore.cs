@@ -11,7 +11,7 @@ namespace MermaidDiagramApp.Services
     /// Values are persisted to <c>settings.json</c> under <see cref="AppEnvironment.LocalDataPath"/>.
     /// Thread-safe for the simple read/write patterns used by the settings services.
     /// </summary>
-    public sealed class PortableKeyValueStore
+    public sealed class PortableKeyValueStore : IKeyValueStore
     {
         private static readonly Lazy<PortableKeyValueStore> _instance = new(() => new PortableKeyValueStore());
 
@@ -23,8 +23,14 @@ namespace MermaidDiagramApp.Services
         private Dictionary<string, JsonElement> _values;
 
         private PortableKeyValueStore()
+            : this(Path.Combine(AppEnvironment.LocalDataPath, "settings.json"))
         {
-            _filePath = Path.Combine(AppEnvironment.LocalDataPath, "settings.json");
+        }
+
+        /// <summary>Creates a store backed by an explicit file (used by tests).</summary>
+        internal PortableKeyValueStore(string filePath)
+        {
+            _filePath = filePath;
             _values = Load(_filePath);
         }
 

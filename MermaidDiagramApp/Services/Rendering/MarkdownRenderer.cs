@@ -72,11 +72,16 @@ public class MarkdownRenderer : IContentRenderer
     /// <summary>
     /// Generates the JavaScript command to render Markdown in WebView2.
     /// </summary>
-    public string GenerateRenderScript(string content, bool enableMermaid, string theme, MarkdownStyleSettings? styleSettings = null, string filePath = "")
+    /// <param name="renderOptionsJson">
+    /// Optional JSON object passed to <c>window.renderMarkdown</c> as its options
+    /// (render ID, document ID, diagram line map).
+    /// </param>
+    public string GenerateRenderScript(string content, bool enableMermaid, string theme, MarkdownStyleSettings? styleSettings = null, string filePath = "", string? renderOptionsJson = null)
     {
         // Escape content for JavaScript
         var escapedContent = System.Text.Json.JsonSerializer.Serialize(content);
         var escapedFilePath = System.Text.Json.JsonSerializer.Serialize(filePath);
+        var options = string.IsNullOrWhiteSpace(renderOptionsJson) ? "null" : renderOptionsJson;
         
         // Serialize style settings if provided
         string styleSettingsJson = "null";
@@ -97,7 +102,7 @@ public class MarkdownRenderer : IContentRenderer
         return $@"
             (async function() {{
                 try {{
-                    await window.renderMarkdown({escapedContent}, {enableMermaid.ToString().ToLower()}, '{theme}', {styleSettingsJson}, {escapedFilePath});
+                    await window.renderMarkdown({escapedContent}, {enableMermaid.ToString().ToLower()}, '{theme}', {styleSettingsJson}, {escapedFilePath}, {options});
                 }} catch (error) {{
                     console.error('Markdown render error:', error);
                     window.chrome.webview.postMessage({{

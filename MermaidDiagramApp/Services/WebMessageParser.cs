@@ -1,0 +1,221 @@
+using System;
+using System.Text.Json;
+using MermaidDiagramApp.Models;
+
+namespace MermaidDiagramApp.Services;
+
+/// <summary>
+/// Message type names exchanged between UnifiedRenderer.html and the host.
+/// </summary>
+public static class WebMessageTypes
+{
+    public const string Ready = "ready";
+    public const string InitError = "initError";
+    public const string RenderComplete = "renderComplete";
+    public const string RenderSuperseded = "renderSuperseded";
+    public const string RenderError = "renderError";
+    public const string AllDiagramsRendered = "allDiagramsRendered";
+    public const string Log = "log";
+    public const string DiagramAction = "diagramAction";
+    public const string KeyPress = "keypress";
+    public const string ScrollToLine = "scrollToLine";
+
+    /// <summary>
+    /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
+    /// The raw text is available through <see cref="WebMessage.Text"/>.
+    /// </summary>
+    public const string Legacy = "legacy";
+}
+
+/// <summary>
+/// A parsed WebView2 web message. Wraps the JSON object sent by JavaScript and offers
+/// lenient, never-throwing accessors for its properties.
+/// </summary>
+public sealed class WebMessage
+{
+    private readonly JsonElement _root;
+
+    internal WebMessage(string type, JsonElement root, string? text)
+    {
+        Type = type;
+        _root = root;
+        Text = text;
+    }
+
+    /// <summary>
+    /// The message "type" property, or <see cref="WebMessageTypes.Legacy"/> for plain string messages.
+    /// </summary>
+    public string Type { get; }
+
+    /// <summary>
+    /// The raw text of a legacy plain-string message; null for JSON object messages.
+    /// </summary>
+    public string? Text { get; }
+
+    public bool IsLegacy => Type == WebMessageTypes.Legacy;
+
+    public bool HasProperty(string name) => TryGetProperty(name, out _);
+
+    public string? GetString(string name)
+    {
+        if (!TryGetProperty(name, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+            _ => null
+        };
+    }
+
+    public bool GetBoolean(string name, bool defaultValue = false)
+    {
+        if (!TryGetProperty(name, out var value)) return defaultValue;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String when bool.TryParse(value.GetString(), out var parsed) => parsed,
+            _ => defaultValue
+        };
+    }
+
+    public long? GetInt64(string name)
+    {
+        if (!TryGetProperty(name, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.Number)
+        {
+            if (value.TryGetInt64(out var whole)) return whole;
+            if (value.TryGetDouble(out var real) && !double.IsNaN(real) && real >= long.MinValue && real <= long.MaxValue)
+            {
+                return (long)real;
+            }
+            return null;
+        }
+        if (value.ValueKind == JsonValueKind.String
+            && long.TryParse(value.GetString(), System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var fromString))
+        {
+            return fromString;
+        }
+        return null;
+    }
+
+    public int? GetInt32(string name)
+    {
+        var value = GetInt64(name);
+        return value is >= int.MinValue and <= int.MaxValue ? (int)value.Value : null;
+    }
+
+    /// <summary>
+    /// Interprets a "keypress" message as a <see cref="KeyboardEventMessage"/>.
+    /// </summary>
+    public KeyboardEventMessage ToKeyboardEvent() => new()
+    {
+        Type = Type,
+        Key = GetString("key") ?? string.Empty,
+        CtrlKey = GetBoolean("ctrlKey"),
+        ShiftKey = GetBoolean("shiftKey"),
+        AltKey = GetBoolean("altKey")
+    };
+
+    private bool TryGetProperty(string name, out JsonElement value)
+    {
+        if (_root.ValueKind == JsonValueKind.Object && _root.TryGetProperty(name, out value))
+        {
+            return value.ValueKind != JsonValueKind.Null && value.ValueKind != JsonValueKind.Undefined;
+        }
+        value = default;
+        return false;
+    }
+}
+
+/// <summary>
+/// Parses the JSON text of a WebView2 web message (<c>CoreWebView2WebMessageReceivedEventArgs.WebMessageAsJson</c>).
+/// JavaScript may send either an object (<c>postMessage({ type: ... })</c>), a JSON-encoded string
+/// (<c>postMessage(JSON.stringify({ type: ... }))</c>) or a plain string (<c>postMessage('MermaidReady')</c>);
+/// all three are accepted. Pure and UI-independent so it can be unit tested.
+/// </summary>
+public static class WebMessageParser
+{
+    /// <summary>
+    /// Maximum nesting allowed when a JSON string wraps further JSON.
+    /// </summary>
+    private const int MaxUnwrapDepth = 2;
+
+    /// <summary>
+    /// Attempts to parse a web message. Never throws; returns false for empty, malformed
+    /// or type-less messages.
+    /// </summary>
+    public static bool TryParse(string? webMessageAsJson, out WebMessage? message)
+    {
+        message = null;
+        if (string.IsNullOrWhiteSpace(webMessageAsJson)) return false;
+
+        return TryParseCore(webMessageAsJson, 0, out message);
+    }
+
+    private static bool TryParseCore(string json, int depth, out WebMessage? message)
+    {
+        message = null;
+        JsonElement root;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            root = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            // Not JSON at all. WebMessageAsJson always yields JSON, but callers may pass raw
+            // strings (e.g. from TryGetWebMessageAsString) — treat those as legacy text.
+            return TryCreateLegacy(json, out message);
+        }
+
+        switch (root.ValueKind)
+        {
+            case JsonValueKind.Object:
+                return TryCreateFromObject(root, out message);
+
+            case JsonValueKind.String:
+                var inner = root.GetString();
+                if (string.IsNullOrWhiteSpace(inner)) return false;
+
+                var trimmed = inner.TrimStart();
+                if (depth < MaxUnwrapDepth && (trimmed.StartsWith('{') || trimmed.StartsWith('"')))
+                {
+                    if (TryParseCore(inner, depth + 1, out message) && !message!.IsLegacy)
+                    {
+                        return true;
+                    }
+                }
+                return TryCreateLegacy(inner, out message);
+
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryCreateFromObject(JsonElement root, out WebMessage? message)
+    {
+        message = null;
+        if (!root.TryGetProperty("type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var type = typeElement.GetString();
+        if (string.IsNullOrWhiteSpace(type)) return false;
+
+        message = new WebMessage(type, root, null);
+        return true;
+    }
+
+    private static bool TryCreateLegacy(string text, out WebMessage? message)
+    {
+        message = null;
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0) return false;
+
+        message = new WebMessage(WebMessageTypes.Legacy, default, trimmed);
+        return true;
+    }
+}

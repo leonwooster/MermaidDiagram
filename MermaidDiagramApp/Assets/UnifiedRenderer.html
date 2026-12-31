@@ -47,6 +47,7 @@
         /* Mermaid-specific styles */
         #content-container.mermaid-mode {
             display: flex;
+            flex-direction: column;
             justify-content: center;
             align-items: center;
             min-height: calc(100vh - 40px);
@@ -175,6 +176,23 @@
             z-index: 9999;
         }
 
+        /* Placeholder for an embedded diagram whose rendering is deferred until it nears the viewport */
+        .mermaid-pending {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 20px 0;
+            border: 1px dashed var(--border-color);
+            border-radius: 6px;
+            color: #888;
+            font-size: 13px;
+        }
+
+        /* Last good diagram kept visible (dimmed) under a render error while editing */
+        .render-stale {
+            opacity: 0.45;
+        }
+
         /* Diagram hover toolbar styles */
         .diagram-wrapper {
             position: relative;
@@ -254,178 +272,251 @@
     <div id="debug-info"></div>
     
     <script>
-        // Logging utility
-        window.log = function() {
-            const args = Array.from(arguments);
-            console.log(...args);
-            
-            if (window.chrome && window.chrome.webview) {
-                window.chrome.webview.postMessage({
-                    type: 'log',
-                    message: args.map(arg => 
-                        typeof arg === 'object' ? JSON.stringify(arg) : String(arg)
-                    ).join(' ')
-                });
+        'use strict';
+
+        // ------------------------------------------------------------------
+        // Host bridge + logging
+        // ------------------------------------------------------------------
+        // Debug logging is off by default. Enable it with ?debug in the URL, by running
+        // setRendererDebug(true) in DevTools (persisted), or from the host. Without it only
+        // warnings and errors are logged, and only those cross the WebView2 bridge.
+        const MAX_DEBUG_ENTRIES = 200;
+        const DEBUG_STORAGE_KEY = 'unifiedRenderer.debug';
+        let debugEnabled = false;
+        try {
+            debugEnabled = new URLSearchParams(window.location.search).has('debug') ||
+                window.localStorage.getItem(DEBUG_STORAGE_KEY) === '1';
+        } catch (_) {
+            debugEnabled = false;
+        }
+
+        function postToHost(message) {
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage(message);
+                }
+            } catch (error) {
+                console.warn('postMessage to host failed:', error);
             }
-            
-            const debugInfo = document.getElementById('debug-info');
-            if (debugInfo) {
-                const line = document.createElement('div');
-                line.textContent = args.join(' ');
-                debugInfo.appendChild(line);
-                debugInfo.scrollTop = debugInfo.scrollHeight;
+        }
+
+        function formatLogArgs(args) {
+            return args.map(arg => {
+                if (arg instanceof Error) return arg.message;
+                if (arg !== null && typeof arg === 'object') {
+                    try { return JSON.stringify(arg); } catch (_) { return String(arg); }
+                }
+                return String(arg);
+            }).join(' ');
+        }
+
+        // The hidden debug panel (Ctrl+Shift+D) keeps at most MAX_DEBUG_ENTRIES lines.
+        function appendDebugEntry(level, text) {
+            const panel = document.getElementById('debug-info');
+            if (!panel) return;
+            const line = document.createElement('div');
+            line.textContent = level === 'debug' ? text : `[${level}] ${text}`;
+            panel.appendChild(line);
+            while (panel.childElementCount > MAX_DEBUG_ENTRIES) {
+                panel.removeChild(panel.firstElementChild);
             }
+            if (panel.style.display === 'block') {
+                panel.scrollTop = panel.scrollHeight;
+            }
+        }
+
+        function writeLog(level, args) {
+            const text = formatLogArgs(Array.from(args));
+            if (level === 'error') console.error(text);
+            else if (level === 'warn') console.warn(text);
+            else console.log(text);
+            appendDebugEntry(level, text);
+            if (level !== 'debug' || debugEnabled) {
+                postToHost({ type: 'log', level: level, message: text });
+            }
+        }
+
+        window.log = function () {
+            if (debugEnabled) writeLog('debug', arguments);
         };
-        
+        window.logWarn = function () { writeLog('warn', arguments); };
+        window.logError = function () { writeLog('error', arguments); };
+
+        window.setRendererDebug = function (enabled) {
+            debugEnabled = !!enabled;
+            try {
+                if (debugEnabled) window.localStorage.setItem(DEBUG_STORAGE_KEY, '1');
+                else window.localStorage.removeItem(DEBUG_STORAGE_KEY);
+            } catch (_) { /* storage unavailable */ }
+            return debugEnabled;
+        };
+
+        window.addEventListener('error', (event) => {
+            logError('Uncaught error:', event.message || event.error || 'unknown');
+        });
+        window.addEventListener('unhandledrejection', (event) => {
+            const reason = event.reason;
+            logError('Unhandled promise rejection:', (reason && reason.message) || reason || 'unknown');
+        });
+
         // Toggle debug panel with Ctrl+Shift+D
         document.addEventListener('keydown', (e) => {
             if (e.ctrlKey && e.shiftKey && e.key === 'D') {
                 const debugInfo = document.getElementById('debug-info');
                 if (debugInfo) {
-                    debugInfo.style.display = debugInfo.style.display === 'none' ? 'block' : 'none';
+                    debugInfo.style.display = debugInfo.style.display === 'block' ? 'none' : 'block';
+                    if (debugInfo.style.display === 'block') debugInfo.scrollTop = debugInfo.scrollHeight;
                 }
             }
         });
-        
-        // Intercept keyboard shortcuts for the host application
-        // Use capture phase (third parameter = true) to intercept before other handlers
+
+        // Forward host shortcuts. WebView2 swallows keys, so the host's keyboard accelerators
+        // don't fire while the preview has focus. Capture phase intercepts before the browser.
+        const FORWARDED_KEYS = new Set(['F5', 'F7', 'F8', 'F11', 'Escape']);
         document.addEventListener('keydown', (e) => {
-            // Handle F11 (with or without Ctrl)
-            if (e.key === 'F11') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'F11',
-                        ctrlKey: e.ctrlKey,
-                        shiftKey: e.shiftKey,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
-            
-            // Handle Escape
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'Escape',
-                        ctrlKey: e.ctrlKey,
-                        shiftKey: e.shiftKey,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
-            
-            // Handle F7
-            if (e.key === 'F7') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'F7',
-                        ctrlKey: e.ctrlKey,
-                        shiftKey: e.shiftKey,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
-            
-            // Handle F8 (Cycle panel layout)
-            if (e.key === 'F8') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'F8',
-                        ctrlKey: e.ctrlKey,
-                        shiftKey: e.shiftKey,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
+            const isCopyAsImage = e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c');
+            if (!isCopyAsImage && !FORWARDED_KEYS.has(e.key)) return;
 
-            // Handle F5 (Presentation Mode and Refresh Preview)
-            if (e.key === 'F5') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'F5',
-                        ctrlKey: e.ctrlKey,
-                        shiftKey: e.shiftKey,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
+            e.preventDefault();
+            postToHost({
+                type: 'keypress',
+                key: isCopyAsImage ? 'C' : e.key,
+                ctrlKey: e.ctrlKey,
+                shiftKey: e.shiftKey,
+                altKey: e.altKey
+            });
+        }, true);
 
-            // Handle Ctrl+Shift+C (Copy as Image)
-            if (e.ctrlKey && e.shiftKey && e.key === 'C') {
-                e.preventDefault();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'keypress',
-                        key: 'C',
-                        ctrlKey: true,
-                        shiftKey: true,
-                        altKey: e.altKey
-                    });
-                }
-                return false;
-            }
-        }, true); // Use capture phase to intercept before browser handles them
+        // ------------------------------------------------------------------
+        // Library loading (local bundled copy first, CDN fallback)
+        // ------------------------------------------------------------------
+        // mermaid and markdown-it are the core renderers; highlight.js, KaTeX and texmath are
+        // optional. Every load settles (never rejects) so one missing library cannot abort the
+        // others or break core rendering; the resolved map records what is available.
+        //
+        // Mermaid has its own source chain: a downloaded update in Data\Mermaid (mapped by the
+        // host to https://mermaid-data.local/ and passed in the page URL), then the bundled copy,
+        // then the CDN as a last resort.
+        const MERMAID_DATA_HOST = 'https://mermaid-data.local/';
+        const MERMAID_CDN_VERSION = '10.9.0';
+        const MERMAID_CDN_URL = `https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_CDN_VERSION}/dist/mermaid.min.js`;
 
-        // Load libraries
-        async function loadLibraries() {
+        const mermaidHostConfig = (() => {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const dataUrl = params.get('mermaidDataUrl') || '';
+                return {
+                    // Only the host's own mapping is accepted as a script source
+                    dataUrl: dataUrl.startsWith(MERMAID_DATA_HOST) ? dataUrl : '',
+                    dataVersion: params.get('mermaidDataVersion') || ''
+                };
+            } catch (_) {
+                return { dataUrl: '', dataVersion: '' };
+            }
+        })();
+
+        // Which Mermaid actually loaded: source is 'data' | 'bundled' | 'cdn' | 'none'.
+        let mermaidLoadInfo = { source: 'none', version: '' };
+
+        function loadLibraries() {
             log('Loading rendering libraries...');
-            await Promise.all([
-                loadScript('mermaid.min.js', 'https://cdn.jsdelivr.net/npm/mermaid@10.9.0/dist/mermaid.min.js'),
-                loadScript('markdown-it.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it@13.0.1/dist/markdown-it.min.js'),
-                loadScript('highlight.min.js', 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.8.0/build/highlight.min.js'),
-                loadScript('katex.min.js', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js'),
-                loadScript('texmath.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it-texmath@1.0.0/texmath.min.js')
-            ]);
-            loadStylesheet('katex.min.css', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css');
-            log('All libraries loaded successfully');
+            const settle = (name, promise) => promise.then(
+                () => true,
+                (error) => {
+                    logWarn(`Library unavailable: ${name} (${error.message || error})`);
+                    return false;
+                });
+
+            return Promise.all([
+                settle('mermaid', loadMermaid()),
+                settle('markdown-it', loadScript('markdown-it.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it@13.0.1/dist/markdown-it.min.js')),
+                settle('highlight.js', loadScript('highlight.min.js', 'https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.8.0/build/highlight.min.js')),
+                settle('katex', loadScript('katex.min.js', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js')),
+                settle('markdown-it-texmath', loadScript('texmath.min.js', 'https://cdn.jsdelivr.net/npm/markdown-it-texmath@1.0.0/texmath.min.js'))
+            ]).then((loaded) => {
+                loadStylesheet('katex.min.css', 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css');
+                const libraries = {
+                    mermaid: loaded[0] && typeof window.mermaid !== 'undefined',
+                    markdownIt: loaded[1] && typeof window.markdownit !== 'undefined',
+                    highlight: loaded[2] && typeof window.hljs !== 'undefined',
+                    katex: loaded[3] && typeof window.katex !== 'undefined',
+                    texmath: loaded[4] && typeof window.texmath !== 'undefined'
+                };
+                log('Libraries loaded:', libraries);
+                return libraries;
+            });
+        }
+
+        // Adds a <script> and settles when it has loaded (or failed to load).
+        function appendScript(src) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = () => resolve(src);
+                script.onerror = () => {
+                    script.remove();
+                    reject(new Error(`Failed to load ${src}`));
+                };
+                document.head.appendChild(script);
+            });
         }
 
         function loadScript(localPath, cdnUrl) {
-            return new Promise((resolve, reject) => {
-                const localScript = document.createElement('script');
-                localScript.src = localPath;
-                
-                localScript.onload = () => {
+            return appendScript(localPath).then(
+                () => {
                     log(`Loaded ${localPath} from local`);
-                    resolve();
-                };
-                
-                localScript.onerror = () => {
-                    log(`Failed to load ${localPath} locally, trying CDN...`);
-                    const cdnScript = document.createElement('script');
-                    cdnScript.src = cdnUrl;
-                    
-                    cdnScript.onload = () => {
-                        log(`Loaded from CDN: ${cdnUrl}`);
-                        resolve();
-                    };
-                    
-                    cdnScript.onerror = () => {
-                        const error = `Failed to load ${localPath} from both local and CDN`;
-                        log(error);
-                        reject(new Error(error));
-                    };
-                    
-                    document.head.appendChild(cdnScript);
-                };
-                
-                document.head.appendChild(localScript);
-            });
+                    return 'local';
+                },
+                () => {
+                    logWarn(`Failed to load ${localPath} locally, trying CDN...`);
+                    return appendScript(cdnUrl).then(
+                        () => {
+                            log(`Loaded from CDN: ${cdnUrl}`);
+                            return 'cdn';
+                        },
+                        () => {
+                            throw new Error(`Failed to load ${localPath} from both local and CDN`);
+                        });
+                });
+        }
+
+        // Tries each Mermaid source in order and resolves with { source, version } for the first
+        // one that loads and defines window.mermaid (a corrupt download that loads but throws
+        // falls through to the next source).
+        function loadMermaid() {
+            const candidates = [];
+            if (mermaidHostConfig.dataUrl) {
+                candidates.push({
+                    source: 'data',
+                    src: mermaidHostConfig.dataUrl,
+                    version: () => Promise.resolve(mermaidHostConfig.dataVersion)
+                });
+            }
+            candidates.push({ source: 'bundled', src: 'mermaid.min.js', version: loadBundledMermaidVersion });
+            candidates.push({ source: 'cdn', src: MERMAID_CDN_URL, version: () => Promise.resolve(MERMAID_CDN_VERSION) });
+
+            return candidates.reduce((previous, candidate) => previous.catch(() =>
+                appendScript(candidate.src)
+                    .then(() => {
+                        if (typeof window.mermaid === 'undefined') {
+                            throw new Error('script did not define mermaid');
+                        }
+                        return candidate.version();
+                    })
+                    .then((version) => {
+                        const runtimeVersion = typeof window.mermaid.version === 'string' ? window.mermaid.version : '';
+                        mermaidLoadInfo = { source: candidate.source, version: version || runtimeVersion || '' };
+                        log(`Loaded Mermaid ${mermaidLoadInfo.version || '(unknown version)'} from ${candidate.source}: ${candidate.src}`);
+                        return mermaidLoadInfo;
+                    })
+                    .catch((error) => {
+                        logWarn(`Mermaid not loaded from ${candidate.source} (${candidate.src}): ${error.message || error}`);
+                        throw error;
+                    })),
+                Promise.reject(new Error('no Mermaid source attempted')))
+                .catch(() => {
+                    throw new Error('Failed to load Mermaid from Data\\Mermaid, the bundled copy and the CDN');
+                });
         }
 
         function loadStylesheet(localPath, cdnUrl) {
@@ -433,131 +524,627 @@
             localLink.rel = 'stylesheet';
             localLink.href = localPath;
 
-            localLink.onload = () => {
-                log(`Loaded ${localPath} from local`);
-            };
-
+            localLink.onload = () => log(`Loaded ${localPath} from local`);
             localLink.onerror = () => {
-                log(`Failed to load ${localPath} locally, trying CDN...`);
+                localLink.remove();
+                logWarn(`Failed to load ${localPath} locally, trying CDN...`);
                 const cdnLink = document.createElement('link');
                 cdnLink.rel = 'stylesheet';
                 cdnLink.href = cdnUrl;
-
-                cdnLink.onload = () => {
-                    log(`Loaded from CDN: ${cdnUrl}`);
-                };
-
-                cdnLink.onerror = () => {
-                    log(`Failed to load ${localPath} from both local and CDN`);
-                };
-
+                cdnLink.onload = () => log(`Loaded from CDN: ${cdnUrl}`);
+                cdnLink.onerror = () => logWarn(`Failed to load ${localPath} from both local and CDN`);
                 document.head.appendChild(cdnLink);
             };
 
             document.head.appendChild(localLink);
         }
 
-        // Initialize libraries
-        async function init() {
+        // Version of the bundled copy (same origin as this page).
+        function loadBundledMermaidVersion() {
+            if (typeof fetch !== 'function') return Promise.resolve('');
+            return fetch('mermaid-version.txt', { cache: 'no-store' })
+                .then(response => response.ok ? response.text() : '')
+                .then(text => text.trim())
+                .catch(() => '');
+        }
+
+        // ------------------------------------------------------------------
+        // Caches
+        // ------------------------------------------------------------------
+        class LruCache {
+            constructor(maxEntries) {
+                this.maxEntries = maxEntries;
+                this.map = new Map();
+            }
+            get(key) {
+                if (!this.map.has(key)) return undefined;
+                const value = this.map.get(key);
+                this.map.delete(key);
+                this.map.set(key, value);
+                return value;
+            }
+            set(key, value) {
+                if (this.map.has(key)) this.map.delete(key);
+                this.map.set(key, value);
+                while (this.map.size > this.maxEntries) {
+                    this.map.delete(this.map.keys().next().value);
+                }
+            }
+            clear() {
+                this.map.clear();
+            }
+        }
+
+        // Rendered SVG markup keyed by render kind + theme + (preprocessed) source text.
+        const svgCache = new LruCache(60);
+        // Syntax-highlighted code blocks keyed by language + source text.
+        const highlightCache = new LruCache(300);
+        const MAX_CACHED_HIGHLIGHT_LENGTH = 50000;
+        // Last known rendered height per diagram, used to size placeholders of deferred diagrams.
+        const diagramHeights = new LruCache(200);
+
+        window.clearRenderCaches = function () {
+            svgCache.clear();
+            highlightCache.clear();
+            diagramHeights.clear();
+        };
+
+        // ------------------------------------------------------------------
+        // Render queue + monotonic render IDs
+        // ------------------------------------------------------------------
+        // All Mermaid work runs one task at a time through a promise chain, so concurrent
+        // renders can't interleave mermaid.initialize/render calls or corrupt the DOM. The host
+        // stamps each preview request with a monotonically increasing renderId; a request whose
+        // renderId is lower than the newest requested one is stale and its result is discarded.
+        const renderState = {
+            chain: Promise.resolve(),
+            latestRenderId: 0,
+            currentDocId: null,
+            generation: 0,          // bumped on every DOM swap; invalidates deferred jobs
+            pendingJobs: [],        // deferred (not yet rendered) diagrams of the current content
+            forceRenderAll: false   // render every diagram eagerly (export/print)
+        };
+
+        function enqueueRender(task) {
+            const run = renderState.chain.then(task);
+            renderState.chain = run.catch(() => { /* keep the chain alive */ });
+            return run;
+        }
+
+        function supersedeOlderRenders(renderId) {
+            if (renderId !== null && renderId > renderState.latestRenderId) {
+                renderState.latestRenderId = renderId;
+            }
+        }
+
+        function isStale(renderId) {
+            return renderId !== null && renderId < renderState.latestRenderId;
+        }
+
+        function normalizeRequest(opts) {
+            const o = (opts && typeof opts === 'object') ? opts : {};
+            const scroll = (o.scroll && Number.isFinite(o.scroll.x) && Number.isFinite(o.scroll.y))
+                ? { x: o.scroll.x, y: o.scroll.y }
+                : null;
+            return {
+                renderId: Number.isFinite(o.renderId) ? o.renderId : null,
+                docId: (typeof o.docId === 'string' && o.docId) ? o.docId : null,
+                lineMap: Array.isArray(o.lineMap) ? o.lineMap : [],
+                // Scroll position to restore when this render switches to another document (tab)
+                scroll: scroll,
+                forceRenderAll: !!o.forceRenderAll || renderState.forceRenderAll
+            };
+        }
+
+        function reportSuperseded(request) {
+            log(`Discarding superseded render ${request.renderId} (latest ${renderState.latestRenderId})`);
+            postToHost({ type: 'renderSuperseded', renderId: request.renderId, docId: request.docId });
+        }
+
+        window.setForceRenderAll = function (enabled) {
+            renderState.forceRenderAll = !!enabled;
+            return enabled ? window.renderAllPendingDiagrams() : Promise.resolve(true);
+        };
+
+        function getContainer() {
+            return document.getElementById('content-container');
+        }
+
+        function createMessageNode(text) {
+            const div = document.createElement('div');
+            div.style.color = '#888';
+            div.textContent = text;
+            return div;
+        }
+
+        // Swaps freshly built content into the container in one step (no blank "Rendering..."
+        // frame). Ordinary edits keep the scroll position; switching to another document
+        // (tab) restores that document's saved position supplied by the host (or the top).
+        function swapContent(fragmentRoot, modeClass, request) {
+            const container = getContainer();
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
+            const switchingDocument = request.docId !== null && request.docId !== renderState.currentDocId;
+
+            disconnectDeferredObserver();
+            renderState.pendingJobs = [];
+            renderState.generation++;
+            clearHighlight();
+
+            const fragment = document.createDocumentFragment();
+            while (fragmentRoot.firstChild) {
+                fragment.appendChild(fragmentRoot.firstChild);
+            }
+            container.className = modeClass;
+            container.replaceChildren(fragment);
+            invalidateLineIndex();
+
+            if (switchingDocument) {
+                const target = request.scroll || { x: 0, y: 0 };
+                window.scrollTo(target.x, target.y);
+            } else {
+                window.scrollTo(scrollX, scrollY);
+            }
+
+            if (request.docId !== null) {
+                renderState.currentDocId = request.docId;
+            }
+        }
+
+        // Clears the preview (empty document). Supersedes any in-flight render and drops stale
+        // click-to-navigate markers and deferred diagram jobs.
+        window.clearPreview = function (renderId) {
+            supersedeOlderRenders(Number.isFinite(renderId) ? renderId : null);
+            disconnectDeferredObserver();
+            renderState.pendingJobs = [];
+            renderState.generation++;
+            clearHighlight();
+            getContainer().replaceChildren();
+            invalidateLineIndex();
+            return true;
+        };
+
+        // ------------------------------------------------------------------
+        // Mermaid helpers
+        // ------------------------------------------------------------------
+        function mermaidConfigFor(kind, theme) {
+            const base = {
+                startOnLoad: false,
+                securityLevel: 'loose',
+                theme: theme,
+                // CRITICAL: Disable automatic text wrapping (Mermaid v10.1.0+)
+                markdownAutoWrap: false
+            };
+
+            if (kind === 'preview') {
+                return Object.assign(base, {
+                    logLevel: 3,
+                    flowchart: { htmlLabels: true, useMaxWidth: true, nodeSpacing: 80, rankSpacing: 80, padding: 20 },
+                    sequence: { htmlLabels: false },
+                    gantt: { htmlLabels: false },
+                    class: { htmlLabels: false },
+                    state: { htmlLabels: false }
+                });
+            }
+
+            if (kind === 'clipboard') {
+                return Object.assign(base, {
+                    logLevel: 1,
+                    flowchart: { htmlLabels: false },
+                    sequence: { htmlLabels: false },
+                    gantt: { htmlLabels: false },
+                    class: { htmlLabels: false },
+                    state: { htmlLabels: false }
+                });
+            }
+
+            // 'embedded' (diagrams inside Markdown) and export: no HTML labels to avoid
+            // foreignObject issues.
+            return Object.assign(base, {
+                logLevel: 1,
+                flowchart: { htmlLabels: false },
+                sequence: { htmlLabels: false },
+                gantt: { htmlLabels: false },
+                journey: { htmlLabels: false },
+                timeline: { htmlLabels: false },
+                class: { htmlLabels: false },
+                state: { htmlLabels: false },
+                er: { htmlLabels: false },
+                pie: { htmlLabels: false }
+            });
+        }
+
+        let currentMermaidConfigKey = null;
+
+        // Only call mermaid.initialize when the required configuration actually changes.
+        function ensureMermaidConfig(kind, theme) {
+            const key = kind + '|' + theme;
+            if (key === currentMermaidConfigKey) return;
+            mermaid.initialize(mermaidConfigFor(kind, theme));
+            currentMermaidConfigKey = key;
+        }
+
+        let mermaidRenderSeq = 0;
+
+        // Renders Mermaid source to SVG markup. Must be called from inside the render queue.
+        async function renderMermaidSvg(code) {
+            const id = 'mermaid-svg-' + (++mermaidRenderSeq);
             try {
-                await loadLibraries();
-                
-                // Initialize Mermaid with configuration to avoid foreignObject issues
-                if (typeof mermaid !== 'undefined') {
-                    const config = {
-                        startOnLoad: false,
-                        securityLevel: 'loose',
-                        theme: 'dark',
-                        logLevel: 3,
-                        // CRITICAL: Disable automatic text wrapping (Mermaid v10.1.0+)
-                        markdownAutoWrap: false,
-                        // Disable text wrapping for subgraph titles
-                        flowchart: { 
-                            htmlLabels: true,
-                            useMaxWidth: true,
-                            // Remove wrappingWidth to prevent unnecessary text wrapping
-                            // wrappingWidth: 200  // REMOVED - was causing titles to wrap
-                        },
-                        sequence: { 
-                            htmlLabels: false,
-                            useMaxWidth: true
-                        },
-                        gantt: { 
-                            htmlLabels: false,
-                            useMaxWidth: true
-                        },
-                        themeVariables: {
-                            fontSize: '14px',
-                            fontFamily: 'arial, sans-serif'
-                        }
-                    };
-                    
-                    try {
-                        mermaid.initialize(config);
-                        log('Mermaid initialized with config:', JSON.stringify(config));
-                        
-                        // Verify the configuration was applied
-                        const currentConfig = mermaid.getConfig();
-                        log('Current Mermaid config:', JSON.stringify(currentConfig));
-                        
-                        // Send configuration to host for verification
-                        if (window.chrome && window.chrome.webview) {
-                            window.chrome.webview.postMessage({
-                                type: 'mermaidConfigured',
-                                config: currentConfig
-                            });
-                        }
-                    } catch (error) {
-                        log('Error initializing Mermaid:', error);
+                const { svg } = await mermaid.render(id, code);
+                return svg;
+            } finally {
+                cleanupMermaidArtifacts(id);
+            }
+        }
+
+        // Mermaid leaves its temporary/error elements in the body when a render fails.
+        function cleanupMermaidArtifacts(id) {
+            const container = getContainer();
+            ['d' + id, 'i' + id, id].forEach(elementId => {
+                const el = document.getElementById(elementId);
+                if (el && !container.contains(el)) el.remove();
+            });
+        }
+
+        // Tags SVG elements with data-line using the host's line map ([{id, line, type, label}]).
+        // Elements are indexed once into Maps (O(1) lookups) instead of scanning per item.
+        const MERMAID_DOM_ID_PATTERN = /^(?:.*?-)?(?:flowchart|classId|state|entity)-(.+)-\d+$/;
+
+        function normalizeLabel(text) {
+            return (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        }
+
+        function applyDiagramLineMap(svgElement, items) {
+            if (!svgElement || !items || items.length === 0) return 0;
+
+            const byId = new Map();
+            const groups = svgElement.querySelectorAll('g[id]');
+            for (let i = 0; i < groups.length; i++) {
+                const group = groups[i];
+                const domId = group.id;
+                if (!byId.has(domId)) byId.set(domId, group);
+                const match = MERMAID_DOM_ID_PATTERN.exec(domId);
+                if (match && !byId.has(match[1])) byId.set(match[1], group);
+            }
+
+            let byLabel = null;   // built lazily, only if an id lookup misses
+            let tagged = 0;
+            for (const item of items) {
+                if (!item || !item.line) continue;
+                let element = byId.get(item.id);
+                if (!element && item.label) {
+                    if (!byLabel) {
+                        byLabel = new Map();
+                        svgElement.querySelectorAll('g.node, g.cluster').forEach(group => {
+                            const label = normalizeLabel(group.textContent);
+                            if (label && !byLabel.has(label)) byLabel.set(label, group);
+                        });
+                    }
+                    element = byLabel.get(normalizeLabel(item.label));
+                }
+                if (element && !element.hasAttribute('data-line')) {
+                    element.setAttribute('data-line', String(item.line));
+                    element.style.cursor = 'pointer';
+                    tagged++;
+                }
+            }
+            return tagged;
+        }
+
+        // ------------------------------------------------------------------
+        // Line index for editor <-> preview navigation
+        // ------------------------------------------------------------------
+        let lineIndex = null;
+        let highlightedElement = null;
+
+        function invalidateLineIndex() {
+            lineIndex = null;
+        }
+
+        // Sorted [{line, el}] of every element carrying data-line; built once per content change.
+        function getLineIndex() {
+            if (lineIndex) return lineIndex;
+            const nodes = getContainer().querySelectorAll('[data-line]');
+            const entries = [];
+            for (let i = 0; i < nodes.length; i++) {
+                const line = parseInt(nodes[i].getAttribute('data-line'), 10);
+                if (line > 0) entries.push({ line: line, order: i, el: nodes[i] });
+            }
+            entries.sort((a, b) => (a.line - b.line) || (a.order - b.order));
+            lineIndex = entries;
+            return entries;
+        }
+
+        // Binary search for the last element whose source line is <= line.
+        function findElementForLine(line) {
+            const index = getLineIndex();
+            let lo = 0;
+            let hi = index.length - 1;
+            let found = -1;
+            while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                if (index[mid].line <= line) {
+                    found = mid;
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            if (found < 0) return index.length > 0 ? index[0].el : null;
+            return index[found].el;
+        }
+
+        function clearHighlight() {
+            if (highlightedElement) {
+                highlightedElement.removeAttribute('data-highlighted');
+                highlightedElement.style.outline = '';
+                highlightedElement.style.outlineOffset = '';
+                highlightedElement.style.backgroundColor = '';
+                highlightedElement = null;
+            }
+        }
+
+        // Scrolls to and highlights the preview element for a 1-based editor line.
+        window.revealSourceLine = function (line) {
+            try {
+                const element = findElementForLine(line);
+                if (!element) return 'no markers';
+
+                const rect = element.getBoundingClientRect();
+                const scrollTop = window.pageYOffset + rect.top - (window.innerHeight / 3);
+                window.scrollTo({ top: Math.max(0, scrollTop), behavior: 'smooth' });
+
+                clearHighlight();
+                element.setAttribute('data-highlighted', 'true');
+                element.style.outline = '2px solid #58a6ff';
+                element.style.outlineOffset = '2px';
+                if (getContainer().classList.contains('markdown-mode') && !(element instanceof SVGElement)) {
+                    element.style.backgroundColor = 'rgba(88, 166, 255, 0.1)';
+                }
+                highlightedElement = element;
+                return 'success';
+            } catch (error) {
+                return 'error: ' + error.message;
+            }
+        };
+
+        // Estimated page offset of a source line in the currently displayed content.
+        function estimateTopForLine(line) {
+            if (getLineIndex().length === 0) return null;
+            const element = findElementForLine(line);
+            return element ? element.getBoundingClientRect().top + window.scrollY : null;
+        }
+
+        // ------------------------------------------------------------------
+        // Preview interactions: installed once, delegated (survive every re-render)
+        // ------------------------------------------------------------------
+        function installPreviewInteractions() {
+            if (window.__previewInteractionsInstalled) return;
+            window.__previewInteractionsInstalled = true;
+
+            document.addEventListener('click', (e) => {
+                const target = e.target instanceof Element ? e.target : null;
+                if (!target) return;
+
+                const actionButton = target.closest('.diagram-hover-toolbar button[data-action]');
+                if (actionButton) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleDiagramAction(actionButton);
+                    return;
+                }
+
+                // Don't navigate when the click ends a text selection
+                const selection = window.getSelection ? window.getSelection() : null;
+                if (selection && !selection.isCollapsed && String(selection).length > 0) return;
+
+                const lineElement = target.closest('[data-line]');
+                if (!lineElement || !getContainer().contains(lineElement)) return;
+
+                const line = parseInt(lineElement.getAttribute('data-line'), 10);
+                if (line > 0) {
+                    postToHost({ type: 'scrollToLine', line: line });
+                }
+            });
+
+            // Printing renders every deferred diagram first (best effort; print is synchronous).
+            window.addEventListener('beforeprint', () => { window.renderAllPendingDiagrams(); });
+        }
+
+        function handleDiagramAction(button) {
+            const wrapper = button.closest('.diagram-wrapper');
+            const svgElement = wrapper ? wrapper.querySelector(':scope > svg') : null;
+            if (!svgElement) return;
+
+            const action = button.getAttribute('data-action');
+            if (action === 'copyAsImage') {
+                copyDiagramAsImage(wrapper, svgElement);
+                return;
+            }
+            postToHost({ type: 'diagramAction', action: action, svgContent: svgElement.outerHTML });
+        }
+
+        // Re-renders with the light theme (when the source is known) before copying.
+        async function copyDiagramAsImage(wrapper, svgElement) {
+            let svgForClipboard = svgElement.outerHTML;
+            const source = wrapper.dataset.mermaidSource;
+            if (source && window.mermaid) {
+                try {
+                    const cacheKey = 'clipboard|default|' + source;
+                    const cached = svgCache.get(cacheKey);
+                    svgForClipboard = cached !== undefined ? cached : await enqueueRender(async () => {
+                        ensureMermaidConfig('clipboard', 'default');
+                        const svg = await renderMermaidSvg(source);
+                        svgCache.set(cacheKey, svg);
+                        return svg;
+                    });
+                } catch (err) {
+                    logWarn('Light theme re-render failed, using current SVG:', err.message || err);
+                }
+            }
+            postToHost({ type: 'diagramAction', action: 'copyAsImage', svgContent: svgForClipboard });
+        }
+
+        // Wrap a rendered SVG element with a hover toolbar for zoom/download/copy actions.
+        // Buttons carry data-action; clicks are handled by the delegated listener above.
+        window.wrapDiagramWithToolbar = function (svgElement, mermaidSource) {
+            if (!svgElement || svgElement.tagName.toLowerCase() !== 'svg') return null;
+
+            // Idempotent: skip if already wrapped
+            if (svgElement.parentElement && svgElement.parentElement.classList.contains('diagram-wrapper')) {
+                return svgElement.parentElement;
+            }
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'diagram-wrapper';
+            if (mermaidSource) {
+                wrapper.dataset.mermaidSource = mermaidSource;
+            }
+
+            const toolbar = document.createElement('div');
+            toolbar.className = 'diagram-hover-toolbar';
+            [
+                ['zoom', '🔍', 'Zoom'],                 // 🔍
+                ['downloadPng', '📥', 'Download PNG'],  // 📥
+                ['copyAsImage', '📋', 'Copy as Image']  // 📋
+            ].forEach(([action, icon, title]) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = icon;
+                button.title = title;
+                button.setAttribute('data-action', action);
+                toolbar.appendChild(button);
+            });
+
+            svgElement.parentNode.insertBefore(wrapper, svgElement);
+            wrapper.appendChild(svgElement);
+            wrapper.appendChild(toolbar);
+            return wrapper;
+        };
+
+        // ------------------------------------------------------------------
+        // Initialization
+        // ------------------------------------------------------------------
+        function highlightCode(str, lang) {
+            if (!lang || lang === 'mermaid' || typeof hljs === 'undefined' || !hljs.getLanguage(lang)) {
+                return '';
+            }
+            const cacheable = str.length <= MAX_CACHED_HIGHLIGHT_LENGTH;
+            const key = lang + '\u0000' + str;
+            if (cacheable) {
+                const cached = highlightCache.get(key);
+                if (cached !== undefined) return cached;
+            }
+            try {
+                const html = hljs.highlight(str, { language: lang, ignoreIllegals: true }).value;
+                if (cacheable) highlightCache.set(key, html);
+                return html;
+            } catch (__) {
+                return '';
+            }
+        }
+
+        // markdown-it core rule: stamp every rendered block token with its 1-based source line
+        // (token.map[0] + 1) so click-to-navigate needs no post-render DOM matching.
+        function sourceLinePlugin(md) {
+            md.core.ruler.push('source_line_attributes', (state) => {
+                const tokens = state.tokens;
+                for (let i = 0; i < tokens.length; i++) {
+                    const token = tokens[i];
+                    if (!token.map || !token.block || token.nesting === -1 || token.type === 'inline') continue;
+                    token.attrSet('data-line', String(token.map[0] + 1));
+                    if (token.type === 'fence') {
+                        token.attrSet('data-line-end', String(token.map[1]));
                     }
                 }
-                
-                // Initialize markdown-it
-                if (typeof markdownit !== 'undefined') {
+            });
+        }
+
+        async function init() {
+            try {
+                const libraries = await loadLibraries();
+
+                if (libraries.mermaid) {
+                    try {
+                        mermaid.initialize({
+                            startOnLoad: false,
+                            securityLevel: 'loose',
+                            theme: 'dark',
+                            logLevel: 3,
+                            // CRITICAL: Disable automatic text wrapping (Mermaid v10.1.0+)
+                            markdownAutoWrap: false,
+                            flowchart: { htmlLabels: true, useMaxWidth: true },
+                            sequence: { htmlLabels: false, useMaxWidth: true },
+                            gantt: { htmlLabels: false, useMaxWidth: true },
+                            themeVariables: {
+                                fontSize: '14px',
+                                fontFamily: 'arial, sans-serif'
+                            }
+                        });
+                        log('Mermaid initialized');
+                    } catch (error) {
+                        logError('Error initializing Mermaid:', error.message || error);
+                    }
+                }
+
+                if (libraries.markdownIt) {
                     window.md = markdownit({
                         html: true,
                         linkify: true,
                         typographer: true,
-                        highlight: function (str, lang) {
-                            if (lang && typeof hljs !== 'undefined' && hljs.getLanguage(lang)) {
-                                try {
-                                    return hljs.highlight(str, { language: lang }).value;
-                                } catch (__) {}
-                            }
-                            return '';
-                        }
+                        highlight: highlightCode
                     });
 
                     // Register the texmath plugin for LaTeX math rendering.
                     // This intercepts $, $$, \[...\], \(...\) at the tokenizer level
                     // BEFORE markdown-it's escape processing, so backslash-delimiters work.
-                    if (typeof texmath !== 'undefined' && typeof katex !== 'undefined') {
-                        window.md.use(texmath, {
-                            engine: katex,
-                            delimiters: ['dollars', 'brackets'],
-                            katexOptions: { throwOnError: false, errorColor: '#cc0000' }
-                        });
-                        log('markdown-it-texmath plugin registered (dollars + brackets delimiters)');
+                    if (libraries.texmath && libraries.katex) {
+                        try {
+                            window.md.use(texmath, {
+                                engine: katex,
+                                delimiters: ['dollars', 'brackets'],
+                                katexOptions: { throwOnError: false, errorColor: '#cc0000' }
+                            });
+                            log('markdown-it-texmath plugin registered (dollars + brackets delimiters)');
+                        } catch (error) {
+                            logWarn('markdown-it-texmath registration failed; math rendering disabled:', error.message || error);
+                        }
                     } else {
                         log('texmath or katex not available, math rendering disabled');
                     }
 
+                    window.md.use(sourceLinePlugin);
                     log('markdown-it initialized');
                 }
-                
-                // Notify host that we're ready
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({ type: 'ready' });
+
+                if (!libraries.mermaid && !libraries.markdownIt) {
+                    throw new Error('Neither Mermaid nor markdown-it could be loaded');
                 }
-                
-                const container = document.getElementById('content-container');
-                container.innerHTML = '<div style="color:#888;">Ready to render content</div>';
-                
+
+                installPreviewInteractions();
+                window.__rendererReady = true;
+
+                // Show the idle message unless a render already replaced the loading placeholder
+                const container = getContainer();
+                if (container.querySelector('#loading-placeholder')) {
+                    container.replaceChildren(createMessageNode('Ready to render content'));
+                }
+
+                // Notify host that we're ready (the host logs which Mermaid source/version loaded)
+                postToHost({
+                    type: 'ready',
+                    mermaidVersion: mermaidLoadInfo.version,
+                    mermaidSource: mermaidLoadInfo.source,
+                    libraries: libraries
+                });
             } catch (error) {
                 const errorMsg = `Initialization failed: ${error.message || error}`;
-                log(errorMsg);
-                document.getElementById('content-container').innerHTML = 
-                    `<div class="error">${errorMsg}</div>`;
+                logError(errorMsg);
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error';
+                errorDiv.textContent = errorMsg;
+                getContainer().replaceChildren(errorDiv);
+                postToHost({ type: 'initError', error: errorMsg });
             }
         }
 
@@ -706,209 +1293,100 @@
             return last;
         }
 
-        // Wrap a rendered SVG element with a hover toolbar for zoom and download actions
-        window.wrapDiagramWithToolbar = function(svgElement, mermaidSource) {
-            if (!svgElement || svgElement.tagName !== 'svg') return;
-
-            // Idempotent: skip if already wrapped
-            if (svgElement.parentElement && svgElement.parentElement.classList.contains('diagram-wrapper')) return;
-
-            var wrapper = document.createElement('div');
-            wrapper.className = 'diagram-wrapper';
-            if (mermaidSource) {
-                wrapper.dataset.mermaidSource = mermaidSource;
-            }
-
-            var toolbar = document.createElement('div');
-            toolbar.className = 'diagram-hover-toolbar';
-
-            var zoomBtn = document.createElement('button');
-            zoomBtn.textContent = '\uD83D\uDD0D'; // 🔍
-            zoomBtn.title = 'Zoom';
-            zoomBtn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage(JSON.stringify({
-                        type: 'diagramAction',
-                        action: 'zoom',
-                        svgContent: svgElement.outerHTML
-                    }));
-                }
-            });
-
-            var downloadBtn = document.createElement('button');
-            downloadBtn.textContent = '\uD83D\uDCE5'; // 📥
-            downloadBtn.title = 'Download PNG';
-            downloadBtn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage(JSON.stringify({
-                        type: 'diagramAction',
-                        action: 'downloadPng',
-                        svgContent: svgElement.outerHTML
-                    }));
-                }
-            });
-
-            var copyBtn = document.createElement('button');
-            copyBtn.textContent = '\uD83D\uDCCB'; // 📋
-            copyBtn.title = 'Copy as Image';
-            copyBtn.addEventListener('click', async function(e) {
-                e.stopPropagation();
-                var svgForClipboard = svgElement.outerHTML;
-
-                // Re-render with light theme if we have the source code
-                var source = wrapper.dataset.mermaidSource;
-                if (source && window.mermaid) {
-                    try {
-                        var savedInit = mermaid.mermaidAPI ? mermaid.mermaidAPI.getConfig() : null;
-                        mermaid.initialize({
-                            startOnLoad: false,
-                            securityLevel: 'loose',
-                            theme: 'default',
-                            logLevel: 1,
-                            markdownAutoWrap: false,
-                            flowchart: { htmlLabels: false },
-                            sequence: { htmlLabels: false },
-                            gantt: { htmlLabels: false },
-                            class: { htmlLabels: false },
-                            state: { htmlLabels: false }
-                        });
-                        var result = await mermaid.render('copy-export-' + Date.now(), source);
-                        svgForClipboard = result.svg;
-                        // Restore dark theme
-                        mermaid.initialize({
-                            startOnLoad: false,
-                            securityLevel: 'loose',
-                            theme: 'dark',
-                            logLevel: 3,
-                            markdownAutoWrap: false,
-                            flowchart: { htmlLabels: true, useMaxWidth: true, nodeSpacing: 80, rankSpacing: 80, padding: 20 },
-                            sequence: { htmlLabels: false },
-                            class: { htmlLabels: false },
-                            state: { htmlLabels: false }
-                        });
-                    } catch (err) {
-                        log('Light theme re-render failed, using current SVG:', err.message);
-                    }
-                }
-
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage(JSON.stringify({
-                        type: 'diagramAction',
-                        action: 'copyAsImage',
-                        svgContent: svgForClipboard
-                    }));
-                }
-            });
-
-            toolbar.appendChild(zoomBtn);
-            toolbar.appendChild(downloadBtn);
-            toolbar.appendChild(copyBtn);
-
-            svgElement.parentNode.insertBefore(wrapper, svgElement);
-            wrapper.appendChild(svgElement);
-            wrapper.appendChild(toolbar);
+        // ------------------------------------------------------------------
+        // Mermaid preview mode
+        // ------------------------------------------------------------------
+        // opts: { renderId, docId, lineMap, forceRenderAll } (all optional)
+        window.renderMermaid = function (content, theme = 'dark', opts = null) {
+            const request = normalizeRequest(opts);
+            supersedeOlderRenders(request.renderId);
+            return enqueueRender(() => renderMermaidNow(content, theme, request));
         };
 
-        // Render Mermaid diagram
-        window.renderMermaid = async function(content, theme = 'dark') {
-            const container = document.getElementById('content-container');
-            container.className = 'mermaid-mode';
-            
+        async function renderMermaidNow(content, theme, request) {
+            if (isStale(request.renderId)) return reportSuperseded(request);
+
             if (!content || !content.trim()) {
-                container.innerHTML = '<div style="color:#888;">No content to render</div>';
+                const empty = document.createElement('div');
+                empty.appendChild(createMessageNode('No content to render'));
+                swapContent(empty, 'mermaid-mode', request);
+                postToHost({ type: 'renderComplete', mode: 'mermaid', renderId: request.renderId, docId: request.docId });
                 return;
             }
-            
-            log('Rendering Mermaid diagram...');
-            container.innerHTML = '<div>Rendering diagram...</div>';
-            
-            const renderId = 'mermaid-diagram-' + Date.now();
+
+            const themeName = (theme || 'dark').toLowerCase();
             try {
-                // Re-initialize with better configuration
-                mermaid.initialize({
-                    startOnLoad: false,
-                    securityLevel: 'loose',
-                    theme: theme.toLowerCase(),
-                    logLevel: 3,
-                    // CRITICAL: Disable automatic text wrapping (Mermaid v10.1.0+)
-                    markdownAutoWrap: false,
-                    flowchart: { 
-                        htmlLabels: true, 
-                        useMaxWidth: true,
-                        // Remove wrappingWidth to prevent title wrapping
-                        // wrappingWidth: 300,  // REMOVED
-                        nodeSpacing: 80,
-                        rankSpacing: 80,
-                        padding: 20
-                    },
-                    sequence: { htmlLabels: false },
-                    gantt: { htmlLabels: false },
-                    class: { htmlLabels: false },
-                    state: { htmlLabels: false }
-                });
-                
-                log('Mermaid re-initialized for render');
-                
+                if (typeof mermaid === 'undefined') {
+                    throw new Error('Mermaid library is not available');
+                }
+
                 // Pre-process to escape special characters in node labels
                 const processedContent = window.preprocessMermaidCode(content);
-                const { svg } = await mermaid.render(renderId, processedContent);
-                
-                // Check if SVG contains foreignObject
-                if (svg.includes('<foreignObject')) {
-                    log('WARNING: SVG still contains foreignObject despite htmlLabels: false!');
-                    log('This may be a Mermaid.js version issue or theme override');
-                } else {
-                    log('SUCCESS: SVG does not contain foreignObject');
+                const cacheKey = 'preview|' + themeName + '|' + processedContent;
+                let svg = svgCache.get(cacheKey);
+                const fromCache = svg !== undefined;
+                if (!fromCache) {
+                    ensureMermaidConfig('preview', themeName);
+                    svg = await renderMermaidSvg(processedContent);
+                    svgCache.set(cacheKey, svg);
+                    if (isStale(request.renderId)) return reportSuperseded(request);
                 }
-                
-                container.innerHTML = svg;
-                
-                // Wrap the rendered SVG with hover toolbar
-                var svgEl = container.querySelector('svg');
-                if (svgEl) {
-                    window.wrapDiagramWithToolbar(svgEl, processedContent);
+
+                const root = document.createElement('div');
+                root.innerHTML = svg;
+                const svgElement = root.querySelector('svg');
+                if (svgElement) {
+                    window.wrapDiagramWithToolbar(svgElement, processedContent);
+                    applyDiagramLineMap(svgElement, request.lineMap);
                 }
-                
-                log('Mermaid diagram rendered successfully');
-                
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'renderComplete',
-                        mode: 'mermaid',
-                        hasForeignObject: svg.includes('<foreignObject')
-                    });
-                }
+                swapContent(root, 'mermaid-mode', request);
+
+                postToHost({
+                    type: 'renderComplete',
+                    mode: 'mermaid',
+                    renderId: request.renderId,
+                    docId: request.docId,
+                    cached: fromCache,
+                    hasForeignObject: svg.includes('<foreignObject')
+                });
             } catch (error) {
+                if (isStale(request.renderId)) return reportSuperseded(request);
+
                 const errorMsg = `Mermaid rendering failed: ${error.message || error}`;
                 log(errorMsg);
-                
-                // Clean up Mermaid's error SVGs injected into the DOM on failure
-                const errorSvg = document.getElementById('d' + renderId);
-                if (errorSvg) errorSvg.remove();
-                document.querySelectorAll('svg[id^="dmermaid-diagram-"]').forEach(el => el.remove());
-                
-                container.innerHTML = `<div class="error">${errorMsg}</div>`;
-                
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'renderError',
-                        error: error.message
-                    });
+                showMermaidError(errorMsg, request);
+                postToHost({
+                    type: 'renderError',
+                    error: error.message || String(error),
+                    renderId: request.renderId,
+                    docId: request.docId
+                });
+            }
+        }
+
+        // Shows the error above the last good diagram (dimmed) while the user is mid-edit.
+        function showMermaidError(message, request) {
+            const container = getContainer();
+            const root = document.createElement('div');
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error';
+            errorDiv.textContent = message;
+            root.appendChild(errorDiv);
+
+            const sameDocument = request.docId === null || request.docId === renderState.currentDocId;
+            if (sameDocument && container.classList.contains('mermaid-mode')) {
+                const previous = container.querySelector(':scope > .diagram-wrapper');
+                if (previous) {
+                    previous.classList.add('render-stale');
+                    root.appendChild(previous);
                 }
             }
-        };
-        
-        // DISABLED: Let Mermaid handle all text layout naturally
-        // The previous fix was causing unnecessary text wrapping
-        function fixSubgraphTitleOverflow(container) {
-            // Do nothing - Mermaid handles text layout correctly by default
-            log('fixSubgraphTitleOverflow: DISABLED - letting Mermaid handle text layout');
+            swapContent(root, 'mermaid-mode', request);
         }
-        
-        // REMOVED: splitTextForDisplay function - no longer needed
-        // Mermaid handles text layout correctly by default
+
+        // DISABLED: Let Mermaid handle all text layout naturally.
+        // fixSubgraphTitleOverflow / splitTextForDisplay were removed — Mermaid handles text
+        // layout correctly by default.
 
         // Update style settings dynamically
         window.updateStyleSettings = function(settings) {
@@ -922,7 +1400,7 @@
                 if (settings.codeFontSize) root.style.setProperty('--md-code-font-size', settings.codeFontSize + 'px');
                 log('Style settings updated');
             } catch (error) {
-                log('Error updating style settings:', error.message);
+                logWarn('Error updating style settings:', error.message);
             }
         };
 
@@ -931,7 +1409,7 @@
             if (!imagePath || imagePath.startsWith('http://') || imagePath.startsWith('https://') || imagePath.startsWith('data:')) {
                 return imagePath;
             }
-            
+
             try {
                 // Handle relative paths
                 if (baseFilePath && !imagePath.startsWith('/')) {
@@ -939,15 +1417,15 @@
                     const resolvedPath = basePath + '\\' + imagePath.replace(/\//g, '\\');
                     return 'file:///' + resolvedPath.replace(/\\/g, '/');
                 }
-                
+
                 // Handle absolute paths
                 if (imagePath.match(/^[a-zA-Z]:\\/)) {
                     return 'file:///' + imagePath.replace(/\\/g, '/');
                 }
-                
+
                 return imagePath;
             } catch (error) {
-                log('Error resolving image path:', error.message);
+                logWarn('Error resolving image path:', error.message);
                 return imagePath;
             }
         };
@@ -979,319 +1457,404 @@
                 log('Math typesetting complete');
             } catch (error) {
                 // A KaTeX failure must never abort the preview
-                log('Math typesetting failed:', error.message || error);
+                logWarn('Math typesetting failed:', error.message || error);
             }
         };
 
-        // Render Markdown content
-        window.renderMarkdown = async function(content, enableMermaid = true, theme = 'dark', styleSettings = null, baseFilePath = '') {
-            const container = document.getElementById('content-container');
-            container.className = 'markdown-mode';
-            
-            if (!content || !content.trim()) {
-                container.innerHTML = '<div style="color:#888;">No content to render</div>';
+        // ------------------------------------------------------------------
+        // Markdown mode
+        // ------------------------------------------------------------------
+        // Diagrams rendered before the swap when there is no layout to estimate visibility from.
+        const EAGER_DIAGRAM_LIMIT = 3;
+        // Off-screen distance (px) at which deferred diagrams start rendering.
+        const DEFERRED_ROOT_MARGIN = '800px 0px';
+        const DEFAULT_PLACEHOLDER_HEIGHT = 200;
+        let deferredObserver = null;
+
+        // Convert non-standard block math (`[` line, LaTeX, `]` line) to $$...$$ for texmath,
+        // padding with newlines so every following source line keeps its line number.
+        function preprocessMarkdownMath(content) {
+            const countNewlines = (text) => {
+                let count = 0;
+                for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) count++;
+                return count;
+            };
+            return content.replace(/^\[\s*\n([\s\S]*?)\n\s*\]\s*$/gm, function (match, inner) {
+                const replacement = '$$' + inner.trim() + '$$';
+                const removed = countNewlines(match) - countNewlines(replacement);
+                return removed > 0 ? replacement + '\n'.repeat(removed) : replacement;
+            });
+        }
+
+        function collectMermaidJobs(root, themeName, request) {
+            const jobs = [];
+            const blocks = root.querySelectorAll('code.language-mermaid');
+            for (let i = 0; i < blocks.length; i++) {
+                const block = blocks[i];
+                const pre = block.parentElement && block.parentElement.tagName === 'PRE' ? block.parentElement : block;
+                const line = parseInt(block.getAttribute('data-line'), 10) || 0;
+                const lineEnd = parseInt(block.getAttribute('data-line-end'), 10) || 0;
+                const processedCode = window.preprocessMermaidCode(block.textContent);
+                const cacheKey = 'embedded|' + themeName + '|' + processedCode;
+
+                const placeholder = document.createElement('div');
+                placeholder.className = 'mermaid-pending';
+                placeholder.textContent = 'Diagram will render when scrolled into view';
+                placeholder.style.minHeight = (diagramHeights.get(cacheKey) || DEFAULT_PLACEHOLDER_HEIGHT) + 'px';
+                if (line > 0) placeholder.setAttribute('data-line', String(line));
+                pre.replaceWith(placeholder);
+
+                const job = {
+                    placeholder: placeholder,
+                    processedCode: processedCode,
+                    cacheKey: cacheKey,
+                    theme: themeName,
+                    line: line,
+                    lineItems: request.lineMap.filter(item => item && item.line > line && (lineEnd === 0 || item.line < lineEnd)),
+                    generation: -1,
+                    done: false
+                };
+
+                // Cache hit: fill synchronously, before the swap
+                const cached = svgCache.get(cacheKey);
+                if (cached !== undefined) fillDiagram(job, cached);
+                jobs.push(job);
+            }
+            return jobs;
+        }
+
+        function fillDiagram(job, svg) {
+            job.done = true;
+            const div = document.createElement('div');
+            div.innerHTML = svg;
+            div.style.textAlign = 'center';
+            div.style.margin = '20px 0';
+            if (job.line > 0) div.setAttribute('data-line', String(job.line));
+            job.placeholder.replaceWith(div);
+
+            // Wrap the rendered SVG with hover toolbar and tag its nodes with source lines
+            const embeddedSvg = div.querySelector('svg');
+            if (embeddedSvg) {
+                window.wrapDiagramWithToolbar(embeddedSvg, job.processedCode);
+                applyDiagramLineMap(embeddedSvg, job.lineItems);
+            }
+            if (div.isConnected) {
+                diagramHeights.set(job.cacheKey, div.offsetHeight);
+            }
+        }
+
+        function fillDiagramError(job, error) {
+            job.done = true;
+            // Show a compact inline error instead of Mermaid's large error graphic
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'error';
+            errorDiv.textContent = `Mermaid diagram error: ${error.message || error}`;
+            if (job.line > 0) errorDiv.setAttribute('data-line', String(job.line));
+            job.placeholder.replaceWith(errorDiv);
+        }
+
+        // Renders one embedded diagram. Must run inside the render queue.
+        async function renderDiagramJob(job) {
+            if (job.done) return;
+            job.done = true;   // claim the job so it never renders twice
+            try {
+                let svg = svgCache.get(job.cacheKey);
+                if (svg === undefined) {
+                    ensureMermaidConfig('embedded', job.theme);
+                    const rawSvg = await renderMermaidSvg(job.processedCode);
+                    // Fix z-order to ensure text labels appear above lines
+                    svg = window.fixSvgZOrder(rawSvg, job.theme);
+                    svgCache.set(job.cacheKey, svg);
+                }
+                fillDiagram(job, svg);
+            } catch (error) {
+                log('Failed to render Mermaid block:', error.message || error);
+                fillDiagramError(job, error);
+            }
+        }
+
+        // Chooses which uncached diagrams to render before swapping the new content in:
+        // all of them for small documents or forced (export/print) renders; otherwise those
+        // near the viewport in the current layout, or the first few on a fresh document.
+        function selectEagerJobs(jobs, request) {
+            const pending = jobs.filter(job => !job.done);
+            if (request.forceRenderAll || typeof IntersectionObserver === 'undefined' || pending.length <= EAGER_DIAGRAM_LIMIT) {
+                return pending;
+            }
+
+            const sameDocument = request.docId === null || request.docId === renderState.currentDocId;
+            const container = getContainer();
+            if (sameDocument && container.classList.contains('markdown-mode')) {
+                const viewTop = window.scrollY - window.innerHeight;
+                const viewBottom = window.scrollY + 2 * window.innerHeight;
+                const nearViewport = pending.filter(job => {
+                    const top = estimateTopForLine(job.line);
+                    return top !== null && top >= viewTop && top <= viewBottom;
+                });
+                if (nearViewport.length > 0 || getLineIndex().length > 0) return nearViewport;
+            }
+            return pending.slice(0, EAGER_DIAGRAM_LIMIT);
+        }
+
+        function disconnectDeferredObserver() {
+            if (deferredObserver) {
+                deferredObserver.disconnect();
+                deferredObserver = null;
+            }
+        }
+
+        function scheduleDeferredJob(job, request) {
+            return enqueueRender(async () => {
+                // Content was replaced or a newer render is pending: drop this job
+                if (job.done || job.generation !== renderState.generation || isStale(request.renderId)) return;
+                await renderDiagramJob(job);
+                invalidateLineIndex();
+            });
+        }
+
+        function observeDeferredJobs(jobs, request) {
+            const generation = renderState.generation;
+            renderState.pendingJobs = jobs;
+            jobs.forEach(job => { job.generation = generation; });
+
+            if (typeof IntersectionObserver === 'undefined') {
+                jobs.forEach(job => scheduleDeferredJob(job, request));
                 return;
             }
-            
-            log('Rendering Markdown content...');
-            
+
+            const jobByPlaceholder = new Map(jobs.map(job => [job.placeholder, job]));
+            const observer = new IntersectionObserver((entries) => {
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    observer.unobserve(entry.target);
+                    const job = jobByPlaceholder.get(entry.target);
+                    if (job) scheduleDeferredJob(job, request);
+                }
+            }, { rootMargin: DEFERRED_ROOT_MARGIN });
+
+            jobs.forEach(job => observer.observe(job.placeholder));
+            deferredObserver = observer;
+        }
+
+        // Renders every deferred diagram (export/print). Resolves true when done; when a
+        // requestId is given, also notifies the host with an 'allDiagramsRendered' message.
+        window.renderAllPendingDiagrams = function (requestId) {
+            const done = enqueueRender(async () => {
+                const generation = renderState.generation;
+                const jobs = renderState.pendingJobs.filter(job => !job.done);
+                for (const job of jobs) {
+                    if (generation !== renderState.generation) break;
+                    await renderDiagramJob(job);
+                }
+                if (generation === renderState.generation) {
+                    disconnectDeferredObserver();
+                    renderState.pendingJobs = [];
+                }
+                invalidateLineIndex();
+            }).then(() => true, (error) => {
+                logWarn('Rendering pending diagrams failed:', error.message || error);
+                return false;
+            });
+
+            if (requestId !== undefined && requestId !== null) {
+                done.then(success => postToHost({ type: 'allDiagramsRendered', requestId: requestId, success: success }));
+            }
+            return done;
+        };
+
+        // opts: { renderId, docId, lineMap, forceRenderAll } (all optional)
+        window.renderMarkdown = function (content, enableMermaid = true, theme = 'dark', styleSettings = null, baseFilePath = '', opts = null) {
+            const request = normalizeRequest(opts);
+            supersedeOlderRenders(request.renderId);
+            return enqueueRender(() => renderMarkdownNow(content, enableMermaid, theme, styleSettings, baseFilePath, request));
+        };
+
+        async function renderMarkdownNow(content, enableMermaid, theme, styleSettings, baseFilePath, request) {
+            if (isStale(request.renderId)) return reportSuperseded(request);
+
+            if (!content || !content.trim()) {
+                const empty = document.createElement('div');
+                empty.appendChild(createMessageNode('No content to render'));
+                swapContent(empty, 'markdown-mode', request);
+                postToHost({ type: 'renderComplete', mode: 'markdown', renderId: request.renderId, docId: request.docId });
+                return;
+            }
+
             try {
+                if (!window.md) {
+                    throw new Error('markdown-it library is not available');
+                }
+
+                const themeName = (theme || 'dark').toLowerCase();
+
                 // Update theme
-                document.body.className = theme.toLowerCase() === 'light' ? 'light-theme' : '';
-                
+                document.body.className = themeName === 'light' ? 'light-theme' : '';
+
                 // Update style settings if provided
                 if (styleSettings) {
                     window.updateStyleSettings(styleSettings);
                 }
-                
-                // Render Markdown to HTML (math is handled by the texmath plugin at tokenizer level)
-                // Pre-process: convert non-standard block math delimiters to $$ so texmath handles them.
-                // The source uses [ on its own line, LaTeX content, ] on its own line.
-                // Convert to $$...$$ which texmath recognizes as display math.
-                var processedContent = content.replace(/^\[\s*\n([\s\S]*?)\n\s*\]\s*$/gm, function(_, inner) {
-                    return '$$' + inner.trim() + '$$';
-                });
-                const html = window.md.render(processedContent);
-                container.innerHTML = `<div class="markdown-body">${html}</div>`;
-                
+
+                // Render Markdown to HTML (math is handled by the texmath plugin at tokenizer
+                // level; data-line attributes come from the source_line_attributes rule)
+                const html = window.md.render(preprocessMarkdownMath(content));
+                const root = document.createElement('div');
+                root.innerHTML = `<div class="markdown-body">${html}</div>`;
+
                 // Resolve local image paths
                 if (baseFilePath) {
-                    const images = container.querySelectorAll('img');
-                    images.forEach(img => {
+                    root.querySelectorAll('img').forEach(img => {
                         const originalSrc = img.getAttribute('src');
                         const resolvedSrc = window.resolveImagePath(originalSrc, baseFilePath);
                         if (resolvedSrc !== originalSrc) {
                             img.setAttribute('src', resolvedSrc);
-                            log(`Resolved image: ${originalSrc} -> ${resolvedSrc}`);
                         }
                     });
                 }
-                
-                // Render embedded Mermaid diagrams if enabled
-                if (enableMermaid) {
-                    const mermaidBlocks = container.querySelectorAll('code.language-mermaid');
-                    
-                    if (mermaidBlocks.length > 0) {
-                        log(`Found ${mermaidBlocks.length} Mermaid code blocks`);
-                        
-                        // Update Mermaid theme
-                        if (mermaid.initialize) {
-                            mermaid.initialize({
-                                startOnLoad: false,
-                                securityLevel: 'loose',
-                                theme: theme.toLowerCase(),
-                                logLevel: 1,
-                                // CRITICAL: Disable automatic text wrapping
-                                markdownAutoWrap: false,
-                                // Disable HTML labels to avoid foreignObject issues
-                                flowchart: { htmlLabels: false },
-                                sequence: { htmlLabels: false },
-                                gantt: { htmlLabels: false },
-                                journey: { htmlLabels: false },
-                                timeline: { htmlLabels: false },
-                                class: { htmlLabels: false },
-                                state: { htmlLabels: false },
-                                er: { htmlLabels: false },
-                                pie: { htmlLabels: false }
-                            });
-                        }
-                        
-                        for (let i = 0; i < mermaidBlocks.length; i++) {
-                            const block = mermaidBlocks[i];
-                            const code = block.textContent;
-                            const renderId = `mermaid-${i}-${Date.now()}`;
-                            
-                            try {
-                                // Pre-process to escape special characters in node labels
-                                const processedCode = window.preprocessMermaidCode(code);
-                                const { svg } = await mermaid.render(renderId, processedCode);
-                                
-                                // Fix z-order to ensure text labels appear above lines
-                                const fixedSvg = window.fixSvgZOrder(svg, theme);
-                                
-                                const div = document.createElement('div');
-                                div.innerHTML = fixedSvg;
-                                div.style.textAlign = 'center';
-                                div.style.margin = '20px 0';
-                                
-                                // Apply subgraph title fix to embedded diagrams
-                                fixSubgraphTitleOverflow(div);
-                                
-                                block.parentElement.replaceWith(div);
-                                
-                                // Wrap the rendered SVG with hover toolbar
-                                var embeddedSvg = div.querySelector('svg');
-                                if (embeddedSvg) {
-                                    window.wrapDiagramWithToolbar(embeddedSvg, processedCode);
-                                }
-                            } catch (error) {
-                                log(`Failed to render Mermaid block ${i}:`, error.message);
-                                
-                                // Clean up Mermaid's error SVGs that it injects into the DOM on failure
-                                const errorSvg = document.getElementById('d' + renderId);
-                                if (errorSvg) errorSvg.remove();
-                                // Also remove any orphaned error SVGs by Mermaid
-                                document.querySelectorAll(`svg[id="${renderId}"]`).forEach(el => el.remove());
-                                document.querySelectorAll(`div[id="${renderId}"]`).forEach(el => el.remove());
-                                
-                                // Show a compact inline error instead of Mermaid's large error graphic
-                                const errorDiv = document.createElement('div');
-                                errorDiv.className = 'error';
-                                errorDiv.textContent = `Mermaid diagram error: ${error.message}`;
-                                block.parentElement.replaceWith(errorDiv);
-                            }
-                        }
+
+                // Embedded Mermaid diagrams: cached ones are filled immediately, visible ones
+                // render before the swap, far off-screen ones are deferred.
+                let jobs = [];
+                if (enableMermaid && typeof mermaid !== 'undefined') {
+                    jobs = collectMermaidJobs(root, themeName, request);
+                    const eagerJobs = selectEagerJobs(jobs, request);
+                    for (const job of eagerJobs) {
+                        await renderDiagramJob(job);
+                        if (isStale(request.renderId)) return reportSuperseded(request);
                     }
                 }
-                
-                // Math is rendered by the texmath plugin during md.render() above,
-                // so no post-render math pass is needed.
-                
-                log('Markdown rendered successfully');
-                
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'renderComplete',
-                        mode: 'markdown'
-                    });
+
+                swapContent(root, 'markdown-mode', request);
+
+                const deferredJobs = jobs.filter(job => !job.done);
+                if (deferredJobs.length > 0) {
+                    observeDeferredJobs(deferredJobs, request);
                 }
+
+                postToHost({
+                    type: 'renderComplete',
+                    mode: 'markdown',
+                    renderId: request.renderId,
+                    docId: request.docId,
+                    diagrams: jobs.length,
+                    deferredDiagrams: deferredJobs.length
+                });
             } catch (error) {
+                if (isStale(request.renderId)) return reportSuperseded(request);
+
                 const errorMsg = `Markdown rendering failed: ${error.message || error}`;
-                log(errorMsg);
-                container.innerHTML = `<div class="error">${errorMsg}</div>`;
-                
-                if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage({
-                        type: 'renderError',
-                        error: error.message
-                    });
-                }
+                logError(errorMsg);
+                const root = document.createElement('div');
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'error';
+                errorDiv.textContent = errorMsg;
+                root.appendChild(errorDiv);
+                swapContent(root, 'markdown-mode', request);
+
+                postToHost({
+                    type: 'renderError',
+                    error: error.message || String(error),
+                    renderId: request.renderId,
+                    docId: request.docId
+                });
             }
-        };
+        }
 
         // Unified rendering function
-        window.renderContent = async function(content, mode, enableMermaid = true, theme = 'dark', styleSettings = null, baseFilePath = '') {
+        window.renderContent = function (content, mode, enableMermaid = true, theme = 'dark', styleSettings = null, baseFilePath = '', opts = null) {
             log(`Rendering content in ${mode} mode`);
-            
+
             if (mode === 'mermaid') {
-                await window.renderMermaid(content, theme);
+                return window.renderMermaid(content, theme, opts);
             } else if (mode === 'markdown') {
-                await window.renderMarkdown(content, enableMermaid, theme, styleSettings, baseFilePath);
-            } else {
-                log(`Unknown rendering mode: ${mode}`);
+                return window.renderMarkdown(content, enableMermaid, theme, styleSettings, baseFilePath, opts);
             }
+            logWarn(`Unknown rendering mode: ${mode}`);
+            return Promise.resolve();
         };
 
         // Fix SVG z-order to ensure text labels appear above lines
         window.fixSvgZOrder = function(svgString, theme = 'dark') {
             try {
-                log('=== Fixing SVG z-order and edge label backgrounds ===');
-                log('Theme:', theme);
-                log('SVG length:', svgString.length);
-                
                 // Parse the SVG string into a DOM
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(svgString, 'image/svg+xml');
                 const svg = doc.querySelector('svg');
-                
+
                 if (!svg) {
-                    log('ERROR: No SVG element found, returning original');
+                    logWarn('fixSvgZOrder: no SVG element found, returning original');
                     return svgString;
                 }
-                
+
                 // Determine background color based on theme
                 const bgColor = theme === 'light' ? '#ffffff' : '#222222';
-                log('Using background color:', bgColor);
-                
-                // Log SVG structure for debugging
-                const allGroups = svg.querySelectorAll('g');
-                log(`Total groups in SVG: ${allGroups.length}`);
-                allGroups.forEach((g, i) => {
-                    const className = g.getAttribute('class') || '(no class)';
-                    const id = g.getAttribute('id') || '(no id)';
-                    log(`  Group ${i}: class="${className}", id="${id}"`);
-                });
-                
+
                 // Step 1: Fix edge label backgrounds
-                const edgeLabelGroups = svg.querySelectorAll('g.edgeLabel');
-                log(`Found ${edgeLabelGroups.length} edge label groups`);
-                
-                let labelsFixed = 0;
-                
-                edgeLabelGroups.forEach((edgeLabelGroup, index) => {
+                svg.querySelectorAll('g.edgeLabel').forEach((edgeLabelGroup) => {
                     // Find the rect inside the label group
                     const rect = edgeLabelGroup.querySelector('rect');
                     const text = edgeLabelGroup.querySelector('text');
-                    
-                    log(`  Label ${index}: rect=${!!rect}, text=${!!text}`);
-                    
+
                     if (rect && text) {
                         // Set the rect to have a solid background
                         rect.setAttribute('fill', bgColor);
                         rect.setAttribute('fill-opacity', '1.0');
                         rect.setAttribute('stroke', '#666');
                         rect.setAttribute('stroke-width', '1');
-                        
+
                         // Add a small padding by expanding the rect
                         const x = parseFloat(rect.getAttribute('x') || '0');
                         const y = parseFloat(rect.getAttribute('y') || '0');
                         const width = parseFloat(rect.getAttribute('width') || '0');
                         const height = parseFloat(rect.getAttribute('height') || '0');
-                        
-                        log(`  Label ${index} original rect: x=${x}, y=${y}, w=${width}, h=${height}`);
-                        
+
                         const padding = 4;
                         rect.setAttribute('x', (x - padding).toString());
                         rect.setAttribute('y', (y - padding).toString());
                         rect.setAttribute('width', (width + padding * 2).toString());
                         rect.setAttribute('height', (height + padding * 2).toString());
-                        
-                        labelsFixed++;
                     }
                 });
-                
-                log(`Fixed ${labelsFixed} edge label backgrounds`);
-                
+
                 // Step 2: Fix z-order by moving ALL label-related elements to the end
-                // Strategy: Find all groups and move labels/nodes to the end
-                
                 // Get the root group or SVG element to work with
                 const rootElement = svg.querySelector('g') || svg;
-                log(`Working with root element: ${rootElement.tagName}`);
-                
-                // Collect all elements that should be on top
-                const elementsToMoveToTop = [];
-                
-                // Find all edge paths first (these should stay at the bottom)
-                const edgePaths = Array.from(rootElement.querySelectorAll('g.edgePath, path.edge, path[class*="edge"]'));
-                log(`Found ${edgePaths.length} edge paths (will stay at bottom)`);
-                
-                // Find all label elements (these should be on top)
+
+                // Find all label elements (these should be on top); edge paths stay at the bottom
                 const edgeLabels = Array.from(rootElement.querySelectorAll('g.edgeLabel'));
                 const nodeLabels = Array.from(rootElement.querySelectorAll('g.nodeLabel, g.label'));
                 const nodes = Array.from(rootElement.querySelectorAll('g.node'));
-                
-                log(`Found elements to move to top:`);
-                log(`  - ${edgeLabels.length} edge labels`);
-                log(`  - ${nodeLabels.length} node labels`);
-                log(`  - ${nodes.length} nodes`);
-                
-                // Combine all elements that should be on top
-                elementsToMoveToTop.push(...edgeLabels, ...nodeLabels, ...nodes);
-                
-                // Remove duplicates
-                const uniqueElements = [...new Set(elementsToMoveToTop)];
-                log(`Total unique elements to reorder: ${uniqueElements.length}`);
-                
+
+                // Combine all elements that should be on top, removing duplicates
+                const uniqueElements = [...new Set([...edgeLabels, ...nodeLabels, ...nodes])];
+
                 if (uniqueElements.length > 0) {
                     // Move each element to the end of its parent
-                    let movedCount = 0;
-                    uniqueElements.forEach((element, index) => {
+                    uniqueElements.forEach((element) => {
                         const parent = element.parentNode;
                         if (parent) {
-                            log(`  Moving element ${index}: ${element.tagName}.${element.getAttribute('class') || '(no class)'}`);
                             parent.removeChild(element);
                             parent.appendChild(element);
-                            movedCount++;
                         }
                     });
-                    log(`Successfully moved ${movedCount} elements to top`);
                 } else {
-                    log('WARNING: No elements found to reorder - SVG structure may be different than expected');
-                    log('Attempting alternative approach...');
-                    
-                    // Alternative: Look for any text elements and move them to the end
-                    const allTextElements = Array.from(svg.querySelectorAll('text'));
-                    log(`Found ${allTextElements.length} text elements`);
-                    
-                    if (allTextElements.length > 0) {
-                        allTextElements.forEach((textEl, index) => {
-                            const parent = textEl.parentNode;
-                            if (parent && parent.tagName === 'g') {
-                                // Move the parent group to the end
-                                const grandParent = parent.parentNode;
-                                if (grandParent) {
-                                    log(`  Moving text parent group ${index}`);
-                                    grandParent.removeChild(parent);
-                                    grandParent.appendChild(parent);
-                                }
+                    // Alternative: Look for any text elements and move their parent groups to the end
+                    svg.querySelectorAll('text').forEach((textEl) => {
+                        const parent = textEl.parentNode;
+                        if (parent && parent.tagName === 'g') {
+                            const grandParent = parent.parentNode;
+                            if (grandParent) {
+                                grandParent.removeChild(parent);
+                                grandParent.appendChild(parent);
                             }
-                        });
-                        log('Moved text element parent groups to top');
-                    }
+                        }
+                    });
                 }
-                
+
                 // Serialize back to string
-                const serializer = new XMLSerializer();
-                const fixedSvg = serializer.serializeToString(svg);
-                
-                log('=== SVG processing completed ===');
-                log('Fixed SVG length:', fixedSvg.length);
-                
-                return fixedSvg;
+                return new XMLSerializer().serializeToString(svg);
             } catch (error) {
-                log('ERROR fixing SVG:', error.message);
-                log('Stack trace:', error.stack);
+                logWarn('Error fixing SVG z-order:', error.message);
                 return svgString; // Return original on error
             }
         };
@@ -1302,9 +1865,9 @@
             if (window._exportSvg) {
                 return window._exportSvg;
             }
-            
+
             // Otherwise get the current SVG from the container
-            const container = document.getElementById('content-container');
+            const container = getContainer();
             const svg = container.querySelector('svg');
             return svg ? svg.outerHTML : '';
         };
@@ -1318,7 +1881,7 @@
             log('Rendering math expression for export...');
 
             if (typeof katex === 'undefined') {
-                log('KaTeX not available, skipping math export rendering');
+                logWarn('KaTeX not available, skipping math export rendering');
                 return; // KaTeX not loaded
             }
 
@@ -1369,78 +1932,47 @@
                 // and the preview re-renders normally.
             } catch (error) {
                 // A KaTeX failure must never abort the export; the host falls back to text.
-                log('Math export rendering failed:', error.message || error);
+                logWarn('Math export rendering failed:', error.message || error);
             }
         };
 
         // Clean up the math export container after all expressions have been captured.
         window.cleanupMathExport = function() {
-            var container = document.getElementById('math-export-container');
+            const container = document.getElementById('math-export-container');
             if (container) {
                 container.remove();
                 log('Math export container removed');
             }
         };
 
-        // Render Mermaid for export without affecting current preview
-        window.renderMermaidForExport = async function(content, theme = 'light') {
+        // Render Mermaid for export without affecting the current preview. Runs through the
+        // render queue (so it never interleaves with a preview render) and leaves the DOM alone.
+        window.renderMermaidForExport = function (content, theme = 'light') {
             log('Rendering Mermaid diagram for export...');
-            
-            try {
-                // Store current container content
-                const container = document.getElementById('content-container');
-                const originalContent = container.innerHTML;
-                const originalClassName = container.className;
-                
-                // Temporarily switch to mermaid mode for rendering
-                container.className = 'mermaid-mode';
-                container.innerHTML = '<div>Rendering for export...</div>';
-                
-                // Update theme for export rendering
-                if (mermaid.initialize) {
-                    mermaid.initialize({
-                        startOnLoad: false,
-                        securityLevel: 'loose',
-                        theme: theme.toLowerCase(),
-                        logLevel: 1,
-                        // CRITICAL: Disable automatic text wrapping
-                        markdownAutoWrap: false,
-                        // Disable HTML labels to avoid foreignObject issues during export
-                        flowchart: { htmlLabels: false },
-                        sequence: { htmlLabels: false },
-                        gantt: { htmlLabels: false },
-                        journey: { htmlLabels: false },
-                        timeline: { htmlLabels: false },
-                        class: { htmlLabels: false },
-                        state: { htmlLabels: false },
-                        er: { htmlLabels: false },
-                        pie: { htmlLabels: false }
-                    });
+            const themeName = (theme || 'light').toLowerCase();
+
+            return enqueueRender(async () => {
+                try {
+                    if (typeof mermaid === 'undefined') {
+                        throw new Error('Mermaid library is not available');
+                    }
+                    ensureMermaidConfig('embedded', themeName);
+
+                    const processedContent = window.preprocessMermaidCode(content);
+                    const svg = await renderMermaidSvg(processedContent);
+
+                    // Fix z-order to ensure text labels appear above lines, and store the
+                    // fixed SVG for retrieval
+                    window._exportSvg = window.fixSvgZOrder(svg, themeName);
+
+                    log('Mermaid diagram rendered for export successfully');
+                    return svg;
+                } catch (error) {
+                    logWarn(`Mermaid export rendering failed: ${error.message || error}`);
+                    window._exportSvg = '';
+                    throw error;
                 }
-                
-                // Render the diagram
-                const processedContent = window.preprocessMermaidCode(content);
-                const { svg } = await mermaid.render('export-diagram-' + Date.now(), processedContent);
-                
-                // Fix z-order to ensure text labels appear above lines
-                const fixedSvg = window.fixSvgZOrder(svg, theme);
-                
-                // Store the fixed SVG for retrieval
-                window._exportSvg = fixedSvg;
-                
-                // Restore original content immediately
-                container.innerHTML = originalContent;
-                container.className = originalClassName;
-                
-                log('Mermaid diagram rendered for export successfully');
-                
-                return svg;
-            } catch (error) {
-                const errorMsg = `Mermaid export rendering failed: ${error.message || error}`;
-                log(errorMsg);
-                window._exportSvg = '';
-                throw error;
-            }
+            });
         };
 
         // Start initialization

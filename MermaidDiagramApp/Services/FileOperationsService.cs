@@ -122,6 +122,30 @@ namespace MermaidDiagramApp.Services
         }
 
         /// <inheritdoc />
+        public Task AddRecentFileAsync(string filePath)
+        {
+            return _recentFilesService.AddRecentFileAsync(filePath);
+        }
+
+        /// <inheritdoc />
+        public Task RemoveRecentFileAsync(string filePath)
+        {
+            return _recentFilesService.RemoveRecentFileAsync(filePath);
+        }
+
+        /// <inheritdoc />
+        public Task ClearRecentFilesAsync()
+        {
+            return _recentFilesService.ClearRecentFilesAsync();
+        }
+
+        /// <inheritdoc />
+        public Task<int> CleanupRecentFilesAsync()
+        {
+            return _recentFilesService.CleanupRecentFilesAsync();
+        }
+
+        /// <inheritdoc />
         public string GetWindowTitle(string? filePath)
         {
             if (!string.IsNullOrEmpty(filePath))
