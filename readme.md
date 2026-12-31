@@ -14,6 +14,31 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## Opening .md Files from Explorer
+
+`MermaidDiagramApp.exe` accepts files on the command line and opens each one in a tab:
+
+```powershell
+MermaidDiagramApp.exe "C:\Docs\My Notes.md" .\other.md   # relative paths use the current directory
+MermaidDiagramApp.exe --new-window README.md              # skip forwarding to a running instance
+```
+
+If the app is already running, files are forwarded to the existing window (new tab, window brought to the front).
+
+To make double-clicking a `.md` file open it in the app (per-user, no admin needed):
+
+```powershell
+# From the portable folder (or scripts\ in the repo); add -ExePath if the exe is elsewhere
+powershell -ExecutionPolicy Bypass -File .\register-md-association.ps1 [-IncludeMarkdownExtension] [-WhatIf]
+# Undo (restores the previous .md default if one was saved)
+powershell -ExecutionPolicy Bypass -File .\unregister-md-association.ps1
+```
+
+If another app is already your chosen `.md` default, Windows protects that choice: do a one-time
+**Open with > Choose another app > Mermaid Diagram App > Always** (the script explains this and can open
+Settings > Default apps with `-OpenDefaultAppsSettings`). The Inno Setup installer offers the same
+association as an optional "Associate .md files" task.
+
 ## Product Backlog
 
 ### Epic 1: Core Application Infrastructure

@@ -14,6 +14,8 @@
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
+; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).
+#define MyProgId "MermaidDiagram.Markdown"
 ; Folder that contains the published portable build (the output of build-portable.ps1).
 #define SourceDir "D:\Tools\MermaidDiagram"
 
@@ -38,12 +40,15 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=
+; Refresh Explorer after (un)registering the .md association.
+ChangesAssociations=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; GroupDescription: "File associations:"
 
 [Files]
 ; Recursively include the entire published portable build.
@@ -56,9 +61,48 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 ; Desktop shortcut (optional task)
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; .md file association (optional "associatemd" task). HKA resolves to HKCU for the default
+; per-user install (and HKLM if the user chooses an all-users install).
+; ProgId
+Root: HKA; Subkey: "Software\Classes\{#MyProgId}"; ValueType: string; ValueName: ""; ValueData: "Markdown Document"; Flags: uninsdeletekey; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\{#MyProgId}"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "Markdown Document"; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\{#MyProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\{#MyProgId}\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\{#MyProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: associatemd
+; .md -> ProgId. The default value is only removed on uninstall if it still points at us (see [Code]).
+Root: HKA; Subkey: "Software\Classes\.md"; ValueType: string; ValueName: ""; ValueData: "{#MyProgId}"; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids"; ValueType: none; ValueName: "{#MyProgId}"; ValueData: ""; Flags: uninsdeletevalue; Tasks: associatemd
+; "Open with" list
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: associatemd
+Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes"; ValueType: string; ValueName: ".md"; ValueData: ""; Tasks: associatemd
+; Settings > Default apps
+Root: HKA; Subkey: "Software\MermaidDiagramApp\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#MyAppName}"; Flags: uninsdeletekey; Tasks: associatemd
+Root: HKA; Subkey: "Software\MermaidDiagramApp\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "View and edit Markdown and Mermaid diagrams with live preview."; Tasks: associatemd
+Root: HKA; Subkey: "Software\MermaidDiagramApp\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\{#MyAppExeName}"",0"; Tasks: associatemd
+Root: HKA; Subkey: "Software\MermaidDiagramApp\Capabilities\FileAssociations"; ValueType: string; ValueName: ".md"; ValueData: "{#MyProgId}"; Tasks: associatemd
+Root: HKA; Subkey: "Software\MermaidDiagramApp"; Flags: uninsdeletekeyifempty; Tasks: associatemd
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "MermaidDiagramApp"; ValueData: "Software\MermaidDiagramApp\Capabilities"; Flags: uninsdeletevalue; Tasks: associatemd
+
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Remove the portable Data folder (logs/settings/recent files) on uninstall.
 Type: filesandordirs; Name: "{app}\Data"
+
+[Code]
+// Remove the .md default only if it still points at our ProgId, so another app that took over
+// the association after installation is not broken by uninstalling this one.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Value: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    if RegQueryStringValue(HKA, 'Software\Classes\.md', '', Value) and (Value = '{#MyProgId}') then
+      RegDeleteValue(HKA, 'Software\Classes\.md', '');
+  end;
+end;

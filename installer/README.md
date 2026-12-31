@@ -86,3 +86,4 @@ also removes the `Data` folder.
 | `Install-MermaidDiagram.ps1` | Creates Desktop + Start Menu shortcuts and an uninstall entry. |
 | `Uninstall-MermaidDiagram.ps1` | Removes shortcuts and the uninstall entry (optionally the Data folder). |
 | `MermaidDiagramApp.iss` | Inno Setup script to build a real `Setup.exe`. |
+| `register-md-association.ps1` / `unregister-md-association.ps1` | Copied from `scripts\` into the portable folder: associate / un-associate `.md` files with the app (per-user). |

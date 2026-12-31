@@ -45,6 +45,11 @@ namespace MermaidDiagramApp
                 {
                     _logger.LogError($"Error updating preview after ready: {ex.Message}", ex);
                 }
+                finally
+                {
+                    // Release any files queued from the command line now that the preview can render them
+                    _previewReadyTcs.TrySetResult();
+                }
             });
         }
 
@@ -245,6 +250,7 @@ namespace MermaidDiagramApp
                     {
                         _checkTimer.Stop();
                         _logger.LogWarning("Renderer initialization timed out");
+                        _previewReadyTcs.TrySetResult();
                         return;
                     }
 
@@ -273,6 +279,7 @@ namespace MermaidDiagramApp
             catch (Exception ex)
             {
                 _logger.LogError($"Error initializing WebView: {ex.Message}", ex);
+                _previewReadyTcs.TrySetResult();
                 // Show error in the UI
                 var errorMessage = $"Error initializing diagram preview: {ex.Message}";
                 PreviewBrowser.NavigateToString($"<div style='color:red; padding:20px;'>{errorMessage}</div>");

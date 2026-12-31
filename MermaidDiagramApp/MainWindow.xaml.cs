@@ -13,6 +13,7 @@
 //   MainWindow.Search.cs        — Search panel UI wiring and CodeEditor search integration
 //   MainWindow.ScrollSync.cs    — Synchronized scrolling initialization and scroll-to-line
 //   MainWindow.MarkdownToWord.cs — Markdown-to-Word export dialogs and progress
+//   MainWindow.CommandLine.cs   — Opening files from the command line / Explorer / other instances
 
 using System;
 using System.IO;
@@ -174,6 +175,9 @@ namespace MermaidDiagramApp
             // so the UI shell is interactive immediately
             PopulateRecentFilesMenu();
             InitializeBuilderWiring();
+
+            // XamlRoot is now available, so command-line files may show dialogs
+            _contentLoadedTcs.TrySetResult();
 
             await InitializeWebViewAsync();
         }

@@ -76,7 +76,14 @@ if ($LASTEXITCODE -ne 0) {
 Copy-Item -Path (Join-Path $PSScriptRoot 'Install-MermaidDiagram.ps1')   -Destination $OutputDir -Force
 Copy-Item -Path (Join-Path $PSScriptRoot 'Uninstall-MermaidDiagram.ps1') -Destination $OutputDir -Force
 
+# Copy the .md file-association scripts too (they auto-detect the exe next to themselves).
+$scriptsDir = Join-Path $repoRoot 'scripts'
+Copy-Item -Path (Join-Path $scriptsDir 'register-md-association.ps1')   -Destination $OutputDir -Force
+Copy-Item -Path (Join-Path $scriptsDir 'unregister-md-association.ps1') -Destination $OutputDir -Force
+
 Write-Host ""
 Write-Host "Portable build complete: $OutputDir\MermaidDiagramApp.exe" -ForegroundColor Green
 Write-Host "To create shortcuts, run (from $OutputDir):" -ForegroundColor Cyan
 Write-Host "  powershell -ExecutionPolicy Bypass -File .\Install-MermaidDiagram.ps1" -ForegroundColor Cyan
+Write-Host "To open .md files with the app on double-click, run:" -ForegroundColor Cyan
+Write-Host "  powershell -ExecutionPolicy Bypass -File .\register-md-association.ps1" -ForegroundColor Cyan

@@ -57,6 +57,23 @@ namespace MermaidDiagramApp
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             _logger.Log(LogLevel.Information, "Application launching");
+
+            var startupArgs = GetStartupArguments();
+
+            // Single instance: if the app is already running, hand the files to it (new tab in the
+            // existing window) and exit. Plain launches without files keep opening a new window.
+            var singleInstance = new SingleInstanceService(_logger);
+            if (!singleInstance.TryClaimPrimary()
+                && startupArgs.HasFileRequests
+                && !startupArgs.NewWindow
+                && singleInstance.TryForwardToPrimary(startupArgs.RequestedPaths))
+            {
+                _logger.Log(LogLevel.Information, "Files forwarded to the running instance; exiting");
+                singleInstance.Dispose();
+                Exit();
+                return;
+            }
+
             var viewModel = Services.GetRequiredService<ViewModels.MainWindowViewModel>();
             _window = new MainWindow(
                 viewModel,
@@ -79,6 +96,67 @@ namespace MermaidDiagramApp
             );
             _window.Activate();
             _logger.Log(LogLevel.Information, "Main window activated");
+
+            var mainWindow = (MainWindow)_window;
+            if (singleInstance.IsPrimary)
+            {
+                singleInstance.FilesReceived += (s, paths) =>
+                {
+                    var request = CommandLineFileArguments.ParseForwardedPaths(paths, Environment.CurrentDirectory);
+                    mainWindow.DispatcherQueue.TryEnqueue(() => mainWindow.OpenExternalFiles(request, bringToFront: true));
+                };
+                singleInstance.StartListening();
+                _window.Closed += (s, e) => singleInstance.Dispose();
+            }
+
+            if (startupArgs.HasFileRequests)
+            {
+                _logger.Log(LogLevel.Information, $"Opening {startupArgs.RequestedPaths.Count} file(s) from command line");
+                mainWindow.OpenExternalFiles(startupArgs, bringToFront: false);
+            }
+        }
+
+        /// <summary>
+        /// Collects files to open at startup: MSIX file activation (double-click on an associated
+        /// file in a packaged install) or command-line arguments (unpackaged/portable build,
+        /// HKCU file association, or manual "MermaidDiagramApp.exe file.md").
+        /// </summary>
+        private CommandLineParseResult GetStartupArguments()
+        {
+            try
+            {
+                var activation = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+                if (activation.Kind == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.File
+                    && activation.Data is IFileActivatedEventArgs fileArgs)
+                {
+                    var paths = fileArgs.Files
+                        .Select(item => item.Path)
+                        .Where(path => !string.IsNullOrEmpty(path))
+                        .ToList();
+                    return CommandLineFileArguments.ParseForwardedPaths(paths, Environment.CurrentDirectory);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Not available in every hosting mode; fall back to the raw command line.
+                _logger.Log(LogLevel.Debug, $"Activation arguments unavailable: {ex.Message}");
+            }
+
+            try
+            {
+                var result = CommandLineFileArguments.Parse(
+                    Environment.GetCommandLineArgs(), Environment.CurrentDirectory, skipFirstArgument: true);
+                if (result.IgnoredSwitches.Count > 0)
+                {
+                    _logger.Log(LogLevel.Debug, $"Ignored command-line switches: {string.Join(" ", result.IgnoredSwitches)}");
+                }
+                return result;
+            }
+            catch (Exception ex)
+            {
+                _logger.Log(LogLevel.Warning, $"Failed to parse command line: {ex.Message}", ex);
+                return CommandLineParseResult.Empty;
+            }
         }
 
         /// <summary>

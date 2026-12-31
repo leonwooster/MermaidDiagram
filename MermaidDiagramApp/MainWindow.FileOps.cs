@@ -50,109 +50,21 @@ namespace MermaidDiagramApp
             var file = await openPicker.PickSingleFileAsync();
             if (file != null)
             {
-                _currentFilePath = file.Path;
-                SetupFileWatcher(file.Path);
-
-                // Check if opening .mmdx (Diagram Builder File)
-                if (file.FileType.ToLower() == ".mmdx")
+                try
                 {
-                    var diagramFile = await _diagramFileService.LoadDiagramAsync(file.Path);
-                    if (diagramFile != null)
-                    {
-                        // Show builder if not already visible
-                        if (!_isBuilderVisible)
-                        {
-                            _isBuilderVisible = true;
-                            BuilderTool.IsChecked = true;
-                            UpdateBuilderVisibility();
-                        }
-                        
-                        // Restore diagram to canvas
-                        if (DiagramCanvasControl != null)
-                        {
-                            DiagramCanvasControl.ShowLoading();
-                            DiagramCanvasControl.ClearVisuals();
-                            DiagramCanvasControl.ViewModel.ClearCanvas();
-                            await Task.Delay(50);
-                            _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
-                            DiagramCanvasControl.ViewModel.MarkAsSaved();
-                            await Task.Delay(150);
-                            DiagramCanvasControl.HideLoading();
-                            DiagramCanvasControl.Focus(FocusState.Programmatic);
-                            CodeEditor.Text = diagramFile.MermaidCode;
-                            await UpdatePreview();
-                        }
-                        
-                        _logger.LogInformation($"Diagram Builder file loaded: {file.Path}");
-                        UpdateWindowTitle();
-                        _fileOperationsService.AddRecentFile(file.Path);
-                        PopulateRecentFilesMenu();
-                    }
-                    else
-                    {
-                        _logger.LogError($"Failed to load Diagram Builder file: {file.Path}");
-                        var errorDialog = new ContentDialog
-                        {
-                            Title = "Open Error",
-                            Content = "Failed to load the diagram file. The file may be corrupted or in an unsupported format.",
-                            CloseButtonText = "OK",
-                            XamlRoot = this.Content.XamlRoot
-                        };
-                        await errorDialog.ShowAsync();
-                    }
+                    await OpenFileInTabAsync(file.Path);
                 }
-                else
+                catch (Exception ex)
                 {
-                    // Open as plain text file
-                    var fileContent = await FileIO.ReadTextAsync(file);
-                    
-                    // Auto-optimize Mermaid diagrams for text overflow
-                    if (file.FileType.ToLower() == ".mmd")
+                    _logger.LogError($"Failed to open file '{file.Path}': {ex.Message}", ex);
+                    var errorDialog = new ContentDialog
                     {
-                        if (_fileOperationsService.NeedsMermaidOptimization(fileContent))
-                        {
-                            fileContent = _fileOperationsService.OptimizeMermaidContent(fileContent);
-                            _logger.LogInformation("Diagram text was automatically optimized to prevent overflow");
-                        }
-                    }
-
-                    // Tab dedup: if file is already open, switch to existing tab
-                    var existingTab = _tabService.FindTabByFilePath(file.Path);
-                    if (existingTab != null)
-                    {
-                        _tabService.SetActiveTab(existingTab.Id);
-                    }
-                    else
-                    {
-                        // Detect content type from file extension
-                        var contentType = _contentTypeDetector.DetectContentType(fileContent, file.FileType);
-                        var newTab = _tabService.AddTab(file.Path, fileContent, contentType);
-                        _tabService.SetActiveTab(newTab.Id);
-                    }
-                    SyncTabBarFromService();
-
-                    // Set editor state from the active tab
-                    CodeEditor.Text = fileContent;
-                    _currentFilePath = file.Path;
-                    await UpdatePreview();
-
-                    // Scroll preview to top for newly opened file
-                    if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
-                    {
-                        try { await PreviewBrowser.ExecuteScriptAsync("window.scrollTo(0, 0)"); }
-                        catch { }
-                    }
-
-                    UpdateWindowTitle();
-                    _fileOperationsService.AddRecentFile(file.Path);
-                    PopulateRecentFilesMenu();
-                    
-                    if (file.FileType.ToLower() == ".md" || 
-                        file.FileType.ToLower() == ".markdown" || 
-                        file.FileType.ToLower() == ".mmd")
-                    {
-                        await LoadMarkdownFileForExport(file.Path);
-                    }
+                        Title = "Open Error",
+                        Content = ex is InvalidDataException ? ex.Message : $"Failed to open the file:\n{ex.Message}",
+                        CloseButtonText = "OK",
+                        XamlRoot = this.Content.XamlRoot
+                    };
+                    await errorDialog.ShowAsync();
                 }
             }
         }
@@ -498,90 +410,7 @@ namespace MermaidDiagramApp
                 }
 
                 // Each tab tracks its own dirty state, so no global unsaved-changes dialog needed
-
-                var file = await StorageFile.GetFileFromPathAsync(filePath);
-                _currentFilePath = file.Path;
-                SetupFileWatcher(file.Path);
-
-                if (file.FileType.ToLower() == ".mmdx")
-                {
-                    var diagramFile = await _diagramFileService.LoadDiagramAsync(file.Path);
-                    if (diagramFile != null)
-                    {
-                        if (!_isBuilderVisible)
-                        {
-                            _isBuilderVisible = true;
-                            BuilderTool.IsChecked = true;
-                            UpdateBuilderVisibility();
-                        }
-
-                        if (DiagramCanvasControl != null)
-                        {
-                            DiagramCanvasControl.ShowLoading();
-                            DiagramCanvasControl.ClearVisuals();
-                            DiagramCanvasControl.ViewModel.ClearCanvas();
-                            await Task.Delay(50);
-                            _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
-                            DiagramCanvasControl.ViewModel.MarkAsSaved();
-                            await Task.Delay(150);
-                            DiagramCanvasControl.HideLoading();
-                            DiagramCanvasControl.Focus(FocusState.Programmatic);
-                            CodeEditor.Text = diagramFile.MermaidCode;
-                            await UpdatePreview();
-                        }
-
-                        _logger.LogInformation($"Diagram Builder file loaded from recent: {file.Path}");
-                    }
-                }
-                else
-                {
-                    var fileContent = await FileIO.ReadTextAsync(file);
-
-                    if (file.FileType.ToLower() == ".mmd")
-                    {
-                        if (_fileOperationsService.NeedsMermaidOptimization(fileContent))
-                        {
-                            fileContent = _fileOperationsService.OptimizeMermaidContent(fileContent);
-                            _logger.LogInformation("Diagram text was automatically optimized");
-                        }
-                    }
-
-                    // Tab dedup: if file is already open, switch to existing tab
-                    var existingTab = _tabService.FindTabByFilePath(file.Path);
-                    if (existingTab != null)
-                    {
-                        _tabService.SetActiveTab(existingTab.Id);
-                    }
-                    else
-                    {
-                        var contentType = _contentTypeDetector.DetectContentType(fileContent, file.FileType);
-                        var newTab = _tabService.AddTab(file.Path, fileContent, contentType);
-                        _tabService.SetActiveTab(newTab.Id);
-                    }
-                    SyncTabBarFromService();
-
-                    CodeEditor.Text = fileContent;
-                    _currentFilePath = file.Path;
-                    await UpdatePreview();
-
-                    // Scroll preview to top for newly opened file
-                    if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
-                    {
-                        try { await PreviewBrowser.ExecuteScriptAsync("window.scrollTo(0, 0)"); }
-                        catch { }
-                    }
-
-                    if (file.FileType.ToLower() == ".md" ||
-                        file.FileType.ToLower() == ".markdown" ||
-                        file.FileType.ToLower() == ".mmd")
-                    {
-                        await LoadMarkdownFileForExport(file.Path);
-                    }
-                }
-
-                UpdateWindowTitle();
-                _fileOperationsService.AddRecentFile(filePath);
-                PopulateRecentFilesMenu();
+                await OpenFileInTabAsync(filePath);
             }
             catch (Exception ex)
             {
@@ -595,6 +424,104 @@ namespace MermaidDiagramApp
                 };
                 await errorDialog.ShowAsync();
             }
+        }
+
+        /// <summary>
+        /// Opens a file from disk into the editor and preview, reusing the existing tab if the file
+        /// is already open. Shared by File &gt; Open, Recent Files and command-line / Explorer activation.
+        /// Throws on failure so each caller can decide how to report it.
+        /// </summary>
+        private async Task OpenFileInTabAsync(string filePath)
+        {
+            var file = await StorageFile.GetFileFromPathAsync(filePath);
+            _currentFilePath = file.Path;
+            SetupFileWatcher(file.Path);
+
+            if (file.FileType.ToLower() == ".mmdx")
+            {
+                var diagramFile = await _diagramFileService.LoadDiagramAsync(file.Path);
+                if (diagramFile == null)
+                {
+                    _logger.LogError($"Failed to load Diagram Builder file: {file.Path}");
+                    throw new InvalidDataException("Failed to load the diagram file. The file may be corrupted or in an unsupported format.");
+                }
+
+                if (!_isBuilderVisible)
+                {
+                    _isBuilderVisible = true;
+                    BuilderTool.IsChecked = true;
+                    UpdateBuilderVisibility();
+                }
+
+                if (DiagramCanvasControl != null)
+                {
+                    DiagramCanvasControl.ShowLoading();
+                    DiagramCanvasControl.ClearVisuals();
+                    DiagramCanvasControl.ViewModel.ClearCanvas();
+                    await Task.Delay(50);
+                    _diagramFileService.RestoreDiagram(diagramFile, DiagramCanvasControl.ViewModel);
+                    DiagramCanvasControl.ViewModel.MarkAsSaved();
+                    await Task.Delay(150);
+                    DiagramCanvasControl.HideLoading();
+                    DiagramCanvasControl.Focus(FocusState.Programmatic);
+                    CodeEditor.Text = diagramFile.MermaidCode;
+                    await UpdatePreview();
+                }
+
+                _logger.LogInformation($"Diagram Builder file loaded: {file.Path}");
+            }
+            else
+            {
+                var fileContent = await FileIO.ReadTextAsync(file);
+
+                // Auto-optimize Mermaid diagrams for text overflow
+                if (file.FileType.ToLower() == ".mmd")
+                {
+                    if (_fileOperationsService.NeedsMermaidOptimization(fileContent))
+                    {
+                        fileContent = _fileOperationsService.OptimizeMermaidContent(fileContent);
+                        _logger.LogInformation("Diagram text was automatically optimized to prevent overflow");
+                    }
+                }
+
+                // Tab dedup: if file is already open, switch to existing tab
+                var existingTab = _tabService.FindTabByFilePath(file.Path);
+                if (existingTab != null)
+                {
+                    _tabService.SetActiveTab(existingTab.Id);
+                }
+                else
+                {
+                    // Detect content type from file extension
+                    var contentType = _contentTypeDetector.DetectContentType(fileContent, file.FileType);
+                    var newTab = _tabService.AddTab(file.Path, fileContent, contentType);
+                    _tabService.SetActiveTab(newTab.Id);
+                }
+                SyncTabBarFromService();
+
+                // Set editor state from the active tab
+                CodeEditor.Text = fileContent;
+                _currentFilePath = file.Path;
+                await UpdatePreview();
+
+                // Scroll preview to top for newly opened file
+                if (_isWebViewReady && PreviewBrowser?.CoreWebView2 != null)
+                {
+                    try { await PreviewBrowser.ExecuteScriptAsync("window.scrollTo(0, 0)"); }
+                    catch { }
+                }
+
+                if (file.FileType.ToLower() == ".md" ||
+                    file.FileType.ToLower() == ".markdown" ||
+                    file.FileType.ToLower() == ".mmd")
+                {
+                    await LoadMarkdownFileForExport(file.Path);
+                }
+            }
+
+            UpdateWindowTitle();
+            _fileOperationsService.AddRecentFile(file.Path);
+            PopulateRecentFilesMenu();
         }
 
         private void ClearRecentFiles_Click(object sender, RoutedEventArgs e)
