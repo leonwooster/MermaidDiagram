@@ -375,13 +375,14 @@
         const FORWARDED_KEYS = new Set(['F5', 'F7', 'F8', 'F11', 'Escape']);
         document.addEventListener('keydown', (e) => {
             const isCopyAsImage = e.ctrlKey && e.shiftKey && (e.key === 'C' || e.key === 'c');
+            const isOutlineToggle = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'O' || e.key === 'o');
             const isTabCycle = e.ctrlKey && !e.altKey && e.key === 'Tab'; // Ctrl+(Shift+)Tab
-            if (!isCopyAsImage && !isTabCycle && !FORWARDED_KEYS.has(e.key)) return;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
-                key: isCopyAsImage ? 'C' : e.key,
+                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -399,7 +400,7 @@
         // host to https://mermaid-data.local/ and passed in the page URL), then the bundled copy,
         // then the CDN as a last resort.
         const MERMAID_DATA_HOST = 'https://mermaid-data.local/';
-        const MERMAID_CDN_VERSION = '10.9.0';
+        const MERMAID_CDN_VERSION = '13.0.0';
         const MERMAID_CDN_URL = `https://cdn.jsdelivr.net/npm/mermaid@${MERMAID_CDN_VERSION}/dist/mermaid.min.js`;
 
         const mermaidHostConfig = (() => {
@@ -895,14 +896,56 @@
                 const scrollTop = window.pageYOffset + rect.top - (window.innerHeight / 3);
                 window.scrollTo({ top: Math.max(0, scrollTop), behavior: 'smooth' });
 
-                clearHighlight();
-                element.setAttribute('data-highlighted', 'true');
-                element.style.outline = '2px solid #58a6ff';
-                element.style.outlineOffset = '2px';
-                if (getContainer().classList.contains('markdown-mode') && !(element instanceof SVGElement)) {
-                    element.style.backgroundColor = 'rgba(88, 166, 255, 0.1)';
+                highlightElement(element);
+                return 'success';
+            } catch (error) {
+                return 'error: ' + error.message;
+            }
+        };
+
+        function highlightElement(element) {
+            clearHighlight();
+            element.setAttribute('data-highlighted', 'true');
+            element.style.outline = '2px solid #58a6ff';
+            element.style.outlineOffset = '2px';
+            if (getContainer().classList.contains('markdown-mode') && !(element instanceof SVGElement)) {
+                element.style.backgroundColor = 'rgba(88, 166, 255, 0.1)';
+            }
+            highlightedElement = element;
+        }
+
+        function normalizeHeadingText(text) {
+            return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        }
+
+        // Scrolls smoothly to a heading picked in the host's outline sidebar
+        // ({line, index, slug, text}). Matches by source line (data-line) first, then by text,
+        // anchor id and finally position, so it still works while the preview lags behind edits.
+        window.scrollToHeading = function (target) {
+            try {
+                if (!target) return 'no target';
+                const headings = Array.from(getContainer().querySelectorAll('h1, h2, h3, h4, h5, h6'));
+                if (headings.length === 0) return 'no headings';
+
+                let element = null;
+                if (target.line > 0) {
+                    element = headings.find(h => parseInt(h.getAttribute('data-line'), 10) === target.line) || null;
                 }
-                highlightedElement = element;
+                if (!element && target.text) {
+                    const wanted = normalizeHeadingText(target.text);
+                    element = headings.find(h => normalizeHeadingText(h.textContent) === wanted) || null;
+                }
+                if (!element && target.slug) {
+                    element = headings.find(h => h.id === target.slug) || null;
+                }
+                if (!element && Number.isInteger(target.index) && target.index >= 0 && target.index < headings.length) {
+                    element = headings[target.index];
+                }
+                if (!element) return 'not found';
+
+                const top = window.pageYOffset + element.getBoundingClientRect().top - 16;
+                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                highlightElement(element);
                 return 'success';
             } catch (error) {
                 return 'error: ' + error.message;

@@ -26,7 +26,9 @@ powershell -ExecutionPolicy Bypass -File .\build-portable.ps1
 ```
 
 This publishes to `D:\Tools\MermaidDiagram` by default (override with `-OutputDir`).
-It also copies the install/uninstall scripts into the output folder.
+It also copies the install/uninstall scripts into the output folder. If the .NET 8 SDK is
+not on `PATH`, point the script at it with `-DotnetPath`, e.g.
+`-DotnetPath "$env:LOCALAPPDATA\dotnet-sdk8\dotnet.exe"`.
 
 The equivalent raw command:
 
@@ -64,7 +66,9 @@ If you want a distributable single-file installer:
 
 1. Install [Inno Setup 6](https://jrsoftware.org/isdl.php).
 2. Make sure the portable build exists at the path in `MermaidDiagramApp.iss`
-   (`SourceDir`, default `D:\Tools\MermaidDiagram`).
+   (`SourceDir`, default `D:\Tools\MermaidDiagram`), or pass another publish folder with
+   `/DSourceDir="C:\path\to\publish"`. Compilation stops with an error if
+   `MermaidDiagramApp.exe` is not in that folder.
 3. Compile:
 
    ```powershell
@@ -73,7 +77,7 @@ If you want a distributable single-file installer:
 
    (or open `MermaidDiagramApp.iss` in the Inno Setup Compiler and press **F9**)
 
-Output: `installer\Output\MermaidDiagramApp-Setup.exe`. The installer bundles the whole
+Output: `installer\Output\MermaidDiagramApp-Setup-<version>.exe` (version from `MyAppVersion`). The installer bundles the whole
 portable build, lets the user pick the install folder, offers a desktop-icon checkbox,
 creates Start Menu + (optional) Desktop shortcuts, and provides a proper uninstaller that
 also removes the `Data` folder.

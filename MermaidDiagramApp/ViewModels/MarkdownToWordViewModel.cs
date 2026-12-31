@@ -245,8 +245,10 @@ namespace MermaidDiagramApp.ViewModels
                 _logger.Log(LogLevel.Debug, $"Exporting content length: {_markdownContent?.Length ?? 0} characters");
                 _logger.Log(LogLevel.Debug, $"Content preview: {(_markdownContent?.Length > 100 ? _markdownContent.Substring(0, 100) + "..." : _markdownContent ?? "null")}");
 
-                // Create progress reporter
-                var progress = new Progress<ExportProgress>(p =>
+                // Create progress reporter. Unlike Progress<T>, which always posts asynchronously,
+                // this applies updates inline when already on the captured context so every report
+                // is observed before the export task completes.
+                var progress = new InlineProgress<ExportProgress>(p =>
                 {
                     ProgressPercentage = p.PercentComplete;
                     ProgressMessage = p.CurrentOperation;
@@ -307,6 +309,35 @@ namespace MermaidDiagramApp.ViewModels
         #endregion
 
         #region Helper Methods
+
+        /// <summary>
+        /// IProgress implementation that invokes the handler synchronously when reported from the
+        /// SynchronizationContext it was created on (or when there is none), and marshals to that
+        /// context only when reported from another thread.
+        /// </summary>
+        private sealed class InlineProgress<T> : IProgress<T>
+        {
+            private readonly Action<T> _handler;
+            private readonly SynchronizationContext? _context;
+
+            public InlineProgress(Action<T> handler)
+            {
+                _handler = handler ?? throw new ArgumentNullException(nameof(handler));
+                _context = SynchronizationContext.Current;
+            }
+
+            public void Report(T value)
+            {
+                if (_context == null || SynchronizationContext.Current == _context)
+                {
+                    _handler(value);
+                }
+                else
+                {
+                    _context.Post(state => _handler((T)state!), value);
+                }
+            }
+        }
 
         /// <summary>
         /// Loads a Markdown file from the specified path and content.

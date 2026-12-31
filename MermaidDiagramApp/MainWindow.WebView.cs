@@ -544,6 +544,10 @@ namespace MermaidDiagramApp
                 case "C" when key.CtrlKey && key.ShiftKey:
                     DispatcherQueue.TryEnqueue(() => CopyAsImage_Click(this, new RoutedEventArgs()));
                     break;
+
+                case "O" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(ToggleOutline);
+                    break;
             }
         }
 

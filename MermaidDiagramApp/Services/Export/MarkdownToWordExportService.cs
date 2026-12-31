@@ -26,6 +26,7 @@ public class MarkdownToWordExportService
     private readonly LatexToOmmlConverter? _ommlConverter;
     private readonly ILogger _logger;
     private readonly List<string> _temporaryFiles = new();
+    private int _tablesProcessed;
 
     /// <summary>
     /// Holds the math expressions detected in the source content paired with the
@@ -140,7 +141,7 @@ public class MarkdownToWordExportService
             catch (Exception ex)
             {
                 _logger.LogError("Failed to parse Markdown content", ex);
-                throw new InvalidOperationException("Failed to parse Markdown content. The file may contain invalid syntax.", ex);
+                throw new InvalidOperationException($"Failed to parse Markdown content. The file may contain invalid syntax. {ex.Message}", ex);
             }
 
             var mermaidBlocks = _markdownParser.ExtractMermaidBlocks(document).ToList();
@@ -184,13 +185,12 @@ public class MarkdownToWordExportService
             {
                 _logger.LogInformation($"About to generate Word document with {mermaidBlocks.Count} Mermaid blocks");
                 GenerateWordDocument(document, mermaidBlocks, imageReferences, outputPath);
+                result.Statistics.TablesProcessed = _tablesProcessed;
                 _logger.LogInformation("Word document generation completed successfully");
                 
                 // IMPORTANT: Clean up temporary files AFTER document generation completes
                 // This ensures all images are embedded before we delete the temp files
-                _logger.LogInformation($"About to clean up {_temporaryFiles.Count} temporary files");
                 CleanupTemporaryFiles();
-                _logger.LogInformation("Temporary files cleanup completed");
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -301,6 +301,11 @@ public class MarkdownToWordExportService
                     cancellationToken);
 
                 block.RenderedImagePath = renderedPath;
+                // The renderer may write somewhere other than the requested path; clean that up too.
+                if (renderedPath != null && !string.Equals(renderedPath, tempPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    _temporaryFiles.Add(renderedPath);
+                }
                 _logger.LogDebug($"Rendered Mermaid diagram to {renderedPath}");
             }
             catch (InvalidOperationException ex) when (ex.Message.Contains("syntax") || ex.Message.Contains("render"))
@@ -376,6 +381,7 @@ public class MarkdownToWordExportService
         List<ImageReference> imageReferences,
         string outputPath)
     {
+        _tablesProcessed = 0;
         _wordGenerator.CreateDocument(outputPath);
 
         try
@@ -852,7 +858,7 @@ public class MarkdownToWordExportService
             }
             else if (mermaidBlock?.ErrorMessage != null)
             {
-                _logger.LogWarning($"Mermaid block has error message: {mermaidBlock.ErrorMessage}");
+                _logger.LogDebug($"Mermaid block has error message: {mermaidBlock.ErrorMessage}");
                 // Display the specific error message
                 _wordGenerator.AddParagraph($"[{mermaidBlock.ErrorMessage}]", new ParagraphStyle());
                 // Include the original code for reference
@@ -934,6 +940,7 @@ public class MarkdownToWordExportService
         }
 
         _wordGenerator.AddTable(tableData);
+        _tablesProcessed++;
     }
 
     private void ProcessQuote(QuoteBlock quote)
@@ -1067,6 +1074,13 @@ public class MarkdownToWordExportService
 
     private void CleanupTemporaryFiles()
     {
+        if (_temporaryFiles.Count == 0)
+        {
+            return;
+        }
+
+        _logger.LogDebug($"Cleaning up {_temporaryFiles.Count} temporary file(s)");
+
         foreach (var tempFile in _temporaryFiles)
         {
             try

@@ -190,6 +190,7 @@ namespace MermaidDiagramApp
                 UpdateBuilderVisibility();
                 ApplyPanelLayout();
             }
+            UpdateOutlineVisibility();
         }
 
         private void PresentationMode_Click(object sender, RoutedEventArgs e)
@@ -226,6 +227,7 @@ namespace MermaidDiagramApp
                 PropertiesSplitter.Visibility = Visibility.Collapsed;
             }
             _isPresentationMode = !_isPresentationMode;
+            UpdateOutlineVisibility();
             CatchUpDeferredPreview();
         }
 

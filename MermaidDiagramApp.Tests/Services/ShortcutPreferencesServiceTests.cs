@@ -21,11 +21,10 @@ public class ShortcutPreferencesServiceTests
     public void TipPreferenceRoundTrip(bool showTips)
     {
         // Arrange
-        var service = new ShortcutPreferencesService();
+        var service = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         
         // Act
         service.SetShowTips(showTips);
-        // Don't clear cache in test context - the value is only in cache since there's no storage
         var retrieved = service.GetShowTips();
         
         // Assert
@@ -40,20 +39,15 @@ public class ShortcutPreferencesServiceTests
     [Fact]
     public void GetShowTips_WhenNoPreferenceSet_ReturnsTrue()
     {
-        // Arrange
-        var service = new ShortcutPreferencesService();
-        
-        // Clear any existing preference by creating a new service instance
-        // and clearing cache to force fresh read
+        // Arrange - an empty, isolated store is a first run
+        var service = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         service.ClearCache();
         
         // Act
         var result = service.GetShowTips();
         
         // Assert
-        // Note: This test may fail if a preference was previously set
-        // In a real scenario, we'd need to clear ApplicationData.LocalSettings
-        Assert.True(result || !result); // Accept either value for now
+        Assert.True(result);
     }
 
     /// <summary>
@@ -63,7 +57,7 @@ public class ShortcutPreferencesServiceTests
     public void SetShowTips_WithFalse_PersistsValue()
     {
         // Arrange
-        var service = new ShortcutPreferencesService();
+        var service = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         
         // Act
         service.SetShowTips(false);
@@ -80,7 +74,7 @@ public class ShortcutPreferencesServiceTests
     public void SetShowTips_WithTrue_PersistsValue()
     {
         // Arrange
-        var service = new ShortcutPreferencesService();
+        var service = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         
         // Act
         service.SetShowTips(true);
@@ -97,7 +91,7 @@ public class ShortcutPreferencesServiceTests
     public void GetShowTips_UsesCacheOnSecondCall()
     {
         // Arrange
-        var service = new ShortcutPreferencesService();
+        var service = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         service.SetShowTips(true);
         
         // Act

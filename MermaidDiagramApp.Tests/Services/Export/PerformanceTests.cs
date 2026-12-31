@@ -156,7 +156,9 @@ public class PerformanceTests : IDisposable
                 sb.AppendLine();
             }
 
-            currentSize = Encoding.UTF8.GetByteCount(sb.ToString());
+            // Content is ASCII, so the char count equals the UTF-8 byte count. Avoids
+            // re-materializing the whole string every iteration (quadratic for multi-MB docs).
+            currentSize = sb.Length;
         }
 
         // Add diagrams if requested
@@ -631,7 +633,7 @@ public class PerformanceTests : IDisposable
     public async Task Performance_StressTest_VeryLargeDocument()
     {
         // Arrange - Very large document (5MB+)
-        var markdown = GenerateMarkdownWithSize(5000, includeDiagrams: true, diagramCount: 30);
+        var markdown = GenerateMarkdownWithSize(5 * 1024, includeDiagrams: true, diagramCount: 30);
         var markdownPath = CreateTestMarkdownFile(markdown, "stress-test.md");
         var outputPath = GetOutputPath("stress-test.docx");
 

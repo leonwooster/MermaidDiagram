@@ -1,8 +1,8 @@
 // MainWindow.TabStrip.cs
 // Partial class for MainWindow containing the custom tab strip shown in its own row under the
 // menu bar: tab elements (updated in place), horizontal scrolling with scroll buttons and the
-// mouse wheel, revealing the active tab, the "All open tabs" menu and Ctrl+Tab cycling.
-// Pure layout/cycling math lives in TabStripNavigation.
+// mouse wheel, revealing the active tab, the "All open tabs" menu, Ctrl+Tab cycling and
+// drag-and-drop reordering. Pure layout/cycling/drop-index math lives in TabStripNavigation.
 
 using System;
 using System.Collections.Generic;
@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Media;
 using MermaidDiagramApp.Models;
 using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Logging;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
@@ -84,6 +85,7 @@ namespace MermaidDiagramApp
                 if (!_tabStripItems.TryGetValue(tab.Id, out var item))
                 {
                     item = new TabStripItem(tab.Id, TabBarGrid.Resources, OnTabStripItemSelected, OnTabStripItemCloseRequested);
+                    AttachTabDragDrop(item);
                     _tabStripItems[tab.Id] = item;
                     children.Insert(System.Math.Min(index, children.Count), item.Root);
                 }
@@ -386,6 +388,135 @@ namespace MermaidDiagramApp
 
         #endregion
 
+        #region Tab drag-and-drop reordering
+
+        /// <summary>Tab being dragged within the strip (null for other drags, e.g. files).</summary>
+        private Guid? _draggedTabId;
+
+        /// <summary>Tab currently showing the drop indicator.</summary>
+        private TabStripItem? _dropIndicatorItem;
+
+        /// <summary>
+        /// Lets the tab be dragged (from its name or border) and dropped onto other tabs.
+        /// </summary>
+        private void AttachTabDragDrop(TabStripItem item)
+        {
+            foreach (var source in item.DragSources)
+            {
+                source.CanDrag = true;
+                source.DragStarting += (_, e) => OnTabDragStarting(item, e);
+                source.DropCompleted += (_, _) => EndTabDrag();
+            }
+
+            var root = item.Root;
+            root.AllowDrop = true;
+            root.DragOver += (_, e) => OnTabDragOver(item, e);
+            root.DragLeave += (_, _) =>
+            {
+                if (ReferenceEquals(_dropIndicatorItem, item)) HideTabDropIndicator();
+            };
+            root.Drop += (_, e) => OnTabDrop(item, e);
+        }
+
+        private void OnTabDragStarting(TabStripItem item, DragStartingEventArgs e)
+        {
+            var tab = _tabService.Tabs.FirstOrDefault(t => t.Id == item.TabId);
+            if (tab == null || _tabService.Tabs.Count < 2)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            _draggedTabId = item.TabId;
+            e.AllowedOperations = DataPackageOperation.Move;
+            e.Data.RequestedOperation = DataPackageOperation.Move;
+            e.Data.SetText(tab.FileName);
+        }
+
+        private void OnTabDragOver(TabStripItem target, DragEventArgs e)
+        {
+            // Only tab drags are handled here; anything else keeps bubbling
+            if (_draggedTabId is not Guid draggedId) return;
+            e.Handled = true;
+
+            var insertAfter = IsPointerOverRightHalf(target, e);
+            if (GetTabDropIndices(draggedId, target, insertAfter) == null)
+            {
+                e.AcceptedOperation = DataPackageOperation.None;
+                HideTabDropIndicator();
+                return;
+            }
+
+            e.AcceptedOperation = DataPackageOperation.Move;
+            if (e.DragUIOverride is { } dragUI)
+            {
+                dragUI.IsCaptionVisible = false;
+                dragUI.IsGlyphVisible = false;
+            }
+            ShowTabDropIndicator(target, insertAfter);
+        }
+
+        private void OnTabDrop(TabStripItem target, DragEventArgs e)
+        {
+            if (_draggedTabId is not Guid draggedId) return;
+            e.Handled = true;
+
+            var insertAfter = IsPointerOverRightHalf(target, e);
+            var indices = GetTabDropIndices(draggedId, target, insertAfter);
+            EndTabDrag();
+
+            if (indices is { } drop && _tabService.MoveTab(drop.FromIndex, drop.ToIndex))
+            {
+                // Reorders the existing tab elements in place: the active tab, dirty dots and
+                // the strip's scroll offset are unchanged
+                SyncTabBarFromService();
+                _logger.LogDebug($"Moved tab from {drop.FromIndex} to {drop.ToIndex}");
+            }
+        }
+
+        /// <summary>Source and destination index of a drop, or null if it would not move the tab.</summary>
+        private (int FromIndex, int ToIndex)? GetTabDropIndices(Guid draggedId, TabStripItem target, bool insertAfter)
+        {
+            var tabs = _tabService.Tabs;
+            var fromIndex = -1;
+            var targetIndex = -1;
+            for (var i = 0; i < tabs.Count; i++)
+            {
+                if (tabs[i].Id == draggedId) fromIndex = i;
+                if (tabs[i].Id == target.TabId) targetIndex = i;
+            }
+
+            var toIndex = TabStripNavigation.GetDropIndex(fromIndex, targetIndex, insertAfter, tabs.Count);
+            return toIndex < 0 ? null : (fromIndex, toIndex);
+        }
+
+        private static bool IsPointerOverRightHalf(TabStripItem target, DragEventArgs e) =>
+            e.GetPosition(target.Root).X > target.Root.ActualWidth / 2;
+
+        private void ShowTabDropIndicator(TabStripItem target, bool after)
+        {
+            if (_dropIndicatorItem != null && !ReferenceEquals(_dropIndicatorItem, target))
+            {
+                _dropIndicatorItem.SetDropIndicator(null);
+            }
+            _dropIndicatorItem = target;
+            target.SetDropIndicator(after);
+        }
+
+        private void HideTabDropIndicator()
+        {
+            _dropIndicatorItem?.SetDropIndicator(null);
+            _dropIndicatorItem = null;
+        }
+
+        private void EndTabDrag()
+        {
+            _draggedTabId = null;
+            HideTabDropIndicator();
+        }
+
+        #endregion
+
         #region All open tabs menu
 
         /// <summary>
@@ -442,6 +573,8 @@ namespace MermaidDiagramApp
             private readonly Button _closeButton;
             private readonly TextBlock _nameText;
             private readonly TextBlock _dirtyDot;
+            private readonly Border _dropIndicatorBefore;
+            private readonly Border _dropIndicatorAfter;
 
             private string? _fileName;
             private string? _filePath;
@@ -482,12 +615,18 @@ namespace MermaidDiagramApp
                 };
                 _closeButton.Click += (_, _) => close(TabId);
 
+                // Accent lines on the left / right edge showing where a dragged tab will land
+                _dropIndicatorBefore = CreateDropIndicator(resources, HorizontalAlignment.Left);
+                _dropIndicatorAfter = CreateDropIndicator(resources, HorizontalAlignment.Right);
+
                 var layout = new Grid();
                 layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 Grid.SetColumn(_closeButton, 1);
                 layout.Children.Add(_selectButton);
                 layout.Children.Add(_closeButton);
+                layout.Children.Add(_dropIndicatorBefore);
+                layout.Children.Add(_dropIndicatorAfter);
 
                 Root = new Border
                 {
@@ -500,6 +639,31 @@ namespace MermaidDiagramApp
             public Guid TabId { get; }
 
             public Border Root { get; }
+
+            /// <summary>
+            /// Elements a drag can start from: the name button (which handles the pointer
+            /// itself) and the tab border around it. Not the close button.
+            /// </summary>
+            public IEnumerable<UIElement> DragSources => new UIElement[] { _selectButton, Root };
+
+            /// <summary>Shows the drop indicator before (false) or after (true) the tab, or hides it (null).</summary>
+            public void SetDropIndicator(bool? after)
+            {
+                _dropIndicatorBefore.Visibility = after == false ? Visibility.Visible : Visibility.Collapsed;
+                _dropIndicatorAfter.Visibility = after == true ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            private static Border CreateDropIndicator(ResourceDictionary resources, HorizontalAlignment alignment)
+            {
+                var indicator = new Border
+                {
+                    Style = (Style)resources["TabStripDropIndicatorStyle"],
+                    HorizontalAlignment = alignment,
+                    Visibility = Visibility.Collapsed
+                };
+                Grid.SetColumnSpan(indicator, 2);
+                return indicator;
+            }
 
             /// <summary>
             /// Applies the tab's name, path, dirty flag and active state, touching only what changed.

@@ -10,7 +10,8 @@
 //   MainWindow.Export.cs        — SVG/PNG export, Mermaid.js update management, about/log handlers
 //   MainWindow.RenderMode.cs    — Render mode overrides, zoom/pan controls, content type indicators
 //   MainWindow.Builder.cs       — Visual builder panel visibility and canvas wiring
-//   MainWindow.Search.cs        — Search panel UI wiring and CodeEditor search integration
+//   MainWindow.FindReplace.cs   — Find & Replace bar above the editor (Ctrl+F / Ctrl+H / F3)
+//   MainWindow.Outline.cs       — Collapsible Markdown outline rail (Ctrl+Shift+O)
 //   MainWindow.ScrollSync.cs    — Synchronized scrolling initialization and scroll-to-line
 //   MainWindow.MarkdownToWord.cs — Markdown-to-Word export dialogs and progress
 //   MainWindow.CommandLine.cs   — Opening files from the command line / Explorer / other instances
@@ -172,8 +173,12 @@ namespace MermaidDiagramApp
             // Initialize zoom panel wiring
             InitializeZoomPanel();
 
-            // Tab strip scrolling, mouse wheel and overflow menu
+            // Tab strip scrolling, mouse wheel, overflow menu and drag-and-drop reordering
             InitializeTabStrip();
+
+            // Find & Replace bar and outline rail
+            InitializeFindReplace();
+            InitializeOutline();
 
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
@@ -282,6 +287,8 @@ namespace MermaidDiagramApp
             _pendingDiagramRequests.Clear();
 
             // Editor, service and view-model subscriptions
+            CleanupFindReplace();
+            CleanupOutline();
             CodeEditor.TextChanged -= CodeEditor_TextChanged;
             CodeEditor.PointerPressed -= CodeEditor_PointerPressed;
             _renderingOrchestrator.RenderingStateChanged -= OnRenderingStateChanged;

@@ -22,6 +22,7 @@ public class TabService : ITabService
     public event EventHandler<TabChangedEventArgs>? ActiveTabChanged;
     public event EventHandler<TabChangedEventArgs>? TabClosed;
     public event EventHandler<TabChangedEventArgs>? TabAdded;
+    public event EventHandler<TabMovedEventArgs>? TabMoved;
 
     public TabState AddTab(string filePath, string content, ContentType contentType)
     {
@@ -75,6 +76,30 @@ public class TabService : ITabService
                 });
             }
         }
+    }
+
+    public bool MoveTab(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= _tabs.Count ||
+            toIndex < 0 || toIndex >= _tabs.Count ||
+            fromIndex == toIndex)
+        {
+            return false;
+        }
+
+        // The active tab is tracked by ID, so reordering never changes it
+        var tab = _tabs[fromIndex];
+        _tabs.RemoveAt(fromIndex);
+        _tabs.Insert(toIndex, tab);
+
+        TabMoved?.Invoke(this, new TabMovedEventArgs { Tab = tab, OldIndex = fromIndex, NewIndex = toIndex });
+        return true;
+    }
+
+    public bool MoveTab(Guid tabId, int toIndex)
+    {
+        var fromIndex = _tabs.FindIndex(t => t.Id == tabId);
+        return fromIndex >= 0 && MoveTab(fromIndex, toIndex);
     }
 
     public void SetActiveTab(Guid tabId)

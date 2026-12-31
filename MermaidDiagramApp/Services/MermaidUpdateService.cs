@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -16,7 +15,7 @@ namespace MermaidDiagramApp.Services;
 /// </summary>
 public class MermaidUpdateService : IMermaidUpdateService
 {
-    private const string DefaultVersion = "10.9.0";
+    internal const string DefaultVersion = MermaidVersionResolver.BundledVersion;
 
     /// <summary>
     /// Manifest of the latest published version only (~4 KB) instead of the full package
@@ -243,34 +242,12 @@ public class MermaidUpdateService : IMermaidUpdateService
     }
 
     /// <summary>
-    /// Compares two version strings. Returns true if latest is newer than current.
+    /// Compares two version strings by SemVer precedence (the same rules the resolver uses to pick
+    /// between <c>Data\Mermaid</c> and the bundled copy). Returns true if latest is newer than
+    /// current; false when they are equal, latest is older, or either is malformed.
     /// </summary>
-    internal static bool CompareVersions(string currentVersionStr, string latestVersionStr)
-    {
-        // Clean up version strings (remove any non-numeric or dot characters)
-        var cleanCurrent = new string(currentVersionStr.Where(c => char.IsDigit(c) || c == '.').ToArray());
-        var cleanLatest = new string(latestVersionStr.Trim().Where(c => char.IsDigit(c) || c == '.').ToArray());
-
-        if (string.IsNullOrEmpty(cleanCurrent) || string.IsNullOrEmpty(cleanLatest))
-        {
-            return false;
-        }
-
-        // Ensure version strings have at least two parts (major.minor)
-        if (cleanCurrent.Count(c => c == '.') < 1) cleanCurrent += ".0";
-        if (cleanLatest.Count(c => c == '.') < 1) cleanLatest += ".0";
-
-        try
-        {
-            var current = new Version(cleanCurrent);
-            var latest = new Version(cleanLatest);
-            return current < latest;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    internal static bool CompareVersions(string currentVersionStr, string latestVersionStr) =>
+        MermaidVersionResolver.IsNewer(latestVersionStr, currentVersionStr);
 
     /// <summary>
     /// Downloads the npm "latest" manifest and returns its version, or null on any failure.

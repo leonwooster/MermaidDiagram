@@ -107,7 +107,7 @@
                     log('Failed to load Mermaid.js from local virtual host, trying CDN...');
 
                     const cdnScript = document.createElement('script');
-                    cdnScript.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.0/dist/mermaid.min.js';
+                    cdnScript.src = 'https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js';
                     cdnScript.onload = () => {
                         log('Mermaid.js loaded from CDN');
                         resolve();

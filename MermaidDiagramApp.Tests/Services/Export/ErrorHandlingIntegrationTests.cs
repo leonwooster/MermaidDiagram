@@ -45,7 +45,7 @@ public class ErrorHandlingIntegrationTests
         var markdownPath = Path.GetTempFileName();
         var outputPath = Path.GetTempFileName();
 
-        var document = new MarkdownDocument();
+        var document = new MarkdigMarkdownParser().Parse(markdownContent); // real AST: the service walks it to emit content
         var imageReferences = new List<ImageReference>
         {
             new ImageReference
@@ -116,7 +116,7 @@ public class ErrorHandlingIntegrationTests
         var outputPath = Path.GetTempFileName();
         var imagePath = Path.GetTempFileName();
 
-        var document = new MarkdownDocument();
+        var document = new MarkdigMarkdownParser().Parse(markdownContent); // real AST: the service walks it to emit content
         var imageReferences = new List<ImageReference>
         {
             new ImageReference
@@ -191,7 +191,7 @@ public class ErrorHandlingIntegrationTests
         var markdownPath = Path.GetTempFileName();
         var outputPath = Path.GetTempFileName();
 
-        var document = new MarkdownDocument();
+        var document = new MarkdigMarkdownParser().Parse(markdownContent); // real AST: the service walks it to emit content
         var mermaidBlocks = new List<MermaidBlock>
         {
             new MermaidBlock
@@ -375,7 +375,8 @@ public class ErrorHandlingIntegrationTests
             // Assert
             Assert.False(result.Success);
             Assert.NotNull(result.ErrorMessage);
-            Assert.Contains("Access denied", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            // A missing drive surfaces as an I/O error; a read-only location as access denied.
+            Assert.Matches("(?i)access denied|cannot access directory", result.ErrorMessage);
             
             // Verify error was logged
             _mockLogger.Verify(l => l.Log(

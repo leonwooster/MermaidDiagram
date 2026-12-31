@@ -9,8 +9,8 @@ namespace MermaidDiagramApp.Services;
 public class ZoomPanelService : IZoomPanelService
 {
     private const double ZoomIncrement = 0.25;
-    private const double MinZoom = 0.25;
-    private const double MaxZoom = 20.0;
+    public const double MinZoom = 0.25;
+    public const double MaxZoom = 20.0;
     private const double DefaultZoom = 1.0;
 
     public bool IsOpen { get; private set; }

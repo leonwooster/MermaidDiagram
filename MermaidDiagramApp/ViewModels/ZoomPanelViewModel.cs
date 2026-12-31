@@ -95,8 +95,8 @@ public class ZoomPanelViewModel : INotifyPropertyChanged
     {
         IsOpen = isOpen;
         ZoomLevelDisplay = FormatZoomLevel(zoomLevel);
-        CanZoomIn = zoomLevel < 5.0;
-        CanZoomOut = zoomLevel > 0.25;
+        CanZoomIn = zoomLevel < ZoomPanelService.MaxZoom;
+        CanZoomOut = zoomLevel > ZoomPanelService.MinZoom;
     }
 
     internal static string FormatZoomLevel(double level)

@@ -64,6 +64,19 @@ public interface ITabService
     void UpdateScrollPosition(Guid tabId, double scrollTop, double scrollLeft);
 
     /// <summary>
+    /// Moves the tab at <paramref name="fromIndex"/> so that it ends up at <paramref name="toIndex"/>,
+    /// shifting the tabs in between. The active tab and all tab state are unchanged.
+    /// Returns false (and does nothing) if either index is out of range or they are equal.
+    /// </summary>
+    bool MoveTab(int fromIndex, int toIndex);
+
+    /// <summary>
+    /// Moves the tab with the specified ID so that it ends up at <paramref name="toIndex"/>.
+    /// Returns false if the tab is unknown, the index is out of range or the tab is already there.
+    /// </summary>
+    bool MoveTab(Guid tabId, int toIndex);
+
+    /// <summary>
     /// Raised when the active tab changes. Includes the previous and new active tab.
     /// </summary>
     event EventHandler<TabChangedEventArgs>? ActiveTabChanged;
@@ -77,4 +90,9 @@ public interface ITabService
     /// Raised when a new tab is added to the collection.
     /// </summary>
     event EventHandler<TabChangedEventArgs>? TabAdded;
+
+    /// <summary>
+    /// Raised when a tab is moved to another position by <see cref="MoveTab(int, int)"/>.
+    /// </summary>
+    event EventHandler<TabMovedEventArgs>? TabMoved;
 }

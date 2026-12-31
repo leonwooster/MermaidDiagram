@@ -40,7 +40,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Track if action was executed
@@ -75,7 +75,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
         Action testAction = () => { };
 
@@ -94,7 +94,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Act & Assert
@@ -110,7 +110,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Act
@@ -128,7 +128,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool action1Executed = false;
@@ -158,7 +158,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool actionExecuted = false;
@@ -180,7 +180,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool actionExecuted = false;
@@ -202,7 +202,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Act
@@ -222,7 +222,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Act
@@ -244,7 +244,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool currentState = initialState;
@@ -279,7 +279,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool isFullScreen = initialFullScreenState;
@@ -331,7 +331,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         // Track if syntax checker was opened
@@ -373,7 +373,7 @@ public class KeyboardShortcutManagerTests
     {
         // Arrange
         var logger = new TestLogger();
-        var preferencesService = new ShortcutPreferencesService();
+        var preferencesService = new ShortcutPreferencesService(new InMemoryKeyValueStore());
         var manager = new KeyboardShortcutManager(logger, preferencesService);
 
         bool copyAsImageInvoked = false;

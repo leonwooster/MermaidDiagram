@@ -8,22 +8,34 @@
 ;   "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" MermaidDiagramApp.iss
 ;   (or open this file in the Inno Setup Compiler and press F9)
 ;
-; Output: installer\Output\MermaidDiagramApp-Setup.exe
+; To package a publish output from another folder, override SourceDir on the command line:
+;   ISCC.exe /DSourceDir="C:\path\to\publish" MermaidDiagramApp.iss
+;
+; Output: installer\Output\MermaidDiagramApp-Setup-<version>.exe
 
 #define MyAppName "Mermaid Diagram App"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
 ; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).
 #define MyProgId "MermaidDiagram.Markdown"
 ; Folder that contains the published portable build (the output of build-portable.ps1).
-#define SourceDir "D:\Tools\MermaidDiagram"
+; Everything in it is packaged recursively, including the bundled Assets (mermaid.min.js,
+; markdown-it.min.js, highlight.min.js, KaTeX, UnifiedRenderer.html, ...).
+; Can be overridden with ISCC.exe /DSourceDir=...
+#ifndef SourceDir
+  #define SourceDir "D:\Tools\MermaidDiagram"
+#endif
+#if !FileExists(AddBackslash(SourceDir) + MyAppExeName)
+  #error MermaidDiagramApp.exe was not found in SourceDir. Run build-portable.ps1 first or pass /DSourceDir=<publish folder>.
+#endif
 
 [Setup]
 AppId={{8F3D2A14-6C5E-4B9A-9E21-MERMAIDDIAGRAM01}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+VersionInfoVersion={#MyAppVersion}
 ; Default install location; the user can change it during setup.
 DefaultDirName={autopf}\MermaidDiagramApp
 DefaultGroupName={#MyAppName}
@@ -31,7 +43,7 @@ DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=Output
-OutputBaseFilename=MermaidDiagramApp-Setup
+OutputBaseFilename=MermaidDiagramApp-Setup-{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -48,7 +60,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
-Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; GroupDescription: "File associations:"
+Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; GroupDescription: "File associations:"; Flags: checkedonce
 
 [Files]
 ; Recursively include the entire published portable build.

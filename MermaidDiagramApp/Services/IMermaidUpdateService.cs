@@ -35,14 +35,16 @@ public interface IMermaidUpdateService
     Task<bool> DownloadAndInstallUpdateAsync(string version);
 
     /// <summary>
-    /// Returns the version of the Mermaid.js the preview loads (downloaded update or bundled copy).
-    /// Falls back to "10.9.0" if no version file can be read.
+    /// Returns the version of the Mermaid.js the preview loads (the resolved active copy, so a stale
+    /// <c>Data\Mermaid</c> download older than the bundled copy is never reported).
+    /// Falls back to the bundled version (<see cref="MermaidVersionResolver.BundledVersion"/>) if no version file can be read.
     /// </summary>
     string GetCurrentVersion();
 
     /// <summary>
-    /// Resolves which mermaid.min.js the preview loads: <c>Data\Mermaid</c> when present and
-    /// non-empty, otherwise the bundled <c>Assets</c> copy.
+    /// Resolves which mermaid.min.js the preview loads: the newer (by SemVer) of a usable
+    /// <c>Data\Mermaid</c> download and the bundled <c>Assets</c> copy; see
+    /// <see cref="MermaidVersionResolver.Resolve"/>.
     /// </summary>
     MermaidScriptLocation ResolveMermaidScript();
 }

@@ -239,6 +239,7 @@ public class SimpleLatexToMathMlParser
         if (next == ',') { _pos++; return "<mspace width='0.16667em'/>"; }
         if (next == ';') { _pos++; return "<mspace width='0.27778em'/>"; }
         if (next == '!') { _pos++; return "<mspace width='-0.16667em'/>"; }
+        if (!char.IsLetter(next)) { _pos++; return $"<mo>{EscapeXml(next.ToString())}</mo>"; } // escaped symbol, e.g. \{ \} \%
 
         // Read command name
         var cmdSb = new StringBuilder();
@@ -285,8 +286,9 @@ public class SimpleLatexToMathMlParser
                     return $"<mi>{symbol}</mi>";
                 if (Operators.TryGetValue(cmd, out var op))
                     return $"<mo>{op}</mo>";
-                // Unknown command - emit as text
-                return $"<mi>{cmd}</mi>";
+                // Unknown command - fail so callers fall back to the literal LaTeX source
+                // rather than emitting a misleading equation.
+                throw new FormatException($"Unsupported LaTeX command: \\{cmd}");
         }
     }
 

@@ -50,6 +50,25 @@ namespace MermaidDiagramApp.Services
         }
 
         /// <summary>
+        /// Final index for a tab dragged from <paramref name="fromIndex"/> and dropped on the tab at
+        /// <paramref name="targetIndex"/>: before it, or after it when <paramref name="insertAfter"/>
+        /// (the pointer is over its right half). Returns -1 if the indices are out of range or
+        /// the drop would leave the tab where it is.
+        /// </summary>
+        public static int GetDropIndex(int fromIndex, int targetIndex, bool insertAfter, int count)
+        {
+            if (fromIndex < 0 || fromIndex >= count || targetIndex < 0 || targetIndex >= count)
+            {
+                return -1;
+            }
+
+            // Slot in the current order, then account for the dragged tab leaving its old slot
+            var slot = insertAfter ? targetIndex + 1 : targetIndex;
+            var toIndex = slot > fromIndex ? slot - 1 : slot;
+            return toIndex == fromIndex ? -1 : toIndex;
+        }
+
+        /// <summary>
         /// Largest valid horizontal offset for the given extent and viewport widths.
         /// </summary>
         public static double GetMaxOffset(double extentWidth, double viewportWidth)

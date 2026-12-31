@@ -13,15 +13,22 @@
 .PARAMETER Runtime
     .NET RID to publish for. Default: win-x64
 
+.PARAMETER DotnetPath
+    The dotnet executable to publish with. Default: "dotnet" (from PATH). Use this when the
+    .NET 8 SDK is not on PATH, e.g. "$env:LOCALAPPDATA\dotnet-sdk8\dotnet.exe".
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\build-portable.ps1
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\build-portable.ps1 -OutputDir "D:\Tools\MermaidDiagram"
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\build-portable.ps1 -DotnetPath "$env:LOCALAPPDATA\dotnet-sdk8\dotnet.exe"
 #>
 [CmdletBinding()]
 param(
     [string]$OutputDir = 'D:\Tools\MermaidDiagram',
-    [string]$Runtime   = 'win-x64'
+    [string]$Runtime   = 'win-x64',
+    [string]$DotnetPath = 'dotnet'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +42,14 @@ if (-not (Test-Path $project)) {
     exit 1
 }
 
+# Resolve the dotnet executable (a command on PATH or a full path to dotnet.exe).
+$dotnet = Get-Command $DotnetPath -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $dotnet) {
+    Write-Error "Could not find dotnet at '$DotnetPath'. Install the .NET 8 SDK or pass -DotnetPath <path to dotnet.exe>."
+    exit 1
+}
+$dotnet = $dotnet.Source
+
 $platform = switch ($Runtime) {
     'win-x64'   { 'x64' }
     'win-x86'   { 'x86' }
@@ -45,6 +60,7 @@ $platform = switch ($Runtime) {
 Write-Host "Publishing portable build..." -ForegroundColor Cyan
 Write-Host "  Project: $project"
 Write-Host "  Runtime: $Runtime ($platform)"
+Write-Host "  dotnet:  $dotnet"
 Write-Host "  Output:  $OutputDir"
 Write-Host ""
 
@@ -54,7 +70,7 @@ if (Test-Path $OutputDir) {
     Remove-Item "$OutputDir\*" -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-dotnet publish $project `
+& $dotnet publish $project `
     -c Release `
     -r $Runtime `
     --self-contained true `

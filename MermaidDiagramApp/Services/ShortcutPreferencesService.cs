@@ -12,7 +12,7 @@ public class ShortcutPreferencesService
     private const bool DefaultShowTips = true;
 
     private readonly ApplicationDataContainer? _localSettings;
-    private readonly PortableKeyValueStore? _portableStore;
+    private readonly IKeyValueStore? _portableStore;
     private bool? _cachedShowTips;
 
     public ShortcutPreferencesService()
@@ -41,6 +41,15 @@ public class ShortcutPreferencesService
     internal ShortcutPreferencesService(ApplicationDataContainer? settingsContainer)
     {
         _localSettings = settingsContainer;
+    }
+
+    /// <summary>
+    /// Constructor for testing that accepts an isolated key/value store, so tests never read or
+    /// write the shared <see cref="PortableKeyValueStore.Instance"/> settings file.
+    /// </summary>
+    internal ShortcutPreferencesService(IKeyValueStore settingsStore)
+    {
+        _portableStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
     }
 
     /// <summary>

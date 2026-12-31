@@ -589,8 +589,8 @@ End of document.";
         sb.AppendLine("# Large Document Test");
         sb.AppendLine();
 
-        // Add many sections to make it large
-        for (int i = 1; i <= 100; i++)
+        // Add sections until the document exceeds 1MB
+        for (int i = 1; sb.Length <= 1024 * 1024; i++)
         {
             sb.AppendLine($"## Section {i}");
             sb.AppendLine();
@@ -709,19 +709,35 @@ End of document.";
         var markdownPath = CreateTestMarkdownFile(markdown, "cancel-test.md");
         var outputPath = GetOutputPath("cancel-test.docx");
 
-        var cts = new CancellationTokenSource();
-        
-        // Cancel after a short delay
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(500);
-            cts.Cancel();
-        });
+        // The shared renderer mock completes synchronously, so the whole export would finish
+        // before any timed cancellation fires. Simulate realistic per-diagram render time.
+        var slowRenderer = new Mock<IMermaidImageRenderer>();
+        slowRenderer.Setup(m => m.RenderToImageAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<ImageFormat>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<string, string, ImageFormat, CancellationToken>(async (code, path, format, ct) =>
+            {
+                await Task.Delay(100, ct);
+                CreateTestImage(path, 400, 300);
+                return path;
+            });
+
+        var exportService = new MarkdownToWordExportService(
+            new MarkdigMarkdownParser(),
+            new OpenXmlWordDocumentGenerator(),
+            slowRenderer.Object,
+            _logger);
+
+        // 20 diagrams x 100ms = ~2s of rendering; cancel well before that completes
+        using var cts = new CancellationTokenSource();
+        cts.CancelAfter(500);
 
         // Act & Assert
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            await _exportService.ExportToWordAsync(
+            await exportService.ExportToWordAsync(
                 markdown,
                 markdownPath,
                 outputPath,

@@ -79,7 +79,7 @@ public sealed class MermaidUpdateServiceThrottleTests : IDisposable
         File.Delete(Path.Combine(_bundled, "mermaid-version.txt"));
         var service = CreateService(CreateHandler("{}"));
 
-        Assert.Equal("10.9.0", service.GetCurrentVersion());
+        Assert.Equal(MermaidVersionResolver.BundledVersion, service.GetCurrentVersion());
     }
 
     [Fact]

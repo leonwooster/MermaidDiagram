@@ -24,7 +24,7 @@ inclusion: always
 | CommunityToolkit.WinUI.UI.Controls 7.1.2 | Additional WinUI controls |
 
 ## JavaScript Libraries (Bundled in Assets)
-- **mermaid.min.js** (v10.9.0+) - Diagram rendering
+- **mermaid.min.js** (v13.0.0, bundled; newer versions via the in-app updater) - Diagram rendering
 - **markdown-it.js** - Markdown to HTML conversion
 - **highlight.js** - Code syntax highlighting in Markdown
 
