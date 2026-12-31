@@ -361,6 +361,16 @@ namespace MermaidDiagramApp
                     HandleDiagramAction(message);
                     break;
 
+                case WebMessageTypes.DiagramError:
+                    // A diagram failed to render: status bar indicator (MainWindow.Diagnostics.cs)
+                    HandleDiagramErrorMessage(message, jumpToLine: false);
+                    break;
+
+                case WebMessageTypes.JumpToLine:
+                    // The preview's "Syntax error on line N — Click to jump to editor" banner
+                    HandleDiagramErrorMessage(message, jumpToLine: true);
+                    break;
+
                 case WebMessageTypes.KeyPress:
                     HandleForwardedKey(message.ToKeyboardEvent());
                     break;
@@ -453,6 +463,9 @@ namespace MermaidDiagramApp
             if (_renderTracker.TryComplete(renderId.Value))
             {
                 PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+                // Edit > Copy Diagram needs a rendered diagram; errors from older renders no longer apply
+                UpdateDiagramCopyCommands(mode == "mermaid" || (message.GetInt32("diagrams") ?? 0) > 0);
+                ClearDiagnosticsFromOlderRenders(renderId.Value);
                 var cached = message.GetBoolean("cached") ? " (cached)" : string.Empty;
                 _logger.LogDebug($"Render {renderId} completed in {mode} mode{cached}");
             }
@@ -473,8 +486,10 @@ namespace MermaidDiagramApp
             }
             else if (_renderTracker.TryComplete(renderId.Value))
             {
-                // Syntax errors are expected while typing; the preview shows them inline
+                // Syntax errors are expected while typing; the preview shows them inline (with a
+                // click-to-jump banner reported separately as 'diagramError')
                 _logger.LogDebug($"Render {renderId} failed: {error}");
+                UpdateDiagramCopyCommands(false);
             }
             else
             {
@@ -516,9 +531,14 @@ namespace MermaidDiagramApp
                 {
                     _ = ExportDiagramAsPngAsync(svgContent);
                 }
-                else if (action == "copyAsImage")
+                else if (action == "copyPng" || action == "copyAsImage")
                 {
-                    _ = CopyDiagramSvgAsImageAsync(svgContent);
+                    // Light-theme SVG from the page, rasterized at 2x on white (MainWindow.Clipboard.cs)
+                    _ = CopyDiagramToClipboardAsync(svgContent, DiagramClipboardFormat.Png);
+                }
+                else if (action == "copySvg")
+                {
+                    _ = CopyDiagramToClipboardAsync(svgContent, DiagramClipboardFormat.Svg);
                 }
             });
         }
@@ -532,8 +552,21 @@ namespace MermaidDiagramApp
             var noModifiers = !key.CtrlKey && !key.ShiftKey && !key.AltKey;
             switch (key.Key)
             {
-                case "F11":
+                case "F11" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
                     DispatcherQueue.TryEnqueue(() => ToggleFullScreen_Click(this, new RoutedEventArgs()));
+                    break;
+
+                case "F11" when noModifiers:
+                    // Focus / Presentation Mode (MainWindow.FocusMode.cs)
+                    DispatcherQueue.TryEnqueue(ToggleFocusMode);
+                    break;
+
+                case "P" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(ShowQuickOpen);
+                    break;
+
+                case "F" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(ShowWorkspaceSearch);
                     break;
 
                 case "Escape":
@@ -620,7 +653,8 @@ namespace MermaidDiagramApp
             }
             else if (_isPresentationMode)
             {
-                PresentationMode_Click(this, new RoutedEventArgs());
+                // Focus / Presentation Mode: only when no dialog, overlay or Find bar should take Esc first
+                TryExitFocusModeOnEscape();
             }
         }
 
@@ -926,6 +960,8 @@ namespace MermaidDiagramApp
         private async Task ClearPreviewAsync(RenderTicket? ticket = null)
         {
             var clearTicket = ticket ?? _renderTracker.Invalidate(_tabService.ActiveTab?.Id ?? Guid.Empty);
+            ClearDiagnostics();
+            UpdateDiagramCopyCommands(false);
             if (PreviewBrowser?.CoreWebView2 == null) return;
 
             try

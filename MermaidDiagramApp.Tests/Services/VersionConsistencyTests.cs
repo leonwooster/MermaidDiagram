@@ -5,14 +5,15 @@ namespace MermaidDiagramApp.Tests.Services;
 
 /// <summary>
 /// The app version lives in three places (installer, csproj, MSIX manifest) plus the readme's
-/// "What's new"; they must agree, and the installer must keep the user's Data folder on upgrade.
+/// "What's new" and the update checker's fallback; they must agree, and the installer must keep
+/// the user's Data folder on upgrade.
 /// </summary>
 public class VersionConsistencyTests
 {
-    private const string ExpectedVersion = "1.2.0";
+    private const string ExpectedVersion = "1.3.0";
 
     [Fact]
-    public void Installer_MyAppVersion_Is_1_2_0()
+    public void Installer_MyAppVersion_Is_1_3_0()
     {
         Assert.Equal(ExpectedVersion, ReadInstallerVersion());
     }
@@ -60,6 +61,14 @@ public class VersionConsistencyTests
     }
 
     [Fact]
+    public void AppUpdateService_FallbackVersion_MatchesProjectVersion()
+    {
+        // Used for the GitHub User-Agent / "You're up to date" when the assembly version is unavailable
+        Assert.Equal(ExpectedVersion, MermaidDiagramApp.Services.AppUpdateService.FallbackCurrentVersion);
+        Assert.Equal($"MermaidDiagramApp/{ExpectedVersion}", MermaidDiagramApp.Services.AppUpdateService.GetUserAgent(ExpectedVersion));
+    }
+
+    [Fact]
     public void AboutDialog_ShowsMajorMinorBuild()
     {
         var source = File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MainWindow.Export.cs"));
@@ -77,7 +86,7 @@ public class VersionConsistencyTests
         Assert.Contains("OutputBaseFilename=MermaidDiagramApp-Setup-{#MyAppVersion}", iss);
         Assert.Contains("AppVersion={#MyAppVersion}", iss);
         Assert.Contains("VersionInfoVersion={#MyAppVersion}", iss);
-        // Same AppId as earlier releases, so 1.2.0 upgrades in place (and keeps Data)
+        // Same AppId as earlier releases, so 1.3.0 upgrades in place (and keeps Data)
         Assert.Contains("AppId={{8F3D2A14-6C5E-4B9A-9E21-MERMAIDDIAGRAM01}", iss);
     }
 

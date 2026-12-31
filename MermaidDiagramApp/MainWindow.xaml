@@ -75,11 +75,41 @@
             </StackPanel>
         </ContentDialog>
 
-        <InfoBar x:Name="UpdateInfoBar" Grid.Row="0" IsOpen="False" Severity="Informational" Margin="12,12,12,0">
-            <InfoBar.ActionButton>
-                <Button Content="Update" Click="UpdateMermaid_Click"/>
-            </InfoBar.ActionButton>
-        </InfoBar>
+        <!-- Row 0: update notices. Mermaid.js updates (MainWindow.Export.cs) and app releases from
+             GitHub (Help > Check for App Updates…, MainWindow.AppUpdate.cs). Closed bars take no space. -->
+        <StackPanel Grid.Row="0">
+            <InfoBar x:Name="UpdateInfoBar" IsOpen="False" Severity="Informational" Margin="12,12,12,0">
+                <InfoBar.ActionButton>
+                    <Button Content="Update" Click="UpdateMermaid_Click"/>
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <InfoBar x:Name="AppUpdateInfoBar"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Informational"
+                     Margin="12,12,12,0">
+                <InfoBar.ActionButton>
+                    <Button x:Name="AppUpdateDownloadButton"
+                            Content="Download"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Click="AppUpdateDownload_Click"/>
+                </InfoBar.ActionButton>
+                <InfoBar.Content>
+                    <StackPanel x:Name="AppUpdateActionsPanel"
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                Margin="0,0,0,12">
+                        <HyperlinkButton x:Name="AppUpdateReleaseNotesButton"
+                                         Content="Release notes"
+                                         Click="AppUpdateReleaseNotes_Click"/>
+                        <Button x:Name="AppUpdateSkipButton"
+                                Content="Skip this version"
+                                Click="AppUpdateSkip_Click"/>
+                    </StackPanel>
+                </InfoBar.Content>
+            </InfoBar>
+        </StackPanel>
 
         <InfoBar x:Name="LinterInfoBar" Grid.Row="1" IsOpen="False" Severity="Warning" Margin="12,0,12,0">
             <!-- Action button is set dynamically from code-behind -->
@@ -105,10 +135,18 @@
                     <MenuFlyoutItem Text="Git Graph" Click="NewGitGraph_Click"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Open" Click="Open_Click"/>
+                <MenuFlyoutItem Text="Open Folder…" Click="OpenFolder_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE838;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <!-- Ctrl+P is handled in MainWindow_PreviewKeyDown (and forwarded from the preview) -->
+                <MenuFlyoutItem Text="Quick Open…" KeyboardAcceleratorTextOverride="Ctrl+P" Click="QuickOpen_Click"/>
                 <MenuFlyoutSubItem x:Name="RecentFilesMenu" Text="Recent Files">
                     <MenuFlyoutItem Text="(No recent files)" IsEnabled="False"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Close" Click="Close_Click"/>
+                <MenuFlyoutItem x:Name="CloseFolderMenuItem" Text="Close Folder" IsEnabled="False" Click="CloseFolder_Click"/>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Save" Click="Save_Click"/>
                 <MenuFlyoutSubItem Text="Export">
@@ -162,6 +200,20 @@
                         <KeyboardAccelerator Key="C" Modifiers="Control,Shift"/>
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
+                <!-- Enabled while the preview shows a diagram (MainWindow.Clipboard.cs) -->
+                <MenuFlyoutItem x:Name="CopyDiagramPngMenuItem" Text="Copy Diagram as PNG (2x)" IsEnabled="False" Click="CopyDiagramPng_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8C8;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="CopyDiagramSvgMenuItem" Text="Copy Diagram as SVG" IsEnabled="False" Click="CopyDiagramSvg_Click"/>
+                <MenuFlyoutSeparator/>
+                <!-- Ctrl+Shift+F is handled in MainWindow_PreviewKeyDown (and forwarded from the preview) -->
+                <MenuFlyoutItem Text="Search in Workspace…" KeyboardAcceleratorTextOverride="Ctrl+Shift+F" Click="SearchInWorkspace_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE721;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Check &amp; Fix Mermaid Syntax" Click="CheckSyntax_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
@@ -175,9 +227,21 @@
                 <MenuFlyoutSeparator/>
                 <!-- Ctrl+Shift+O itself is registered on OutlineToggleButton so it works while the menu is closed -->
                 <ToggleMenuFlyoutItem x:Name="OutlineMenuItem"
-                                      Text="Outline"
+                                      Text="Sidebar"
                                       KeyboardAcceleratorTextOverride="Ctrl+Shift+O"
                                       Click="OutlineMenuItem_Click"/>
+                <!-- Which view the sidebar shows; choosing one also opens the sidebar (MainWindow.Workspace.cs) -->
+                <MenuFlyoutSubItem Text="Sidebar View">
+                    <RadioMenuFlyoutItem x:Name="FilesMenuItem"
+                                         Text="Files"
+                                         GroupName="SidebarView"
+                                         Click="FilesMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="OutlineViewMenuItem"
+                                         Text="Outline"
+                                         GroupName="SidebarView"
+                                         IsChecked="True"
+                                         Click="OutlineViewMenuItem_Click"/>
+                </MenuFlyoutSubItem>
                 <MenuFlyoutSubItem Text="Panel Layout">
                     <RadioMenuFlyoutItem x:Name="SplitViewMenuItem"
                                          Text="Split View"
@@ -233,15 +297,19 @@
                     <MenuFlyoutItem Text="Reset Zoom" KeyboardAcceleratorTextOverride="Ctrl+0" Click="ZoomResetMenuItem_Click"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator/>
-                <MenuFlyoutItem Text="Full Screen Preview (F11 or Ctrl+F11)" Click="ToggleFullScreen_Click">
-                    <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="F11"/>
-                        <KeyboardAccelerator Key="F11" Modifiers="Control"/>
-                    </MenuFlyoutItem.KeyboardAccelerators>
+                <!-- F11 / F5 are handled in MainWindow_PreviewKeyDown (and forwarded from the preview) so
+                     they also work while Focus Mode hides the menu bar. Code-behind: MainWindow.FocusMode.cs -->
+                <MenuFlyoutItem x:Name="FocusModeMenuItem"
+                                Text="Focus / Presentation Mode"
+                                KeyboardAcceleratorTextOverride="F11"
+                                Click="FocusMode_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE740;"/>
+                    </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Presentation Mode" Click="PresentationMode_Click">
+                <MenuFlyoutItem Text="Full Screen Preview" Click="ToggleFullScreen_Click">
                     <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="F5"/>
+                        <KeyboardAccelerator Key="F11" Modifiers="Control"/>
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
@@ -255,6 +323,11 @@
             </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem Text="AI Settings" Click="AiSettings_Click"/>
+                <MenuFlyoutItem x:Name="CheckAppUpdatesMenuItem" Text="Check for App Updates…" Click="CheckAppUpdates_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE895;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutItem Text="About" Click="About_Click"/>
                 <MenuFlyoutSubItem Text="Diagnostics">
                     <MenuFlyoutItem Text="Open Log File" Click="OpenLogFile_Click"/>
@@ -268,7 +341,8 @@
              the last format, the chevron lists every format) │ theme toggle (System → Light → Dark) │
              the outline toggle (Ctrl+Shift+O) and the panel layout toggle, which cycles
              Split View → Editor Only → Preview Only (F8). -->
-        <StackPanel Grid.Row="2"
+        <StackPanel x:Name="ToolbarPanel"
+                    Grid.Row="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
@@ -349,15 +423,15 @@
                           Background="Transparent"
                           BorderThickness="0"
                           KeyboardAcceleratorPlacementMode="Hidden"
-                          ToolTipService.ToolTip="Show outline (Ctrl+Shift+O)"
-                          AutomationProperties.Name="Outline"
+                          ToolTipService.ToolTip="Show sidebar: Files / Outline (Ctrl+Shift+O)"
+                          AutomationProperties.Name="Sidebar"
                           Click="OutlineToggleButton_Click">
                 <ToggleButton.KeyboardAccelerators>
                     <KeyboardAccelerator Key="O" Modifiers="Control,Shift"/>
                 </ToggleButton.KeyboardAccelerators>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE8FD;" FontSize="16"/>
-                    <TextBlock Text="Outline" VerticalAlignment="Center"/>
+                    <FontIcon Glyph="&#xE8A0;" FontSize="16"/>
+                    <TextBlock Text="Sidebar" VerticalAlignment="Center"/>
                 </StackPanel>
             </ToggleButton>
             <Button x:Name="PanelLayoutButton"
@@ -556,83 +630,210 @@
                 </InfoBar.Content>
             </InfoBar>
 
+            <!-- Left sidebar: a compact Files | Outline switcher sharing one collapsible rail (toolbar
+                 Sidebar toggle / Ctrl+Shift+O, View > Files / Outline). Files: the workspace folder tree
+                 (File > Open Folder…, MainWindow.Workspace.cs). Outline: Markdown headings (MainWindow.Outline.cs). -->
             <Border x:Name="OutlinePanel"
                     Grid.Row="1"
                     Grid.Column="0"
-                    Width="240"
+                    Width="260"
                     Margin="12,6,0,12"
                     Visibility="Collapsed"
                     Background="{ThemeResource LayerFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="0,0,1,0"
                     CornerRadius="4,0,0,4">
+                <Border.Resources>
+                    <Style x:Key="SidebarTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                        <Setter Property="MinHeight" Value="26"/>
+                        <Setter Property="MinWidth" Value="0"/>
+                        <Setter Property="Padding" Value="10,2"/>
+                        <Setter Property="FontSize" Value="12"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                    <Style x:Key="SidebarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                        <Setter Property="Width" Value="28"/>
+                        <Setter Property="Height" Value="28"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="VerticalAlignment" Value="Center"/>
+                    </Style>
+                </Border.Resources>
+
                 <Grid RowDefinitions="Auto,*">
-                    <Grid Grid.Row="0" Padding="12,6,4,6" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="OUTLINE"
-                                   Style="{ThemeResource CaptionTextBlockStyle}"
-                                   FontWeight="SemiBold"
-                                   CharacterSpacing="40"
-                                   VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Grid Grid.Row="0" Padding="8,6,4,6" ColumnDefinitions="*,Auto">
+                        <!-- Segmented switcher: the selected view is the checked (accent) button -->
+                        <Border HorizontalAlignment="Left"
+                                Padding="2"
+                                Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{ThemeResource ControlCornerRadius}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <ToggleButton x:Name="SidebarFilesTab"
+                                              Style="{StaticResource SidebarTabStyle}"
+                                              ToolTipService.ToolTip="Workspace files"
+                                              AutomationProperties.Name="Files"
+                                              Click="SidebarFilesTab_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8B7;" FontSize="12"/>
+                                        <TextBlock Text="Files" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <ToggleButton x:Name="SidebarOutlineTab"
+                                              Style="{StaticResource SidebarTabStyle}"
+                                              IsChecked="True"
+                                              ToolTipService.ToolTip="Document outline (Ctrl+Shift+O)"
+                                              AutomationProperties.Name="Outline"
+                                              Click="SidebarOutlineTab_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8FD;" FontSize="12"/>
+                                        <TextBlock Text="Outline" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                            </StackPanel>
+                        </Border>
                         <Button x:Name="CloseOutlineButton"
                                 Grid.Column="1"
-                                Width="28"
-                                Height="28"
-                                Padding="0"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                ToolTipService.ToolTip="Close outline (Ctrl+Shift+O)"
-                                AutomationProperties.Name="Close outline"
+                                Style="{StaticResource SidebarIconButtonStyle}"
+                                ToolTipService.ToolTip="Close sidebar (Ctrl+Shift+O)"
+                                AutomationProperties.Name="Close sidebar"
                                 Click="CloseOutline_Click">
                             <FontIcon Glyph="&#xE711;" FontSize="10"/>
                         </Button>
                     </Grid>
 
-                    <ListView x:Name="OutlineListView"
-                              Grid.Row="1"
-                              SelectionMode="None"
-                              IsItemClickEnabled="True"
-                              Padding="0,0,0,8"
-                              AutomationProperties.Name="Document outline"
-                              ItemClick="OutlineListView_ItemClick">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                <Setter Property="MinHeight" Value="30"/>
-                                <Setter Property="Padding" Value="12,0,8,0"/>
-                                <Setter Property="Margin" Value="4,0"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="viewmodels:OutlineItem">
-                                <TextBlock Text="{x:Bind Title}"
-                                           Margin="{x:Bind Indent}"
-                                           FontWeight="{x:Bind Weight}"
-                                           FontSize="13"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap"
-                                           VerticalAlignment="Center"
-                                           ToolTipService.ToolTip="{x:Bind ToolTip}"
-                                           AutomationProperties.Name="{x:Bind AccessibleName}"/>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                    <!-- Files view -->
+                    <Grid x:Name="WorkspaceFilesView" Grid.Row="1" RowDefinitions="Auto,*" Visibility="Collapsed">
+                        <Grid x:Name="WorkspaceHeader"
+                              Grid.Row="0"
+                              Padding="12,0,4,4"
+                              ColumnDefinitions="*,Auto,Auto"
+                              Visibility="Collapsed">
+                            <TextBlock x:Name="WorkspaceFolderNameText"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Button x:Name="WorkspaceRefreshButton"
+                                    Grid.Column="1"
+                                    Style="{StaticResource SidebarIconButtonStyle}"
+                                    ToolTipService.ToolTip="Refresh"
+                                    AutomationProperties.Name="Refresh workspace files"
+                                    Click="WorkspaceRefresh_Click">
+                                <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                            </Button>
+                            <Button x:Name="WorkspaceCloseFolderButton"
+                                    Grid.Column="2"
+                                    Style="{StaticResource SidebarIconButtonStyle}"
+                                    ToolTipService.ToolTip="Close folder"
+                                    AutomationProperties.Name="Close folder"
+                                    Click="CloseFolder_Click">
+                                <FontIcon Glyph="&#xE8BB;" FontSize="10"/>
+                            </Button>
+                        </Grid>
 
-                    <StackPanel x:Name="OutlineEmptyState"
-                                Grid.Row="1"
-                                Margin="16,24,16,0"
-                                Spacing="8"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Top"
-                                Visibility="Collapsed">
-                        <FontIcon Glyph="&#xE8FD;"
-                                  FontSize="20"
-                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
-                        <TextBlock Text="No headings in document"
-                                   Style="{ThemeResource CaptionTextBlockStyle}"
-                                   TextAlignment="Center"
-                                   TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    </StackPanel>
+                        <TreeView x:Name="WorkspaceTreeView"
+                                  Grid.Row="1"
+                                  SelectionMode="None"
+                                  CanDragItems="False"
+                                  CanReorderItems="False"
+                                  AllowDrop="False"
+                                  Padding="0,0,0,8"
+                                  AutomationProperties.Name="Workspace files"
+                                  ItemInvoked="WorkspaceTreeView_ItemInvoked">
+                            <TreeView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:WorkspaceTreeItem">
+                                    <TreeViewItem ItemsSource="{x:Bind Children}"
+                                                  AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                  ToolTipService.ToolTip="{x:Bind RelativePath}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon Glyph="{x:Bind Glyph}"
+                                                      FontSize="14"
+                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            <TextBlock Text="{x:Bind Name}"
+                                                       FontSize="13"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </TreeViewItem>
+                                </DataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+
+                        <StackPanel x:Name="WorkspaceEmptyState"
+                                    Grid.Row="0"
+                                    Grid.RowSpan="2"
+                                    Margin="16,24,16,0"
+                                    Spacing="10"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top">
+                            <FontIcon Glyph="&#xE838;"
+                                      FontSize="20"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                            <TextBlock x:Name="WorkspaceEmptyText"
+                                       Text="No folder open"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Button x:Name="WorkspaceOpenFolderButton"
+                                    Content="Open Folder…"
+                                    HorizontalAlignment="Center"
+                                    Click="OpenFolder_Click"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Outline view -->
+                    <Grid x:Name="OutlineView" Grid.Row="1">
+                        <ListView x:Name="OutlineListView"
+                                  SelectionMode="None"
+                                  IsItemClickEnabled="True"
+                                  Padding="0,0,0,8"
+                                  AutomationProperties.Name="Document outline"
+                                  ItemClick="OutlineListView_ItemClick">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="MinHeight" Value="30"/>
+                                    <Setter Property="Padding" Value="12,0,8,0"/>
+                                    <Setter Property="Margin" Value="4,0"/>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:OutlineItem">
+                                    <TextBlock Text="{x:Bind Title}"
+                                               Margin="{x:Bind Indent}"
+                                               FontWeight="{x:Bind Weight}"
+                                               FontSize="13"
+                                               TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap"
+                                               VerticalAlignment="Center"
+                                               ToolTipService.ToolTip="{x:Bind ToolTip}"
+                                               AutomationProperties.Name="{x:Bind AccessibleName}"/>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <StackPanel x:Name="OutlineEmptyState"
+                                    Margin="16,24,16,0"
+                                    Spacing="8"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Visibility="Collapsed">
+                            <FontIcon Glyph="&#xE8FD;"
+                                      FontSize="20"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                            <TextBlock Text="No headings in document"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       TextAlignment="Center"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
                 </Grid>
             </Border>
 
@@ -1191,7 +1392,8 @@
         </Grid>
 
         <!-- Status Bar -->
-        <Border Grid.Row="5" 
+        <Border x:Name="StatusBar"
+                Grid.Row="5" 
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="0,1,0,0"
@@ -1206,6 +1408,24 @@
                                Text="Mermaid Diagram"
                                FontSize="12"
                                VerticalAlignment="Center"/>
+                    <!-- Mermaid syntax error in the active document: click to jump to the line
+                         (MainWindow.Diagnostics.cs) -->
+                    <HyperlinkButton x:Name="DiagnosticIndicatorButton"
+                                     Padding="6,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     ToolTipService.ToolTip="Jump to the error in the editor"
+                                     AutomationProperties.Name="Mermaid syntax error: jump to line"
+                                     Click="DiagnosticIndicator_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE7BA;"
+                                      FontSize="12"
+                                      Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                            <TextBlock x:Name="DiagnosticIndicatorText"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </HyperlinkButton>
                 </StackPanel>
 
                 <!-- Short, non-blocking notes: export finished (with Open folder), file reloaded,
@@ -1258,5 +1478,165 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- Focus / Presentation Mode hint, shown for a moment after entering (MainWindow.FocusMode.cs) -->
+        <Border x:Name="FocusModeHint"
+                Grid.Row="4"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,16,0,0"
+                Padding="14,8"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"
+                Canvas.ZIndex="1500"
+                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource OverlayCornerRadius}">
+            <TextBlock x:Name="FocusModeHintText"
+                       FontSize="13"
+                       Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+        </Border>
+
+        <!-- Quick Open (Ctrl+P) and Search in Workspace (Ctrl+Shift+F): a light, themed overlay over the
+             whole window. Click outside or Esc closes it. Code-behind: MainWindow.QuickOpen.cs -->
+        <Grid x:Name="CommandOverlay"
+              Grid.Row="0"
+              Grid.RowSpan="6"
+              Visibility="Collapsed"
+              Canvas.ZIndex="2000"
+              Background="{ThemeResource SmokeFillColorDefaultBrush}"
+              Tapped="CommandOverlay_Tapped">
+            <Grid.Resources>
+                <Style x:Key="OverlayCardStyle" TargetType="Border">
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                    <Setter Property="VerticalAlignment" Value="Top"/>
+                    <Setter Property="Margin" Value="24,56,24,24"/>
+                    <Setter Property="Padding" Value="8"/>
+                    <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"/>
+                    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}"/>
+                </Style>
+            </Grid.Resources>
+
+            <Border x:Name="QuickOpenCard"
+                    Style="{StaticResource OverlayCardStyle}"
+                    Width="600"
+                    MaxHeight="460"
+                    Visibility="Collapsed"
+                    Tapped="OverlayCard_Tapped">
+                <Border.Shadow>
+                    <ThemeShadow/>
+                </Border.Shadow>
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                    <TextBox x:Name="QuickOpenTextBox"
+                             PlaceholderText="Go to file (workspace and open tabs)"
+                             AutomationProperties.Name="Quick Open"
+                             TextChanged="QuickOpenTextBox_TextChanged"
+                             PreviewKeyDown="QuickOpenTextBox_PreviewKeyDown"/>
+                    <ListView x:Name="QuickOpenListView"
+                              Grid.Row="1"
+                              SelectionMode="Single"
+                              IsItemClickEnabled="True"
+                              AutomationProperties.Name="Matching files"
+                              ItemClick="QuickOpenListView_ItemClick">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="MinHeight" Value="40"/>
+                                <Setter Property="Padding" Value="8,2"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:QuickOpenItem">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <FontIcon Glyph="{x:Bind Glyph}"
+                                              FontSize="14"
+                                              VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind Detail}"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="QuickOpenStatusText"
+                               Grid.Row="2"
+                               Margin="8,0,8,2"
+                               FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </Border>
+
+            <Border x:Name="WorkspaceSearchCard"
+                    Style="{StaticResource OverlayCardStyle}"
+                    Width="760"
+                    MaxHeight="560"
+                    Visibility="Collapsed"
+                    Tapped="OverlayCard_Tapped">
+                <Border.Shadow>
+                    <ThemeShadow/>
+                </Border.Shadow>
+                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <TextBox x:Name="WorkspaceSearchTextBox"
+                                 PlaceholderText="Search in workspace"
+                                 AutomationProperties.Name="Search in workspace"
+                                 TextChanged="WorkspaceSearchTextBox_TextChanged"
+                                 PreviewKeyDown="WorkspaceSearchTextBox_PreviewKeyDown"/>
+                        <ToggleButton x:Name="WorkspaceSearchMatchCaseToggle"
+                                      Grid.Column="1"
+                                      Content="Aa"
+                                      MinWidth="36"
+                                      VerticalAlignment="Stretch"
+                                      ToolTipService.ToolTip="Match case"
+                                      AutomationProperties.Name="Match case"
+                                      Click="WorkspaceSearchOption_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="WorkspaceSearchStatusText"
+                               Grid.Row="1"
+                               Margin="8,0"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                    <ListView x:Name="WorkspaceSearchResultsListView"
+                              Grid.Row="2"
+                              SelectionMode="Single"
+                              IsItemClickEnabled="True"
+                              AutomationProperties.Name="Search results"
+                              ItemClick="WorkspaceSearchResultsListView_ItemClick">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="MinHeight" Value="44"/>
+                                <Setter Property="Padding" Value="8,4"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:WorkspaceSearchItem">
+                                <StackPanel AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <TextBlock Text="{x:Bind Location}"
+                                               FontSize="12"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Text="{x:Bind Excerpt}"
+                                               FontSize="13"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

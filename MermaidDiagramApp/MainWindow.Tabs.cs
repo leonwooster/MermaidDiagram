@@ -215,6 +215,9 @@ namespace MermaidDiagramApp
                 _currentContentType = tab.ContentType;
                 _currentFilePath = tab.FilePath;
 
+                // Error diagnostics belong to the previous tab's render; the new render reports its own
+                ClearDiagnostics();
+
                 // Update window title and the external-change bar (shown per tab) for the new tab
                 UpdateWindowTitle();
                 UpdateExternalChangeBar();

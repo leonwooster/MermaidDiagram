@@ -259,28 +259,24 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+S` | Save current file | Saves the current diagram or document to disk |
 | `Ctrl+O` | Open file | Opens the file picker to load a diagram or document |
 | `Ctrl+N` | New file | Creates a new blank diagram |
-| `F5` | Presentation mode | Enters distraction-free presentation mode |
-| `Escape` | Exit full-screen/presentation | Exits full-screen preview or presentation mode |
+| `Ctrl+P` | Quick Open | Fuzzy-find a file in the open folder or an open tab |
+| `Ctrl+Shift+F` | Search in Workspace | Full-text search across the open folder (and open files) |
+| `F11` or `F5` | Focus / Presentation Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
+| `Escape` | Exit Focus Mode / full-screen preview | Leaves Focus Mode (when no dialog, Quick Open or Find bar is open) or the full-screen preview |
 | `F7` | Check & Fix Mermaid Syntax | Opens the syntax checker dialog (Mermaid files only) |
-| `F11` | Full-screen preview | Toggles full-screen preview mode (may be intercepted by Windows) |
-| `Ctrl+F11` | Full-screen preview (alternative) | Reliable alternative to F11 that works in all contexts |
+| `Ctrl+F11` | Full-screen preview | Preview fills the window (menu bar hidden), without going full screen |
 | `Ctrl+F5` | Refresh preview | Forces the preview panel to re-render |
 
 ### Understanding F11 vs Ctrl+F11
 
-The application supports two keyboard shortcuts for toggling full-screen preview mode:
+**F11 (Focus / Presentation Mode)** switches the window to full screen and hides the menu bar,
+toolbar, tab bar, sidebar and status bar so the rendered document fills the screen. Press `F11`
+(or `F5`) again, or `Escape`, to get back exactly the window size, panels and sidebar you had.
+If Windows intercepts F11 on your keyboard (for example as a media key), use `F5` or
+**View > Focus / Presentation Mode**.
 
-**F11 (Primary shortcut)**
-- Standard full-screen shortcut used by many applications
-- **May not work** on some systems because Windows intercepts F11 for system functions (like volume mute)
-- If F11 doesn't respond, use Ctrl+F11 instead
-
-**Ctrl+F11 (Reliable alternative)**
-- Always works regardless of Windows system settings
-- Not intercepted by the operating system
-- Recommended if you experience issues with F11
-
-**Both shortcuts do the same thing:** Toggle between normal view and full-screen preview mode where only the diagram/document preview is visible.
+**Ctrl+F11 (Full-screen preview)** keeps the normal window but gives the whole editor area to the
+preview and hides the menu bar. Press `Ctrl+F11` or `Escape` to return.
 
 ### Keyboard Shortcuts from Any Focus Location
 
@@ -289,7 +285,7 @@ All keyboard shortcuts work consistently whether you're focused on:
 - The preview panel (right panel)
 - Menu items or other UI elements
 
-This means you don't need to click back to the editor to use shortcuts like `F7` or `Ctrl+F11` - they work from anywhere in the application.
+This means you don't need to click back to the editor to use shortcuts like `F7`, `F11` or `Ctrl+P` - they work from anywhere in the application.
 
 ### First-Time Tip
 

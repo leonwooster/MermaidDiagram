@@ -19,6 +19,12 @@
 //   MainWindow.Session.cs       — Session restore (Data\session.json) and the unsaved-changes prompt on close
 //   MainWindow.FileWatch.cs     — Live reload of all open files changed on disk, per-tab conflict InfoBar
 //   MainWindow.Theme.cs         — System / Light / Dark theme, preview zoom and editor font size, status notes
+//   MainWindow.Clipboard.cs     — Copy as Image, per-diagram Copy PNG (2x) / Copy SVG
+//   MainWindow.Workspace.cs     — Open Folder workspace, Files | Outline sidebar switcher
+//   MainWindow.QuickOpen.cs     — Quick Open (Ctrl+P) and Search in Workspace (Ctrl+Shift+F)
+//   MainWindow.Diagnostics.cs   — Click-to-jump Mermaid syntax error diagnostics
+//   MainWindow.FocusMode.cs     — Focus / Presentation Mode (F11)
+//   MainWindow.AppUpdate.cs     — GitHub release update check (Help > Check for App Updates…)
 
 using System;
 using System.IO;
@@ -162,6 +168,7 @@ namespace MermaidDiagramApp
             PreviewBrowser.KeyDown += PreviewBrowser_KeyDown;
             
             _ = CheckForMermaidUpdatesAsync();
+            _ = CheckForAppUpdatesOnStartupAsync();
             UpdateBuilderVisibility(); // Ensure builder is hidden on startup
             
             // Restore window state on startup
@@ -182,6 +189,10 @@ namespace MermaidDiagramApp
             // Find & Replace bar and outline rail
             InitializeFindReplace();
             InitializeOutline();
+
+            // Workspace folder (Files sidebar view), Quick Open (Ctrl+P) and Search in Workspace (Ctrl+Shift+F)
+            InitializeWorkspace();
+            InitializeQuickOpen();
 
             // Saved Outline / panel layout toggles, applied before any file is opened
             RestoreViewLayout();
@@ -246,6 +257,9 @@ namespace MermaidDiagramApp
             if (_isClosed) return;
             _isClosed = true;
 
+            // Focus Mode is full screen: put the normal window back so its size and position are saved
+            ExitFocusModeBeforeClose();
+
             // Save window state before tearing anything down
             try
             {
@@ -293,6 +307,8 @@ namespace MermaidDiagramApp
             _statusNoteTimer?.Stop();
             CleanupSession();
             CleanupThemeAndZoom();
+            CleanupFocusMode();
+            CleanupWorkspace();
 
             // File watcher and pending reloads
             ShutdownFileWatching();

@@ -157,28 +157,23 @@ namespace MermaidDiagramApp
 
         #region Fullscreen and Presentation Mode
 
+        /// <summary>
+        /// View > Full Screen Preview (Ctrl+F11): the preview fills the window (menu bar hidden),
+        /// without changing the window presenter. Focus / Presentation Mode (F11, F5) is the
+        /// full-screen variant; see MainWindow.FocusMode.cs.
+        /// </summary>
         private void ToggleFullScreen_Click(object sender, RoutedEventArgs e)
         {
+            // Focus Mode already shows only the preview and owns the layout until it exits
+            if (_focusMode.IsActive) return;
+
             _isFullScreen = !_isFullScreen;
             if (_isFullScreen)
             {
                 CapturePanelSplitWidths();
                 MainMenuBar.Visibility = Visibility.Collapsed;
                 PanelLayoutButton.Visibility = Visibility.Collapsed;
-                EditorColumn.Width = new GridLength(0);
-                PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
-                EditorPreviewSplitter.Visibility = Visibility.Collapsed;
-                
-                ToolboxColumn.Width = new GridLength(0);
-                ToolboxPanel.Visibility = Visibility.Collapsed;
-                ToolboxSplitter.Visibility = Visibility.Collapsed;
-                BuilderColumn.Width = new GridLength(0);
-                CanvasPanel.Visibility = Visibility.Collapsed;
-                CanvasSplitter.Visibility = Visibility.Collapsed;
-                BuilderPanel.Visibility = Visibility.Collapsed;
-                PropertiesColumn.Width = new GridLength(0);
-                PropertiesPanel.Visibility = Visibility.Collapsed;
-                PropertiesSplitter.Visibility = Visibility.Collapsed;
+                ShowOnlyPreviewColumn();
 
                 // The preview may have been hidden (Editor Only) with deferred edits
                 CatchUpDeferredPreview();
@@ -193,42 +188,31 @@ namespace MermaidDiagramApp
             UpdateOutlineVisibility();
         }
 
-        private void PresentationMode_Click(object sender, RoutedEventArgs e)
-        {
-            var appWindow = GetAppWindowForCurrentWindow();
+        /// <summary>
+        /// F5 (and the forwarded preview key): same as F11, Focus / Presentation Mode.
+        /// </summary>
+        private void PresentationMode_Click(object sender, RoutedEventArgs e) => ToggleFocusMode();
 
-            if (_isPresentationMode)
-            {
-                appWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
-                MainMenuBar.Visibility = Visibility.Visible;
-                PanelLayoutButton.Visibility = Visibility.Visible;
-                UpdateBuilderVisibility();
-                ApplyPanelLayout();
-            }
-            else
-            {
-                appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-                CapturePanelSplitWidths();
-                MainMenuBar.Visibility = Visibility.Collapsed;
-                PanelLayoutButton.Visibility = Visibility.Collapsed;
-                EditorColumn.Width = new GridLength(0);
-                PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
-                EditorPreviewSplitter.Visibility = Visibility.Collapsed;
-                
-                ToolboxColumn.Width = new GridLength(0);
-                ToolboxPanel.Visibility = Visibility.Collapsed;
-                ToolboxSplitter.Visibility = Visibility.Collapsed;
-                BuilderColumn.Width = new GridLength(0);
-                CanvasPanel.Visibility = Visibility.Collapsed;
-                CanvasSplitter.Visibility = Visibility.Collapsed;
-                BuilderPanel.Visibility = Visibility.Collapsed;
-                PropertiesColumn.Width = new GridLength(0);
-                PropertiesPanel.Visibility = Visibility.Collapsed;
-                PropertiesSplitter.Visibility = Visibility.Collapsed;
-            }
-            _isPresentationMode = !_isPresentationMode;
-            UpdateOutlineVisibility();
-            CatchUpDeferredPreview();
+        /// <summary>
+        /// Gives the whole editor area to the preview: editor, builder, toolbox and properties
+        /// columns collapsed. The panel layout state is untouched, so ApplyPanelLayout restores it.
+        /// </summary>
+        private void ShowOnlyPreviewColumn()
+        {
+            EditorColumn.Width = new GridLength(0);
+            PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
+            EditorPreviewSplitter.Visibility = Visibility.Collapsed;
+
+            ToolboxColumn.Width = new GridLength(0);
+            ToolboxPanel.Visibility = Visibility.Collapsed;
+            ToolboxSplitter.Visibility = Visibility.Collapsed;
+            BuilderColumn.Width = new GridLength(0);
+            CanvasPanel.Visibility = Visibility.Collapsed;
+            CanvasSplitter.Visibility = Visibility.Collapsed;
+            BuilderPanel.Visibility = Visibility.Collapsed;
+            PropertiesColumn.Width = new GridLength(0);
+            PropertiesPanel.Visibility = Visibility.Collapsed;
+            PropertiesSplitter.Visibility = Visibility.Collapsed;
         }
 
         private void MainWindow_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -238,10 +222,11 @@ namespace MermaidDiagramApp
                 if (_isFullScreen)
                 {
                     ToggleFullScreen_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
                 }
-                if (_isPresentationMode)
+                else if (TryExitFocusModeOnEscape())
                 {
-                    PresentationMode_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
                 }
             }
         }
@@ -433,6 +418,28 @@ namespace MermaidDiagramApp
 
         private void MainWindow_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
+            // Esc closes Quick Open / Search in Workspace wherever focus is inside the overlay
+            if (e.Key == Windows.System.VirtualKey.Escape && IsCommandOverlayOpen)
+            {
+                CloseCommandOverlay();
+                e.Handled = true;
+                return;
+            }
+
+            // F11 / F5: Focus / Presentation Mode (handled here so they work while the menu bar is hidden)
+            if (TryHandleFocusModeKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Ctrl+P: Quick Open; Ctrl+Shift+F: Search in Workspace
+            if (TryHandleWorkspaceKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
             {

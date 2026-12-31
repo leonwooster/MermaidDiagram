@@ -1,8 +1,9 @@
 // MainWindow.Outline.cs
 // Partial class for MainWindow containing the collapsible outline (table of contents) rail on
-// the left of the workspace: toggling it (toolbar button, View menu, Ctrl+Shift+O), keeping the
-// heading list in sync with the editor (debounced, only while visible), and navigating the
-// editor and the preview to a clicked heading. Heading parsing lives in MarkdownOutlineParser.
+// the left of the workspace, which it shares with the Files view (MainWindow.Workspace.cs):
+// toggling the sidebar (toolbar button, View menu, Ctrl+Shift+O), keeping the heading list in
+// sync with the editor (debounced, only while visible), and navigating the editor and the
+// preview to a clicked heading. Heading parsing lives in MarkdownOutlineParser.
 
 using System;
 using System.Collections.Generic;
@@ -105,7 +106,7 @@ namespace MermaidDiagramApp
                 OutlineToggleButton.IsChecked = _isOutlineOpen;
             }
             OutlineMenuItem.IsChecked = _isOutlineOpen;
-            ToolTipService.SetToolTip(OutlineToggleButton, _isOutlineOpen ? "Hide outline (Ctrl+Shift+O)" : "Show outline (Ctrl+Shift+O)");
+            ToolTipService.SetToolTip(OutlineToggleButton, _isOutlineOpen ? "Hide sidebar (Ctrl+Shift+O)" : "Show sidebar: Files / Outline (Ctrl+Shift+O)");
         }
 
         private void Outline_EditorTextChanged(TextControlBoxNS.TextControlBox sender) => ScheduleOutlineRefresh();

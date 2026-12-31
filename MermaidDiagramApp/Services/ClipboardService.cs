@@ -8,7 +8,7 @@ using MermaidDiagramApp.Services.Logging;
 namespace MermaidDiagramApp.Services;
 
 /// <summary>
-/// Copies PNG image data to the Windows clipboard using the WinRT DataPackage API.
+/// Copies PNG image data and text to the Windows clipboard using the WinRT DataPackage API.
 /// </summary>
 public class ClipboardService : IClipboardService
 {
@@ -41,6 +41,27 @@ public class ClipboardService : IClipboardService
         {
             _logger.LogError($"Failed to set clipboard content: {ex.Message}", ex);
             return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> CopyTextToClipboardAsync(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return Task.FromResult(false);
+
+        try
+        {
+            var dataPackage = new DataPackage();
+            dataPackage.SetText(text);
+            Clipboard.SetContent(dataPackage);
+            Clipboard.Flush();
+            return Task.FromResult(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"Failed to set clipboard text: {ex.Message}", ex);
+            return Task.FromResult(false);
         }
     }
 }

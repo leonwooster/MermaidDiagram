@@ -1,6 +1,7 @@
 // MainWindow.Clipboard.cs
-// Partial class for MainWindow containing the "Copy as Image" click handler,
-// capture orchestration, and status bar auto-dismiss timer.
+// Partial class for MainWindow containing the "Copy as Image" click handler, capture
+// orchestration, the per-diagram Copy PNG (2x) / Copy SVG actions (preview hover toolbar and
+// Edit menu; logic in DiagramClipboardHelper), and the status bar auto-dismiss timer.
 
 using System;
 using System.IO;
@@ -80,32 +81,74 @@ namespace MermaidDiagramApp
             }
         }
 
+        private DiagramClipboardHelper? _diagramClipboard;
+
+        private DiagramClipboardHelper DiagramClipboard =>
+            _diagramClipboard ??= new DiagramClipboardHelper(
+                _clipboardService,
+                (svg, scale, background) => _diagramExportService.RasterizeSvgToPngAsync(svg, scale, background),
+                _logger);
+
         /// <summary>
-        /// Copies a specific diagram's SVG content as a PNG image to the clipboard.
-        /// The SVG is re-rendered with light theme by the JS side, then rasterized
-        /// here with a white background for clean pasting into documents.
+        /// Copies one diagram to the clipboard: PNG rasterized from the (light-theme) vector SVG at
+        /// 2x on white, or the SVG markup itself. Shows "Diagram copied as PNG / SVG" briefly.
         /// </summary>
-        private async Task CopyDiagramSvgAsImageAsync(string svgContent)
+        private async Task CopyDiagramToClipboardAsync(string svgContent, DiagramClipboardFormat format)
         {
             try
             {
-                var pngData = await RasterizeSvgWithWhiteBackgroundAsync(svgContent);
-                if (pngData.Length == 0)
-                {
-                    ShowClipboardStatus("Failed to copy image to clipboard");
-                    return;
-                }
-
-                var success = await _clipboardService.CopyPngToClipboardAsync(pngData);
-                ShowClipboardStatus(success
-                    ? "Image copied to clipboard"
-                    : "Failed to copy image to clipboard");
+                var result = format == DiagramClipboardFormat.Png
+                    ? await DiagramClipboard.CopyPngAsync(svgContent)
+                    : await DiagramClipboard.CopySvgAsync(svgContent);
+                ShowToast(result.Message);
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Copy diagram as image failed: {ex.Message}", ex);
-                ShowClipboardStatus("Failed to copy image to clipboard");
+                _logger.LogError($"Copy diagram failed: {ex.Message}", ex);
+                ShowToast(DiagramClipboardHelper.GetStatusMessage(format, success: false));
             }
+        }
+
+        private async void CopyDiagramPng_Click(object sender, RoutedEventArgs e) =>
+            await RequestDiagramCopyAsync(DiagramClipboardFormat.Png);
+
+        private async void CopyDiagramSvg_Click(object sender, RoutedEventArgs e) =>
+            await RequestDiagramCopyAsync(DiagramClipboardFormat.Svg);
+
+        /// <summary>
+        /// Edit > Copy Diagram as PNG / SVG: asks the preview for the diagram most in view (the
+        /// page posts it back as a 'diagramAction' message, exactly like its hover buttons).
+        /// </summary>
+        private async Task RequestDiagramCopyAsync(DiagramClipboardFormat format)
+        {
+            try
+            {
+                if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null)
+                {
+                    ShowToast("Preview is not ready yet");
+                    return;
+                }
+
+                var formatName = format == DiagramClipboardFormat.Png ? "png" : "svg";
+                var found = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(
+                    $"window.copyDiagram ? window.copyDiagram('{formatName}') : false");
+                if (found != "true")
+                {
+                    ShowToast(DiagramClipboardHelper.NoDiagramMessage);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Copy diagram request failed: {ex.Message}", ex);
+                ShowToast(DiagramClipboardHelper.GetStatusMessage(format, success: false));
+            }
+        }
+
+        /// <summary>Enables Edit > Copy Diagram as PNG / SVG while the preview shows a diagram.</summary>
+        private void UpdateDiagramCopyCommands(bool hasDiagram)
+        {
+            CopyDiagramPngMenuItem.IsEnabled = hasDiagram;
+            CopyDiagramSvgMenuItem.IsEnabled = hasDiagram;
         }
 
         /// <summary>

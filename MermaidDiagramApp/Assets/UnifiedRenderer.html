@@ -215,54 +215,156 @@
             height: auto;
         }
 
+        /* Hover actions on every rendered diagram: one compact pill (Zoom, Download PNG | Copy PNG,
+           Copy SVG) using Segoe Fluent Icons so it matches the WinUI chrome in both themes. */
         .diagram-hover-toolbar {
             position: absolute;
             top: 8px;
             right: 8px;
             display: flex;
-            gap: 4px;
+            align-items: center;
+            gap: 2px;
+            padding: 2px;
+            border-radius: 6px;
+            background: rgba(44, 44, 44, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
             opacity: 0;
-            transition: opacity 0.2s ease;
+            transition: opacity 0.15s ease;
             z-index: 100;
             pointer-events: none;
         }
 
-        .diagram-wrapper:hover .diagram-hover-toolbar {
+        .diagram-wrapper:hover .diagram-hover-toolbar,
+        .diagram-hover-toolbar:focus-within {
             opacity: 1;
             pointer-events: auto;
         }
 
         .diagram-hover-toolbar button {
-            background: rgba(30, 30, 30, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: transparent;
+            border: 1px solid transparent;
             color: #fff;
-            width: 32px;
-            height: 32px;
+            height: 28px;
+            min-width: 28px;
             border-radius: 4px;
             cursor: pointer;
-            font-size: 16px;
-            display: flex;
+            font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            font-size: 12px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 0;
+            gap: 5px;
+            padding: 0 6px;
             line-height: 1;
         }
 
         .diagram-hover-toolbar button:hover {
-            background: rgba(60, 60, 60, 0.95);
-            border-color: rgba(255, 255, 255, 0.4);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .diagram-hover-toolbar button:active {
+            background: rgba(255, 255, 255, 0.04);
+            color: rgba(255, 255, 255, 0.78);
+        }
+
+        .diagram-hover-toolbar button:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: -2px;
+        }
+
+        .diagram-hover-toolbar .toolbar-icon {
+            font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+            font-size: 14px;
+        }
+
+        .diagram-hover-toolbar .toolbar-separator {
+            width: 1px;
+            height: 16px;
+            margin: 0 2px;
+            background: rgba(255, 255, 255, 0.16);
         }
 
         /* Light theme toolbar variants */
+        body.light-theme .diagram-hover-toolbar {
+            background: rgba(252, 252, 252, 0.95);
+            border-color: rgba(0, 0, 0, 0.1);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        }
+
         body.light-theme .diagram-hover-toolbar button {
-            background: rgba(255, 255, 255, 0.9);
-            border: 1px solid rgba(0, 0, 0, 0.2);
-            color: #24292f;
+            color: #1a1a1a;
         }
 
         body.light-theme .diagram-hover-toolbar button:hover {
-            background: rgba(240, 240, 240, 0.95);
-            border-color: rgba(0, 0, 0, 0.4);
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        body.light-theme .diagram-hover-toolbar button:active {
+            background: rgba(0, 0, 0, 0.03);
+            color: rgba(0, 0, 0, 0.6);
+        }
+
+        body.light-theme .diagram-hover-toolbar button:focus-visible {
+            outline-color: #1a1a1a;
+        }
+
+        body.light-theme .diagram-hover-toolbar .toolbar-separator {
+            background: rgba(0, 0, 0, 0.12);
+        }
+
+        /* Clickable "Syntax error on line N — Click to jump to editor" line above a failed diagram */
+        .diagram-error-banner {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            margin: 0 0 10px 0;
+            padding: 6px 10px;
+            border: 1px solid rgba(255, 107, 107, 0.45);
+            border-radius: 4px;
+            background: rgba(255, 107, 107, 0.12);
+            color: inherit;
+            font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .diagram-error-banner:hover {
+            background: rgba(255, 107, 107, 0.2);
+        }
+
+        .diagram-error-banner:focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: 1px;
+        }
+
+        .diagram-error-banner .toolbar-icon {
+            font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+            font-weight: normal;
+        }
+
+        .diagram-error-detail {
+            display: block;
+            font-family: var(--md-code-font-family);
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        body.light-theme .error {
+            color: #c42b1c;
+            background-color: rgba(196, 43, 28, 0.08);
+        }
+
+        body.light-theme .diagram-error-banner {
+            border-color: rgba(196, 43, 28, 0.4);
+            background: rgba(196, 43, 28, 0.08);
+        }
+
+        body.light-theme .diagram-error-banner:hover {
+            background: rgba(196, 43, 28, 0.14);
         }
     </style>
 </head>
@@ -379,16 +481,19 @@
             const isOutlineToggle = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'O' || e.key === 'o');
             const isTabCycle = e.ctrlKey && !e.altKey && e.key === 'Tab'; // Ctrl+(Shift+)Tab
             const isExport = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'E' || e.key === 'e');
+            // Ctrl+P (Quick Open; also stops the browser's print dialog) and Ctrl+Shift+F (Search in Workspace)
+            const isQuickOpen = e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'P' || e.key === 'p');
+            const isWorkspaceSearch = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'F' || e.key === 'f');
             // Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 zoom the preview (the host owns and persists the zoom level)
             const zoomKey = e.ctrlKey && !e.altKey
                 ? (e.key === '=' || e.key === '+' ? '=' : e.key === '-' || e.key === '_' ? '-' : e.key === '0' ? '0' : null)
                 : null;
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
-                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : zoomKey ? zoomKey : e.key,
+                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : zoomKey ? zoomKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -1086,6 +1191,14 @@
                 const target = e.target instanceof Element ? e.target : null;
                 if (!target) return;
 
+                const errorBanner = target.closest('.diagram-error-banner');
+                if (errorBanner) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    postToHost(Object.assign({ type: 'jumpToLine' }, readErrorBanner(errorBanner)));
+                    return;
+                }
+
                 const actionButton = target.closest('.diagram-hover-toolbar button[data-action]');
                 if (actionButton) {
                     e.preventDefault();
@@ -1117,15 +1230,20 @@
             if (!svgElement) return;
 
             const action = button.getAttribute('data-action');
-            if (action === 'copyAsImage') {
-                copyDiagramAsImage(wrapper, svgElement);
+            if (action === 'copyPng' || action === 'copyAsImage') {
+                copyDiagramAsPng(wrapper, svgElement);
+                return;
+            }
+            if (action === 'copySvg') {
+                postToHost({ type: 'diagramAction', action: 'copySvg', svgContent: serializeSvg(svgElement) });
                 return;
             }
             postToHost({ type: 'diagramAction', action: action, svgContent: svgElement.outerHTML });
         }
 
-        // Re-renders with the light theme (when the source is known) before copying.
-        async function copyDiagramAsImage(wrapper, svgElement) {
+        // Copy PNG: re-renders with the light theme (when the source is known) so the clipboard image
+        // reads well on the white background the host rasterizes it onto at 2x.
+        async function copyDiagramAsPng(wrapper, svgElement) {
             let svgForClipboard = svgElement.outerHTML;
             const source = wrapper.dataset.mermaidSource;
             if (source && window.mermaid) {
@@ -1142,7 +1260,160 @@
                     logWarn('Light theme re-render failed, using current SVG:', err.message || err);
                 }
             }
-            postToHost({ type: 'diagramAction', action: 'copyAsImage', svgContent: svgForClipboard });
+            postToHost({ type: 'diagramAction', action: 'copyPng', svgContent: svgForClipboard });
+        }
+
+        // The diagram most visible in the viewport (else the first one): the target of Edit > Copy Diagram.
+        function findPrimaryDiagramWrapper() {
+            const wrappers = Array.from(getContainer().querySelectorAll('.diagram-wrapper'));
+            if (wrappers.length === 0) return null;
+            const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+            let best = wrappers[0];
+            let bestVisible = -1;
+            wrappers.forEach(wrapper => {
+                const rect = wrapper.getBoundingClientRect();
+                const visible = Math.max(0, Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0));
+                if (visible > bestVisible) {
+                    bestVisible = visible;
+                    best = wrapper;
+                }
+            });
+            return best;
+        }
+
+        // Called by the host (Edit > Copy Diagram as PNG / SVG). Returns false when there is no diagram.
+        window.copyDiagram = function (format) {
+            const wrapper = findPrimaryDiagramWrapper();
+            const svgElement = wrapper ? wrapper.querySelector(':scope > svg') : null;
+            if (!svgElement) return false;
+            if (format === 'svg') {
+                postToHost({ type: 'diagramAction', action: 'copySvg', svgContent: serializeSvg(svgElement) });
+            } else {
+                copyDiagramAsPng(wrapper, svgElement);
+            }
+            return true;
+        };
+
+        // ------------------------------------------------------------------
+        // Diagram error diagnostics (click-to-jump)
+        // ------------------------------------------------------------------
+        // Line (and column) from a Mermaid 13 error: "Parse error on line 3:", "Lexical error on line 2",
+        // "Parser error on line 4, column 7", "line 7, col 3", ... Mirrors MermaidErrorDiagnosticParser.
+        function parseMermaidErrorLocation(message) {
+            const text = String(message || '');
+            const patterns = [
+                /\b(?:Parse|Parser|Lexical|Lexer|Syntax)\s+error\s+on\s+line\s+(\d+)(?:\s*[,:]?\s*col(?:umn)?\.?\s*:?\s*(\d+))?/i,
+                /\bline\s*:?\s*(\d+)\s*[,;]?\s*col(?:umn)?\.?\s*:?\s*(\d+)/i,
+                /\b(?:on|at)\s+line\s+(\d+)/i,
+                /\bline\s*[:#]?\s*(\d+)/i
+            ];
+            for (const pattern of patterns) {
+                const match = pattern.exec(text);
+                if (!match) continue;
+                const line = parseInt(match[1], 10);
+                if (line > 0) {
+                    return { line: line, column: match[2] ? parseInt(match[2], 10) : null };
+                }
+            }
+            return null;
+        }
+
+        // Mermaid strips front matter, %% comment lines (with blank lines before them) and leading
+        // blank lines before parsing; maps its line number back to the line in the diagram source.
+        function mapMermaidLineToSource(source, mermaidLine) {
+            const lines = String(source || '').split(/\r\n|\n|\r/);
+            const removed = new Array(lines.length).fill(false);
+            const isFence = text => /^-{3}\s*$/.test(text);
+            if (lines.length > 1 && isFence(lines[0])) {
+                for (let j = 1; j < lines.length; j++) {
+                    if (!isFence(lines[j])) continue;
+                    for (let k = 0; k <= j; k++) removed[k] = true;
+                    for (let k = j + 1; k < lines.length && lines[k].length === 0; k++) removed[k] = true;
+                    break;
+                }
+            }
+            const blank = lines.map(text => text.trim().length === 0 || /^\s*%%\{[\s\S]*\}%%\s*$/.test(text));
+            for (let i = 0; i < lines.length; i++) {
+                if (removed[i] || !/^\s*%%(?!\{).+/.test(lines[i])) continue;
+                removed[i] = true;
+                for (let k = i - 1; k >= 0 && !removed[k] && blank[k]; k--) removed[k] = true;
+            }
+            for (let i = 0; i < lines.length && (removed[i] || blank[i]); i++) removed[i] = true;
+
+            let remaining = 0;
+            let lastKept = -1;
+            for (let i = 0; i < lines.length; i++) {
+                if (removed[i]) continue;
+                remaining++;
+                lastKept = i;
+                if (remaining === mermaidLine) return i + 1;
+            }
+            return lastKept >= 0 ? lastKept + 1 : Math.min(mermaidLine, lines.length);
+        }
+
+        // diagramIndex: 0-based diagram in the document; contentStartLine: 1-based document line of the
+        // diagram's first line (fence line + 1 in Markdown, 1 for a .mmd file).
+        function describeDiagramError(error, source, diagramIndex, fenceLine, contentStartLine) {
+            const message = (error && error.message) || String(error);
+            const location = parseMermaidErrorLocation(message);
+            const sourceLine = location ? mapMermaidLineToSource(source, location.line) : 1;
+            const docLine = contentStartLine > 0 ? contentStartLine + sourceLine - 1 : 0;
+            return {
+                diagramIndex: diagramIndex,
+                error: message,
+                line: location ? location.line : null,
+                column: location ? location.column : null,
+                docLine: docLine,
+                fenceLine: fenceLine
+            };
+        }
+
+        function createErrorBanner(diagnostic) {
+            const banner = document.createElement('button');
+            banner.type = 'button';
+            banner.className = 'diagram-error-banner';
+            banner.setAttribute('data-diagram-index', String(diagnostic.diagramIndex));
+            banner.setAttribute('data-fence-line', String(diagnostic.fenceLine || 0));
+            banner.setAttribute('data-doc-line', String(diagnostic.docLine || 0));
+            if (diagnostic.line) banner.setAttribute('data-mermaid-line', String(diagnostic.line));
+            if (diagnostic.column) banner.setAttribute('data-mermaid-column', String(diagnostic.column));
+            banner.dataset.error = diagnostic.error;
+
+            const icon = document.createElement('span');
+            icon.className = 'toolbar-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = '\uE7BA';   // Warning
+            const label = document.createElement('span');
+            label.textContent = diagnostic.line && diagnostic.docLine > 0
+                ? `Syntax error on line ${diagnostic.docLine} \u2014 Click to jump to editor`
+                : 'Syntax error in diagram \u2014 Click to jump to editor';
+            banner.title = 'Show this line in the editor';
+            banner.appendChild(icon);
+            banner.appendChild(label);
+            return banner;
+        }
+
+        function readErrorBanner(banner) {
+            const number = name => {
+                const value = parseInt(banner.getAttribute(name), 10);
+                return isNaN(value) ? null : value;
+            };
+            return {
+                diagramIndex: number('data-diagram-index') || 0,
+                fenceLine: number('data-fence-line') || 0,
+                docLine: number('data-doc-line') || 0,
+                line: number('data-mermaid-line'),
+                column: number('data-mermaid-column'),
+                error: banner.dataset.error || ''
+            };
+        }
+
+        function reportDiagramError(diagnostic, request) {
+            postToHost(Object.assign({
+                type: 'diagramError',
+                renderId: request ? request.renderId : null,
+                docId: request ? request.docId : null
+            }, diagnostic));
         }
 
         // Wrap a rendered SVG element with a hover toolbar for zoom/download/copy actions.
@@ -1163,16 +1434,38 @@
 
             const toolbar = document.createElement('div');
             toolbar.className = 'diagram-hover-toolbar';
+            toolbar.setAttribute('role', 'toolbar');
+            toolbar.setAttribute('aria-label', 'Diagram actions');
+            // [action, Segoe Fluent Icons glyph, label (null = icon only), tooltip]; null = separator
             [
-                ['zoom', '🔍', 'Zoom'],                 // 🔍
-                ['downloadPng', '📥', 'Download PNG'],  // 📥
-                ['copyAsImage', '📋', 'Copy as Image']  // 📋
-            ].forEach(([action, icon, title]) => {
+                ['zoom', '\uE71E', null, 'Zoom'],
+                ['downloadPng', '\uE896', null, 'Download PNG'],
+                null,
+                ['copyPng', '\uE8C8', 'PNG', 'Copy PNG (2x)'],
+                ['copySvg', '\uE8C8', 'SVG', 'Copy SVG']
+            ].forEach(item => {
+                if (!item) {
+                    const separator = document.createElement('span');
+                    separator.className = 'toolbar-separator';
+                    toolbar.appendChild(separator);
+                    return;
+                }
+                const [action, glyph, label, title] = item;
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.textContent = icon;
                 button.title = title;
+                button.setAttribute('aria-label', title);
                 button.setAttribute('data-action', action);
+                const icon = document.createElement('span');
+                icon.className = 'toolbar-icon';
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = glyph;
+                button.appendChild(icon);
+                if (label) {
+                    const text = document.createElement('span');
+                    text.textContent = label;
+                    button.appendChild(text);
+                }
                 toolbar.appendChild(button);
             });
 
@@ -1515,7 +1808,10 @@
 
                 const errorMsg = `Mermaid rendering failed: ${error.message || error}`;
                 log(errorMsg);
-                showMermaidError(errorMsg, request);
+                // A .mmd document is one diagram whose first line is document line 1
+                const diagnostic = describeDiagramError(error, content, 0, 0, 1);
+                showMermaidError(errorMsg, request, diagnostic);
+                reportDiagramError(diagnostic, request);
                 postToHost({
                     type: 'renderError',
                     error: error.message || String(error),
@@ -1526,12 +1822,16 @@
         }
 
         // Shows the error above the last good diagram (dimmed) while the user is mid-edit.
-        function showMermaidError(message, request) {
+        function showMermaidError(message, request, diagnostic) {
             const container = getContainer();
             const root = document.createElement('div');
             const errorDiv = document.createElement('div');
             errorDiv.className = 'error';
-            errorDiv.textContent = message;
+            if (diagnostic) errorDiv.appendChild(createErrorBanner(diagnostic));
+            const detail = document.createElement('span');
+            detail.className = 'diagram-error-detail';
+            detail.textContent = message;
+            errorDiv.appendChild(detail);
             root.appendChild(errorDiv);
 
             const sameDocument = request.docId === null || request.docId === renderState.currentDocId;
@@ -1666,6 +1966,9 @@
                 pre.replaceWith(placeholder);
 
                 const job = {
+                    index: i,
+                    source: block.textContent,
+                    request: request,
                     placeholder: placeholder,
                     processedCode: processedCode,
                     cacheKey: cacheKey,
@@ -1709,9 +2012,16 @@
             // Show a compact inline error instead of Mermaid's large error graphic
             const errorDiv = document.createElement('div');
             errorDiv.className = 'error';
-            errorDiv.textContent = `Mermaid diagram error: ${error.message || error}`;
+            // data-line is the opening fence (markdown-it map), so the diagram starts on the next line
+            const diagnostic = describeDiagramError(error, job.source, job.index, job.line, job.line > 0 ? job.line + 1 : 0);
+            errorDiv.appendChild(createErrorBanner(diagnostic));
+            const detail = document.createElement('span');
+            detail.className = 'diagram-error-detail';
+            detail.textContent = `Mermaid diagram error: ${error.message || error}`;
+            errorDiv.appendChild(detail);
             if (job.line > 0) errorDiv.setAttribute('data-line', String(job.line));
             job.placeholder.replaceWith(errorDiv);
+            reportDiagramError(diagnostic, job.request);
         }
 
         // Renders one embedded diagram. Must run inside the render queue.

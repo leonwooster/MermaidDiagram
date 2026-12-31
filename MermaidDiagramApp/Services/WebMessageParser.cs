@@ -21,6 +21,12 @@ public static class WebMessageTypes
     public const string ScrollToLine = "scrollToLine";
     public const string PreviewZoom = "previewZoom";
 
+    /// <summary>A Mermaid diagram failed to render: diagramIndex, error, line (Mermaid), docLine, fenceLine.</summary>
+    public const string DiagramError = "diagramError";
+
+    /// <summary>The user clicked a diagram error banner: jump the editor to the error line.</summary>
+    public const string JumpToLine = "jumpToLine";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.
