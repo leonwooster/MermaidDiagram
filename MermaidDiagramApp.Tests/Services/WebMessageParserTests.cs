@@ -153,4 +153,62 @@ public class WebMessageParserTests
         Assert.Null(message!.GetString("type"));
         Assert.Null(message.GetInt64("renderId"));
     }
+
+    // ---------- Sync Scroll messages (v1.4.0) ----------
+
+    [Fact]
+    public void PreviewScroll_ReadsFractionAndTopLine()
+    {
+        Assert.True(WebMessageParser.TryParse("""{"type":"previewScroll","fraction":0.375,"topLine":42}""", out var message));
+        Assert.Equal(WebMessageTypes.PreviewScroll, message!.Type);
+        Assert.Equal(0.375, message.GetDouble("fraction"));
+        Assert.Equal(42, message.GetInt32("topLine"));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"previewScroll"}""")]
+    [InlineData("""{"type":"previewScroll","fraction":null}""")]
+    [InlineData("""{"type":"previewScroll","fraction":"abc"}""")]
+    [InlineData("""{"type":"previewScroll","fraction":{}}""")]
+    public void GetDouble_MissingOrInvalid_IsNull(string json)
+    {
+        Assert.True(WebMessageParser.TryParse(json, out var message));
+        Assert.Null(message!.GetDouble("fraction"));
+    }
+
+    [Fact]
+    public void GetDouble_AcceptsNumericStrings_Invariantly()
+    {
+        Assert.True(WebMessageParser.TryParse("""{"type":"previewScroll","fraction":"0.5"}""", out var message));
+        Assert.Equal(0.5, message!.GetDouble("fraction"));
+    }
+
+    [Fact]
+    public void ScrollAnchors_ReadPairsAndObjects_SkippingMalformedEntries()
+    {
+        var json = """{"type":"previewScrollAnchors","anchors":[[3,0.1],[10,0.4],{"line":20,"fraction":0.8},[5],"x",[-1,0.2],[7,"0.3"],[30,1]]}""";
+
+        Assert.True(WebMessageParser.TryParse(json, out var message));
+        Assert.Equal(WebMessageTypes.PreviewScrollAnchors, message!.Type);
+        var anchors = message.GetScrollSyncAnchors("anchors");
+
+        Assert.Equal(new[]
+        {
+            new ScrollSyncAnchor(3, 0.1),
+            new ScrollSyncAnchor(10, 0.4),
+            new ScrollSyncAnchor(20, 0.8),
+            new ScrollSyncAnchor(30, 1.0)
+        }, anchors);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"previewScrollAnchors"}""")]
+    [InlineData("""{"type":"previewScrollAnchors","anchors":null}""")]
+    [InlineData("""{"type":"previewScrollAnchors","anchors":"[[1,0.5]]"}""")]
+    [InlineData("""{"type":"previewScrollAnchors","anchors":[]}""")]
+    public void ScrollAnchors_MissingOrNotAnArray_IsEmpty(string json)
+    {
+        Assert.True(WebMessageParser.TryParse(json, out var message));
+        Assert.Empty(message!.GetScrollSyncAnchors("anchors"));
+    }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using MermaidDiagramApp.Models;
 
@@ -26,6 +27,12 @@ public static class WebMessageTypes
 
     /// <summary>The user clicked a diagram error banner: jump the editor to the error line.</summary>
     public const string JumpToLine = "jumpToLine";
+
+    /// <summary>The user scrolled the preview (Sync Scroll): fraction (0..1) and topLine (1-based, 0 = unknown).</summary>
+    public const string PreviewScroll = "previewScroll";
+
+    /// <summary>Where the preview's Markdown blocks sit: anchors = [[0-based line, fraction], ...].</summary>
+    public const string PreviewScrollAnchors = "previewScrollAnchors";
 
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
@@ -111,6 +118,63 @@ public sealed class WebMessage
     {
         var value = GetInt64(name);
         return value is >= int.MinValue and <= int.MaxValue ? (int)value.Value : null;
+    }
+
+    /// <summary>A finite number (or numeric string); null otherwise.</summary>
+    public double? GetDouble(string name)
+    {
+        if (!TryGetProperty(name, out var value)) return null;
+        double result;
+        if (value.ValueKind == JsonValueKind.Number)
+        {
+            if (!value.TryGetDouble(out result)) return null;
+        }
+        else if (value.ValueKind != JsonValueKind.String
+            || !double.TryParse(value.GetString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out result))
+        {
+            return null;
+        }
+        return double.IsFinite(result) ? result : null;
+    }
+
+    /// <summary>
+    /// Reads <c>[[line, fraction], ...]</c> (or <c>[{line, fraction}, ...]</c>) as scroll sync
+    /// anchors. Malformed entries are skipped; a missing or non-array property gives an empty list.
+    /// </summary>
+    public IReadOnlyList<ScrollSyncAnchor> GetScrollSyncAnchors(string name)
+    {
+        if (!TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array)
+        {
+            return Array.Empty<ScrollSyncAnchor>();
+        }
+
+        var anchors = new List<ScrollSyncAnchor>(value.GetArrayLength());
+        foreach (var item in value.EnumerateArray())
+        {
+            JsonElement lineElement, fractionElement;
+            if (item.ValueKind == JsonValueKind.Array && item.GetArrayLength() >= 2)
+            {
+                lineElement = item[0];
+                fractionElement = item[1];
+            }
+            else if (item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("line", out lineElement)
+                && item.TryGetProperty("fraction", out fractionElement))
+            {
+            }
+            else
+            {
+                continue;
+            }
+
+            if (lineElement.ValueKind != JsonValueKind.Number || fractionElement.ValueKind != JsonValueKind.Number) continue;
+            if (!lineElement.TryGetDouble(out var line) || !fractionElement.TryGetDouble(out var fraction)) continue;
+            if (!double.IsFinite(line) || !double.IsFinite(fraction) || line < 0 || line > int.MaxValue) continue;
+
+            anchors.Add(new ScrollSyncAnchor((int)line, fraction));
+        }
+        return anchors;
     }
 
     /// <summary>

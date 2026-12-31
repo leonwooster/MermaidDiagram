@@ -4,7 +4,8 @@
 // Files view of the left sidebar (folder tree of .md / .mmd / .mermaid files, single click opens
 // or focuses the file's tab, Refresh), and the Files | Outline switcher. File discovery and the
 // tree live in WorkspaceIndexService; Quick Open and Search in Workspace use the same index
-// (MainWindow.QuickOpen.cs).
+// (MainWindow.QuickOpen.cs). Git status badges on the tree rows and Compare with HEAD / Saved
+// File are in MainWindow.GitDiff.cs.
 
 using System;
 using System.Collections.Generic;
@@ -64,6 +65,7 @@ namespace MermaidDiagramApp
             _workspaceIndexCts?.Cancel();
             _workspaceIndexCts?.Dispose();
             _workspaceIndexCts = null;
+            CleanupGitStatus();
             CleanupQuickOpen();
         }
 
@@ -127,6 +129,7 @@ namespace MermaidDiagramApp
         private void CloseWorkspaceFolder()
         {
             _workspaceIndexCts?.Cancel();
+            CancelGitStatusRefresh();
             _workspaceRoot = null;
             _workspaceFiles = Array.Empty<WorkspaceFile>();
             _workspaceIndexedUtc = DateTime.MinValue;
@@ -174,6 +177,9 @@ namespace MermaidDiagramApp
                     {
                         _workspaceTreeItems.Add(new WorkspaceTreeItem(node));
                     }
+
+                    // Git badges for the new rows, in the background (MainWindow.GitDiff.cs)
+                    RefreshGitStatusSoon(immediate: true);
                 }
                 _logger.LogDebug($"Indexed {files.Count} workspace file(s) in {root}");
             }

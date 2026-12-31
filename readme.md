@@ -14,6 +14,31 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 1.4.0
+
+- **Interactive diagram lightbox** – click any rendered diagram (or its **Expand** hover button, or **View > Expand Diagram Lightbox**) to open it in a full-window viewer: drag to pan, mouse wheel / `+` / `-` to zoom (the wheel zooms around the pointer), **Fit** (`0`) or actual size (`1`), and **Copy PNG** / **Copy SVG** right in the viewer's toolbar. `Esc` or a click on the backdrop closes it. Light and dark themes both supported.
+- **Sync Scroll** – the editor and the preview now scroll together in Split view, in both directions. Headings and paragraphs stay lined up even when diagrams make the preview much taller than the source. Turn it off or on with **View > Sync Scroll** (remembered between launches). Clicking a line in the editor still highlights it in the preview, and clicking the preview still jumps the editor.
+- **Mermaid templates and snippets (`Ctrl+K`)** – **Edit > Insert Mermaid Template / Snippet…** opens a picker with search, a category filter and a live code preview of the built-in starters (flowchart, sequence, class, state, ER, C4 architecture, Gantt, mind map) and your own snippets. **Insert** puts it at the cursor: a fenced ```` ```mermaid ```` block in Markdown, raw Mermaid in `.mmd` files. **Edit > Save Selection as Snippet…** saves the selection (or the diagram at the cursor) with a title, category and description to `Data\snippets.json`; custom snippets can be deleted from the picker.
+- **Git status badges and Compare** – when the open folder is in a Git repository, the Files sidebar marks files as **M** (modified), **S** (staged), **U** (untracked), **D** (deleted), **R** (renamed) or **!** (conflict), and folders with changes get a dot. Badges refresh in the background when the folder opens, on **Refresh** and after every save. Right-click a file (or use **File > Compare with HEAD / Saved File…**) to see a line diff of the editor text against the last commit, or against the saved file when it isn't committed, with **+added / −removed** counts, a **Changes only** filter and **Copy as Unified Diff**. Git is optional; nothing changes without it.
+- **Batch export and command-line export** – **File > Batch Export Workspace…** exports every Markdown / Mermaid file of a folder (default: the open workspace) as **HTML**, **SVG**, **PNG** or **PDF**, mirroring the folder structure, optionally just the Mermaid diagrams, with live progress and a summary (**Open output folder**). HTML files embed Mermaid, so they open offline. The same export runs headless from a terminal or CI with `--export` (see below).
+
+New in `Data`: `snippets.json` (custom snippets). New in `Data\settings.json`: `ViewLayout.SyncScrollEnabled`.
+
+### Command-line export (`--export`)
+
+```powershell
+# Every .md / .mmd file of a folder to standalone HTML in docs\site (mirrors the folder structure)
+MermaidDiagramApp.exe --export .\docs --format html --output .\docs\site
+
+# Each Mermaid diagram of one Markdown file as PNG (one file per diagram)
+MermaidDiagramApp.exe --export .\README.md --format png --output .\diagrams --diagrams-only
+
+# One document to one PDF file
+MermaidDiagramApp.exe -e .\design.md -f pdf -o .\design.pdf
+```
+
+No window is shown; progress and an `OK` / `FAIL` / `SKIP` line per output are printed to the console, and the exit code is `0` when everything was exported, `1` when something failed (or there was nothing to export) and `2` for an invalid command line. Without `--output`, files go to an `export` folder next to the input. HTML needs nothing else; SVG, PNG and PDF use the Microsoft Edge WebView2 Runtime (installed with Windows 11). Because the app is a Windows GUI program, wait for it in scripts: `start /wait MermaidDiagramApp.exe --export …` in `cmd`, or `Start-Process MermaidDiagramApp.exe -ArgumentList '--export','docs','--format','html' -Wait -PassThru` in PowerShell (`.ExitCode` holds the result).
+
 ## What's new in 1.3.0
 
 - **Copy a diagram to the clipboard** – hover any rendered diagram (a ```` ```mermaid ```` block in Markdown or a standalone `.mmd` file) for **Copy PNG** and **Copy SVG** next to Zoom and Download. PNG is rendered from the vector diagram at a crisp **2x** on a white background (light palette, pastes cleanly into documents and chats); SVG copies standalone SVG markup. Also in **Edit > Copy Diagram as PNG (2x)** / **Copy Diagram as SVG** (the diagram most in view). A short note confirms "Diagram copied as PNG / SVG".

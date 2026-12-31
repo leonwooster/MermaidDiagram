@@ -1,6 +1,7 @@
 // MainWindow.ViewLayout.cs
-// Partial class for MainWindow that remembers the Outline toggle and the panel layout toggle
-// (Split View / Editor Only / Preview Only, plus the Split view ratio) across launches.
+// Partial class for MainWindow that remembers the Outline toggle, the panel layout toggle
+// (Split View / Editor Only / Preview Only, plus the Split view ratio) and View > Sync Scroll
+// across launches (Sync Scroll is saved on its own when toggled, MainWindow.ScrollSync.cs).
 // The layout is restored in the constructor, before any file is loaded, and saved whenever
 // either toggle changes (toolbar, View menu, keyboard shortcuts) and again when the window closes.
 // Reading/writing and validation live in ViewLayoutSettingsService.
@@ -26,9 +27,11 @@ namespace MermaidDiagramApp
         /// </summary>
         private void RestoreViewLayout()
         {
+            var syncScrollEnabled = ViewLayoutSettings.Default.IsSyncScrollEnabled;
             try
             {
                 var settings = _viewLayoutSettings.Load();
+                syncScrollEnabled = settings.IsSyncScrollEnabled;
 
                 ViewLayoutSettingsService.ApplyTo(settings, _panelLayout);
                 ApplyPanelLayout();
@@ -41,12 +44,16 @@ namespace MermaidDiagramApp
 
                 _logger.LogInformation(
                     $"Restored view layout: outline={(settings.IsOutlineOpen ? "open" : "closed")}, " +
-                    $"panels={settings.PanelMode}, split={settings.SplitEditorRatio}");
+                    $"panels={settings.PanelMode}, split={settings.SplitEditorRatio}, " +
+                    $"syncScroll={(settings.IsSyncScrollEnabled ? "on" : "off")}");
             }
             catch (Exception ex)
             {
                 _logger.LogWarning($"Failed to restore view layout, using defaults: {ex.Message}");
             }
+
+            // View > Sync Scroll (default on); starts or stops the editor scroll sampling
+            ApplySyncScrollSetting(syncScrollEnabled);
 
             // Splitter drags change the columns directly; remember the new ratio when a drag ends
             EditorPreviewSplitter.AddHandler(UIElement.ManipulationCompletedEvent,

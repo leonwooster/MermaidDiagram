@@ -570,6 +570,138 @@ public sealed class ViewLayoutSettingsServiceTests : IDisposable
 
     #endregion
 
+    #region Synchronized scrolling
+
+    [Fact]
+    public void Default_SyncScrollIsEnabled()
+    {
+        Assert.True(ViewLayoutSettings.Default.IsSyncScrollEnabled);
+        Assert.True(new ViewLayoutSettings(false, PanelLayoutMode.Split, 0.3).IsSyncScrollEnabled);
+    }
+
+    [Fact]
+    public void Load_NoSyncScrollKey_IsEnabled()
+    {
+        var store = new InMemoryKeyValueStore();
+        store.Set(ViewLayoutSettingsService.OutlineOpenKey, true);
+
+        Assert.True(new ViewLayoutSettingsService(store).Load().IsSyncScrollEnabled);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveSyncScrollEnabled_ThenLoad_RoundTrips(bool enabled)
+    {
+        var store = new InMemoryKeyValueStore();
+
+        new ViewLayoutSettingsService(store).SaveSyncScrollEnabled(enabled);
+
+        Assert.Equal(enabled, new ViewLayoutSettingsService(store).Load().IsSyncScrollEnabled);
+    }
+
+    [Fact]
+    public void SaveSyncScrollEnabled_ThroughSettingsFile_SurvivesRestart()
+    {
+        new ViewLayoutSettingsService(new PortableKeyValueStore(_settingsPath)).SaveSyncScrollEnabled(false);
+
+        var reloaded = new ViewLayoutSettingsService(new PortableKeyValueStore(_settingsPath)).Load();
+
+        Assert.False(reloaded.IsSyncScrollEnabled);
+        using var doc = JsonDocument.Parse(File.ReadAllText(_settingsPath));
+        Assert.False(doc.RootElement.GetProperty("ViewLayout.SyncScrollEnabled").GetBoolean());
+    }
+
+    [Fact]
+    public void SyncScrollKey_HasTheDocumentedName()
+    {
+        Assert.Equal("ViewLayout.SyncScrollEnabled", ViewLayoutSettingsService.SyncScrollEnabledKey);
+    }
+
+    [Fact]
+    public void Save_LayoutSnapshot_DoesNotOverwriteSyncScroll()
+    {
+        // The layout is saved on close from Capture(), which doesn't know the sync toggle
+        var store = new InMemoryKeyValueStore();
+        var service = new ViewLayoutSettingsService(store);
+        service.SaveSyncScrollEnabled(false);
+
+        service.Save(ViewLayoutSettingsService.Capture(true, new PanelLayoutState()));
+
+        var reloaded = new ViewLayoutSettingsService(store).Load();
+        Assert.False(reloaded.IsSyncScrollEnabled);
+        Assert.True(reloaded.IsOutlineOpen);
+    }
+
+    [Fact]
+    public void SaveSyncScrollEnabled_DoesNotTouchOtherLayoutValues()
+    {
+        var store = new InMemoryKeyValueStore();
+        var service = new ViewLayoutSettingsService(store);
+        service.Save(new ViewLayoutSettings(true, PanelLayoutMode.EditorOnly, 0.4));
+
+        service.SaveSyncScrollEnabled(false);
+
+        Assert.Equal(new ViewLayoutSettings(true, PanelLayoutMode.EditorOnly, 0.4, IsSyncScrollEnabled: false),
+            new ViewLayoutSettingsService(store).Load());
+    }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData(" True ", true)]
+    [InlineData("FALSE", false)]
+    public void Load_SyncScrollStoredAsString_IsParsed(string stored, bool expected)
+    {
+        var store = new InMemoryKeyValueStore();
+        store.Set(ViewLayoutSettingsService.SyncScrollEnabledKey, stored);
+
+        Assert.Equal(expected, new ViewLayoutSettingsService(store).Load().IsSyncScrollEnabled);
+    }
+
+    [Theory]
+    [InlineData("nope")]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData(0d)]
+    [InlineData(1d)]
+    public void Load_InvalidSyncScrollValue_FallsBackToEnabled(object stored)
+    {
+        var store = new InMemoryKeyValueStore();
+        store.Set(ViewLayoutSettingsService.SyncScrollEnabledKey, stored);
+        store.Set(ViewLayoutSettingsService.PanelModeKey, "PreviewOnly");
+
+        var loaded = new ViewLayoutSettingsService(store).Load();
+
+        Assert.True(loaded.IsSyncScrollEnabled);
+        // One bad value doesn't reset the others
+        Assert.Equal(PanelLayoutMode.PreviewOnly, loaded.PanelMode);
+    }
+
+    [Fact]
+    public void Load_CorruptSettingsFile_SyncScrollIsEnabled()
+    {
+        File.WriteAllText(_settingsPath, "{ \"ViewLayout.SyncScrollEnabled\": false, ");
+
+        Assert.True(new ViewLayoutSettingsService(new PortableKeyValueStore(_settingsPath)).Load().IsSyncScrollEnabled);
+    }
+
+    [Fact]
+    public void SaveSyncScrollEnabled_NoStoreOrThrowingStore_DoesNotThrow()
+    {
+        Assert.Null(Record.Exception(() => new ViewLayoutSettingsService(store: null).SaveSyncScrollEnabled(false)));
+        Assert.Null(Record.Exception(() => new ViewLayoutSettingsService(new ThrowingStore()).SaveSyncScrollEnabled(false)));
+        Assert.True(new ViewLayoutSettingsService(new ThrowingStore()).Load().IsSyncScrollEnabled);
+    }
+
+    [Fact]
+    public void Capture_CarriesSyncScrollFlag()
+    {
+        Assert.True(ViewLayoutSettingsService.Capture(false, new PanelLayoutState()).IsSyncScrollEnabled);
+        Assert.False(ViewLayoutSettingsService.Capture(false, new PanelLayoutState(), isSyncScrollEnabled: false).IsSyncScrollEnabled);
+    }
+
+    #endregion
+
     #region Test doubles
 
     private sealed class CountingStore : IKeyValueStore

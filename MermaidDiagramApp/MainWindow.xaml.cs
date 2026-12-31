@@ -13,7 +13,7 @@
 //   MainWindow.FindReplace.cs   — Find & Replace bar above the editor (Ctrl+F / Ctrl+H / F3)
 //   MainWindow.Outline.cs       — Collapsible Markdown outline rail (Ctrl+Shift+O)
 //   MainWindow.ViewLayout.cs    — Remembers the Outline / panel layout toggles across launches
-//   MainWindow.ScrollSync.cs    — Synchronized scrolling initialization and scroll-to-line
+//   MainWindow.ScrollSync.cs    — Click-to-sync, continuous Sync Scroll (View > Sync Scroll) and scroll-to-line
 //   MainWindow.MarkdownToWord.cs — Markdown-to-Word export dialogs and progress
 //   MainWindow.CommandLine.cs   — Opening files from the command line / Explorer / other instances
 //   MainWindow.Session.cs       — Session restore (Data\session.json) and the unsaved-changes prompt on close
@@ -25,6 +25,9 @@
 //   MainWindow.Diagnostics.cs   — Click-to-jump Mermaid syntax error diagnostics
 //   MainWindow.FocusMode.cs     — Focus / Presentation Mode (F11)
 //   MainWindow.AppUpdate.cs     — GitHub release update check (Help > Check for App Updates…)
+//   MainWindow.Snippets.cs      — Mermaid template / custom snippet picker (Ctrl+K), Save Selection as Snippet
+//   MainWindow.GitDiff.cs       — Git status badges in the Files sidebar, Compare with HEAD / Saved File
+//   MainWindow.BatchExport.cs   — File > Batch Export Workspace… (HTML / SVG / PNG / PDF)
 
 using System;
 using System.IO;
@@ -309,6 +312,8 @@ namespace MermaidDiagramApp
             CleanupThemeAndZoom();
             CleanupFocusMode();
             CleanupWorkspace();
+            CleanupSynchronizedScrolling();
+            CleanupBatchExport();
 
             // File watcher and pending reloads
             ShutdownFileWatching();

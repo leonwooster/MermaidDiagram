@@ -233,6 +233,9 @@ namespace MermaidDiagramApp
             SaveSessionSoon();
 
             _logger.LogInformation($"File saved: {filePath}");
+
+            // The save may have changed the file's Git status badge (MainWindow.GitDiff.cs)
+            RefreshGitStatusSoon(immediate: false);
             await _fileOperationsService.AddRecentFileAsync(filePath);
             PopulateRecentFilesMenu();
             return true;

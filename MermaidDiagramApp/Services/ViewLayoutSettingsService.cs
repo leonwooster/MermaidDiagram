@@ -7,21 +7,25 @@ namespace MermaidDiagramApp.Services
     /// <summary>
     /// The view layout restored on the next launch: whether the outline rail is open, which
     /// panels are shown (Split / Editor Only / Preview Only), and the editor's share of the width
-    /// in Split view.
+    /// in Split view, and whether the editor and preview scroll together.
     /// </summary>
-    public sealed record ViewLayoutSettings(bool IsOutlineOpen, PanelLayoutMode PanelMode, double SplitEditorRatio)
+    public sealed record ViewLayoutSettings(
+        bool IsOutlineOpen,
+        PanelLayoutMode PanelMode,
+        double SplitEditorRatio,
+        bool IsSyncScrollEnabled = true)
     {
         /// <summary>Editor share of the split width, matching the 3*/7* columns in MainWindow.xaml.</summary>
         public const double DefaultSplitEditorRatio = 0.3;
 
-        /// <summary>First-launch layout: outline closed, Split view, 30/70 split.</summary>
+        /// <summary>First-launch layout: outline closed, Split view, 30/70 split, synchronized scrolling on.</summary>
         public static ViewLayoutSettings Default { get; } =
             new(false, PanelLayoutMode.Split, DefaultSplitEditorRatio);
     }
 
     /// <summary>
     /// Saves and restores the Outline toggle and the editor/preview panel layout toggle
-    /// (plus the Split view ratio) in the app's key/value settings store
+    /// (plus the Split view ratio and the synchronized scrolling toggle) in the app's key/value settings store
     /// (<c>settings.json</c> under <see cref="AppEnvironment.LocalDataPath"/>).
     /// Never throws: missing, invalid or unreadable values fall back to
     /// <see cref="ViewLayoutSettings.Default"/> one setting at a time.
@@ -31,6 +35,7 @@ namespace MermaidDiagramApp.Services
         public const string OutlineOpenKey = "ViewLayout.OutlineOpen";
         public const string PanelModeKey = "ViewLayout.PanelMode";
         public const string SplitEditorRatioKey = "ViewLayout.SplitEditorRatio";
+        public const string SyncScrollEnabledKey = "ViewLayout.SyncScrollEnabled";
 
         /// <summary>Saved ratios are clamped so neither panel can be restored (nearly) invisible.</summary>
         public const double MinSplitEditorRatio = 0.1;
@@ -74,11 +79,17 @@ namespace MermaidDiagramApp.Services
                     : defaults.PanelMode,
                 TryRead(SplitEditorRatioKey, out var ratio) && TryParseRatio(ratio, out var splitRatio)
                     ? splitRatio
-                    : defaults.SplitEditorRatio);
+                    : defaults.SplitEditorRatio,
+                TryRead(SyncScrollEnabledKey, out var syncScroll) && TryParseBool(syncScroll, out var isSyncScroll)
+                    ? isSyncScroll
+                    : defaults.IsSyncScrollEnabled);
         }
 
         /// <summary>
-        /// Persists the whole layout in one write. Values that did not change are not rewritten.
+        /// Persists the outline toggle, panel mode and split ratio in one write. Values that did not
+        /// change are not rewritten. <see cref="ViewLayoutSettings.IsSyncScrollEnabled"/> is not
+        /// written here (it is saved as soon as it is toggled, by <see cref="SaveSyncScrollEnabled"/>),
+        /// so a layout snapshot taken on close can never overwrite it.
         /// </summary>
         public void Save(ViewLayoutSettings settings)
         {
@@ -100,14 +111,29 @@ namespace MermaidDiagramApp.Services
             }
         }
 
+        /// <summary>Persists the synchronized scrolling toggle on its own.</summary>
+        public void SaveSyncScrollEnabled(bool enabled)
+        {
+            if (_store == null) return;
+
+            try
+            {
+                _store.Set(SyncScrollEnabledKey, enabled);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to save synchronized scrolling setting: {ex.Message}");
+            }
+        }
+
         /// <summary>Snapshot of the current outline toggle and panel layout state.</summary>
-        public static ViewLayoutSettings Capture(bool isOutlineOpen, PanelLayoutState panelLayout)
+        public static ViewLayoutSettings Capture(bool isOutlineOpen, PanelLayoutState panelLayout, bool isSyncScrollEnabled = true)
         {
             if (panelLayout == null) throw new ArgumentNullException(nameof(panelLayout));
 
             var ratio = GetEditorRatio(panelLayout.SplitEditorWidth, panelLayout.SplitPreviewWidth)
                 ?? ViewLayoutSettings.DefaultSplitEditorRatio;
-            return new ViewLayoutSettings(isOutlineOpen, panelLayout.Mode, ratio);
+            return new ViewLayoutSettings(isOutlineOpen, panelLayout.Mode, ratio, isSyncScrollEnabled);
         }
 
         /// <summary>Applies the saved panel mode and split ratio to <paramref name="panelLayout"/>.</summary>

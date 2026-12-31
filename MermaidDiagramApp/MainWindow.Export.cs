@@ -246,6 +246,7 @@ namespace MermaidDiagramApp
                 await core.ExecuteScriptAsync($"window.setPrintStyles && window.setPrintStyles({JsonSerializer.Serialize(DocumentExportService.PrintCss)})");
                 try
                 {
+                    // Keep in sync with OffscreenWebView2Renderer.CreatePdfPrintSettings (batch / --export PDF)
                     var settings = core.Environment.CreatePrintSettings();
                     var (width, height) = DocumentExportService.GetPdfPageSizeForCurrentRegion();
                     settings.Orientation = CoreWebView2PrintOrientation.Portrait;

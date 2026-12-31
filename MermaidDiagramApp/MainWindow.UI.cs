@@ -440,6 +440,13 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // Ctrl+K: Insert Mermaid Template / Snippet (MainWindow.Snippets.cs)
+            if (TryHandleSnippetKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
             {

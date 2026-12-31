@@ -58,6 +58,13 @@ namespace MermaidDiagramApp
         {
             _logger.Log(LogLevel.Information, "Application launching");
 
+            // CLI headless mode: "--export <file|folder> --format <html|svg|png|pdf>" exports and
+            // exits without showing a window (App.CliExport.cs). Any other command line is a normal launch.
+            if (TryRunCliExport())
+            {
+                return;
+            }
+
             var startupArgs = GetStartupArguments();
 
             // Single instance: if the app is already running, hand the files to it (new tab in the

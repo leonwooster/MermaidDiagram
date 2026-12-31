@@ -261,6 +261,7 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+N` | New file | Creates a new blank diagram |
 | `Ctrl+P` | Quick Open | Fuzzy-find a file in the open folder or an open tab |
 | `Ctrl+Shift+F` | Search in Workspace | Full-text search across the open folder (and open files) |
+| `Ctrl+K` | Insert Mermaid Template / Snippet | Opens the template and snippet picker (see section 14) |
 | `F11` or `F5` | Focus / Presentation Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
 | `Escape` | Exit Focus Mode / full-screen preview | Leaves Focus Mode (when no dialog, Quick Open or Find bar is open) or the full-screen preview |
 | `F7` | Check & Fix Mermaid Syntax | Opens the syntax checker dialog (Mermaid files only) |
@@ -362,3 +363,130 @@ The application will soon feature a professional drag-and-drop visual editor for
 - The window title shows your current filename
 - Status bar indicates current rendering mode
 - Settings are saved automatically and persist across sessions
+
+## 14. New in Version 1.4.0
+
+Version 1.4.0 adds five features. None of them adds buttons to the toolbar: they live in the menus,
+the Files sidebar's right-click menu, keyboard shortcuts and the dialogs described below.
+
+### Diagram Lightbox (pan and zoom)
+
+Click a rendered diagram in the preview — or its **Expand** button in the hover toolbar, or
+**View > Expand Diagram Lightbox** for the diagram most in view — to open it in a full-window viewer.
+
+| Action | How |
+|--------|-----|
+| Pan | Drag the diagram |
+| Zoom around the pointer | Mouse wheel |
+| Zoom in / out | `+` / `-` (or `Ctrl+=` / `Ctrl+-`), or the toolbar buttons |
+| Fit to window / actual size | `0` / `1`, or the **Fit** button |
+| Copy | **Copy PNG** (2x, white background) or **Copy SVG** in the viewer's toolbar |
+| Close | `Esc`, the **Close** button, or a click on the backdrop |
+
+Clicking a diagram still moves the editor to the diagram's source line, as before.
+
+### Sync Scroll
+
+In Split view the editor and the preview scroll together: scroll either one and the other follows.
+The preview reports where each heading and paragraph is rendered, so sections stay aligned even
+when diagrams make the preview much taller than the source. Pure `.mmd` diagrams scroll
+proportionally.
+
+* Turn it on or off with **View > Sync Scroll**. The choice is remembered between launches
+  (`ViewLayout.SyncScrollEnabled` in `Data\settings.json`; on by default).
+* Sync Scroll pauses while only one pane is visible (Editor Only / Preview Only), in Focus Mode,
+  in the full-screen preview and while the diagram lightbox is open.
+* Click-to-sync is unchanged and works even when Sync Scroll is off: clicking a line in the editor
+  highlights it in the preview, and clicking an element in the preview jumps the editor to its line.
+
+### Mermaid Templates and Snippets (`Ctrl+K`)
+
+**Edit > Insert Mermaid Template / Snippet…** (`Ctrl+K`, from the editor or the preview) opens the
+snippet picker:
+
+* **Search** filters as you type (every word must match the title, category, description or code);
+  `Up` / `Down` move through the list and `Enter` inserts.
+* The **category** box narrows the list (All, Interaction, Process, Data, Architecture, Planning,
+  Behavior, Ideas, Structure, plus your own categories).
+* Each entry shows its title, category and description; your own snippets are marked **Custom**.
+  The right side previews the Mermaid code.
+* **Insert** (or a double-click) inserts the snippet at the cursor, replacing any selection. In a
+  Markdown document it is wrapped in a ```` ```mermaid ```` fence on its own lines; in a `.mmd`
+  file the raw Mermaid code is inserted. Insertion is a single undo step.
+* **Delete** (custom snippets only) removes the snippet after a confirmation.
+
+**Edit > Save Selection as Snippet…** saves the selected text — or, with nothing selected, the
+```` ```mermaid ```` block around the cursor (the whole diagram in a `.mmd` file) — as a custom snippet.
+Give it a title, a category (pick one or type a new one) and an optional description. Fences
+around the code are removed automatically. Custom snippets are stored in `Data\snippets.json`.
+
+### Git Status Badges and Compare
+
+When the folder opened with **File > Open Folder…** is inside a Git repository, the **Files** view of
+the sidebar marks changed files (Git must be installed; nothing changes without it):
+
+| Badge | Meaning |
+|-------|---------|
+| **M** | Modified (not staged, or staged with further changes) |
+| **S** | Staged changes |
+| **U** | Untracked (new file) |
+| **D** | Deleted |
+| **R** | Renamed or copied |
+| **!** | Merge conflict |
+| **•** (on a folder) | The folder contains changed files |
+
+Hover a badge for its meaning. Badges refresh in the background when the folder opens, when you
+click **Refresh** in the sidebar header and after every save.
+
+**Compare with HEAD / Saved File** shows what changed in a document:
+
+* Right-click a file in the Files view and choose **Compare with HEAD / Saved File…**, or use
+  **File > Compare with HEAD / Saved File…** for the active tab.
+* The editor text (including unsaved edits) is compared with the last commit. Files that aren't
+  committed yet are compared with the saved file instead.
+* The dialog shows the **+added / −removed** line counts and the changed lines with old and new line
+  numbers. **Changes only** (on by default) hides unchanged lines more than three lines away from a
+  change; clear it to see the whole file. **Copy as Unified Diff** copies a standard unified diff.
+
+The right-click menu also has **Open**, **Copy Path** and **Reveal in File Explorer**.
+
+### Batch Export and Command-Line Export
+
+**File > Batch Export Workspace…** exports every `.md`, `.markdown`, `.mmd` and `.mermaid` file of a
+folder (`.git`, `node_modules`, `bin` and `obj` are skipped):
+
+1. **Source folder** – defaults to the open workspace folder (or the active file's folder); use
+   **Browse…** to pick another.
+2. **Output folder** – defaults to an `export` folder inside the source; the folder structure is
+   mirrored there.
+3. **Format** – **HTML** (one self-contained page per file; Mermaid is embedded so it opens
+   offline), **SVG** or **PNG** (one image per Mermaid diagram; PNG uses your last PNG export scale),
+   or **PDF** (one PDF per file, same page setup as **File > Export > PDF**).
+4. **Export Mermaid diagrams only** – for HTML and PDF, keeps only the ```` ```mermaid ```` blocks of
+   Markdown files.
+
+Click **Export** to start. A progress bar shows each file; **Cancel** stops after the current file
+(files already written are kept). The summary lists how many files were exported, failed or skipped
+(files without diagrams, for SVG / PNG) and offers **Open output folder**.
+
+The same export runs without a window from a terminal or a CI job:
+
+```powershell
+MermaidDiagramApp.exe --export <file.md | file.mmd | folder> --format <html|svg|png|pdf> [--output <path>] [--diagrams-only]
+
+# Examples
+MermaidDiagramApp.exe --export .\docs --format html --output .\docs\site
+MermaidDiagramApp.exe -e .\README.md -f png -o .\diagrams
+MermaidDiagramApp.exe -e .\design.md -f pdf -o .\design.pdf
+```
+
+* `-e`, `-f` and `-o` are short forms; `--format` may be left out when `--output` ends in a format
+  extension (`-o design.pdf`).
+* Progress and one `OK` / `FAIL` / `SKIP` line per output are printed to the console.
+* Exit codes: `0` everything exported, `1` at least one file failed (or nothing was exported),
+  `2` invalid command line (the usage text is printed).
+* HTML needs nothing else. SVG, PNG and PDF use the Microsoft Edge WebView2 Runtime; if it is
+  missing those outputs fail with a clear message.
+* The app is a Windows GUI program, so shells don't wait for it by default. Use
+  `start /wait MermaidDiagramApp.exe --export …` in `cmd`, or in PowerShell
+  `$p = Start-Process MermaidDiagramApp.exe -ArgumentList '--export','docs','--format','html' -Wait -PassThru; $p.ExitCode`.

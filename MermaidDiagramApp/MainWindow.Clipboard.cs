@@ -149,6 +149,41 @@ namespace MermaidDiagramApp
         {
             CopyDiagramPngMenuItem.IsEnabled = hasDiagram;
             CopyDiagramSvgMenuItem.IsEnabled = hasDiagram;
+            ExpandDiagramLightboxMenuItem.IsEnabled = hasDiagram;
+        }
+
+        /// <summary>
+        /// View > Expand Diagram Lightbox: opens the diagram most in view in the preview's pan / zoom
+        /// lightbox (its Copy PNG / Copy SVG buttons post the same 'diagramAction' messages as the
+        /// hover toolbar, handled by HandleDiagramAction).
+        /// </summary>
+        private async void ExpandDiagramLightbox_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null)
+                {
+                    ShowToast("Preview is not ready yet");
+                    return;
+                }
+                if (!IsPreviewVisible)
+                {
+                    SetPanelLayoutMode(PanelLayoutMode.Split);
+                }
+
+                var opened = await PreviewBrowser.CoreWebView2.ExecuteScriptAsync(
+                    "window.openPrimaryDiagramLightbox ? window.openPrimaryDiagramLightbox() : false");
+                if (opened != "true")
+                {
+                    ShowToast("No rendered diagram to expand");
+                    return;
+                }
+                PreviewBrowser.Focus(FocusState.Programmatic);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Open diagram lightbox failed: {ex.Message}", ex);
+            }
         }
 
         /// <summary>

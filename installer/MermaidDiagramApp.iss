@@ -14,7 +14,7 @@
 ; Output: installer\Output\MermaidDiagramApp-Setup-<version>.exe
 
 #define MyAppName "Mermaid Diagram App"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
 ; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).

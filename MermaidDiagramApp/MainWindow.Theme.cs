@@ -165,7 +165,11 @@ namespace MermaidDiagramApp
                 root.RequestedTheme = elementTheme;
             }
 
-            foreach (var dialog in new[] { PngExportDialog, RestartDialog, AboutDialog, ExportProgressDialog })
+            foreach (var dialog in new[]
+                     {
+                         PngExportDialog, RestartDialog, AboutDialog, ExportProgressDialog,
+                         SnippetPickerDialog, SaveSnippetDialog, GitDiffDialog, BatchExportDialog
+                     })
             {
                 if (dialog != null) dialog.RequestedTheme = elementTheme;
             }

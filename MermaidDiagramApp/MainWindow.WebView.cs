@@ -386,6 +386,15 @@ namespace MermaidDiagramApp
                     break;
                 }
 
+                case WebMessageTypes.PreviewScroll:
+                    // The user scrolled the preview: Sync Scroll moves the editor (MainWindow.ScrollSync.cs)
+                    HandlePreviewScrollMessage(message);
+                    break;
+
+                case WebMessageTypes.PreviewScrollAnchors:
+                    HandlePreviewScrollAnchorsMessage(message);
+                    break;
+
                 case WebMessageTypes.PreviewZoom:
                 {
                     // Ctrl+wheel over the preview
@@ -567,6 +576,11 @@ namespace MermaidDiagramApp
 
                 case "F" when key.CtrlKey && key.ShiftKey && !key.AltKey:
                     DispatcherQueue.TryEnqueue(ShowWorkspaceSearch);
+                    break;
+
+                case "K" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
+                    // Insert Mermaid Template / Snippet (MainWindow.Snippets.cs)
+                    DispatcherQueue.TryEnqueue(() => _ = ShowSnippetPickerAsync());
                     break;
 
                 case "Escape":
