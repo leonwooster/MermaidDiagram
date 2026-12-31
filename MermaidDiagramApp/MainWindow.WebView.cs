@@ -406,6 +406,20 @@ namespace MermaidDiagramApp
                     break;
                 }
 
+                case WebMessageTypes.DiagramElementClick:
+                    // Click-to-jump Diagram Inspector (MainWindow.Inspector.cs)
+                    DispatcherQueue.TryEnqueue(() => HandleDiagramElementClick(message));
+                    break;
+
+                case WebMessageTypes.PresentationState:
+                    // Slide changes while presenting (MainWindow.Presentation.cs)
+                    DispatcherQueue.TryEnqueue(() => HandlePresentationStateMessage(message));
+                    break;
+
+                case WebMessageTypes.PresentationExit:
+                    DispatcherQueue.TryEnqueue(() => StopPresentation());
+                    break;
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -566,8 +580,18 @@ namespace MermaidDiagramApp
                     break;
 
                 case "F11" when noModifiers:
-                    // Focus / Presentation Mode (MainWindow.FocusMode.cs)
+                    // Focus Mode (MainWindow.FocusMode.cs)
                     DispatcherQueue.TryEnqueue(ToggleFocusMode);
+                    break;
+
+                case "T" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Reopen Closed Tab (MainWindow.TabCommands.cs)
+                    DispatcherQueue.TryEnqueue(() => _ = ReopenClosedTabAsync());
+                    break;
+
+                case "Backslash" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
+                    // Split Compare (MainWindow.SplitCompare.cs)
+                    DispatcherQueue.TryEnqueue(ToggleSplitCompare);
                     break;
 
                 case "P" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
@@ -592,7 +616,13 @@ namespace MermaidDiagramApp
                     break;
 
                 case "F5" when noModifiers:
-                    DispatcherQueue.TryEnqueue(() => PresentationMode_Click(this, new RoutedEventArgs()));
+                    // Presentation Mode from slide 1 (MainWindow.Presentation.cs)
+                    DispatcherQueue.TryEnqueue(() => TogglePresentationMode(false));
+                    break;
+
+                case "F5" when key.ShiftKey && !key.CtrlKey && !key.AltKey:
+                    // Present from the slide containing the caret line
+                    DispatcherQueue.TryEnqueue(() => TogglePresentationMode(true));
                     break;
 
                 case "F7" when noModifiers:
@@ -665,9 +695,13 @@ namespace MermaidDiagramApp
             {
                 ToggleFullScreen_Click(this, new RoutedEventArgs());
             }
+            else if (TryExitPresentationOnEscape())
+            {
+                // Presentation Mode (slides) goes first, then Focus Mode
+            }
             else if (_isPresentationMode)
             {
-                // Focus / Presentation Mode: only when no dialog, overlay or Find bar should take Esc first
+                // Focus Mode: only when no dialog, overlay or Find bar should take Esc first
                 TryExitFocusModeOnEscape();
             }
         }

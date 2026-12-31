@@ -14,6 +14,30 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 1.5.0
+
+- **Tabs and Split Compare** – right-click a tab for **Close**, **Close Others**, **Close Tabs to the Right**, **Reopen Closed Tab**, **Compare with Active Tab**, **Copy Path** and **Reveal in File Explorer**; a middle-click closes a tab. **File > Reopen Closed Tab** (`Ctrl+Shift+T`) brings back recently closed files at their old position and scroll position (remembered across launches). **View > Split Compare** (`Ctrl+\`) adds a read-only pane next to the preview that shows another open tab or a reference file, rendered or as source, with **Swap** to make it the active tab.
+- **Theme Studio and diagram theme presets** – **View > Theme** now lists diagram presets (Default, Slate Editorial, Forest Sketch, Midnight Neon, Warm Paper, High Contrast) that switch the colours, font and look of every diagram at once, including a **hand-drawn** sketch look. **View > Theme > Theme Studio…** edits the palette, font, light/dark mode and look with a live preview and saves your own presets to `Data\themes.json`. The preset applies to the preview, the lightbox, Split Compare and every export. **Default** looks exactly like 1.4.
+- **Diagram Inspector** – click a node, subgraph, participant, state or class in the preview (or in the lightbox) to jump the editor to its line and select its label. A small popover lets you **rename the label** or **set / remove a click link** (flowchart and class diagrams; `http`, `https`, `mailto` or relative links only) without touching the source by hand; each edit is one undo step. Turn it off with **View > Click to Inspect Diagram Elements** to get the 1.4 click behaviour back.
+- **Workspace Search and Diagrams sidebar views** – the sidebar now has four views: **Files | Search | Diagrams | Outline**. **Search** (`Ctrl+Shift+F`) searches the folder with **Match case**, **Whole word** and **Regex** (`Alt+C` / `Alt+W` / `Alt+R`) and groups results by file. **Diagrams** indexes every Mermaid diagram in the folder with a type badge, its title and `path:line`, plus a text filter and a type filter; click one to open it.
+- **Presentation Mode and HTML slide decks** – `F5` presents the active document full screen as slides (`Shift+F5` starts from the slide at the cursor): arrow keys, `PgUp` / `PgDn`, `Space`, `Home` / `End` navigate, `Esc` exits, and a click on a diagram opens the lightbox. `F11` stays Focus Mode. Slides are split at `---` separators, else one slide per diagram with its heading, else at H1/H2 headings. **File > Export Slide Deck (HTML)…** (also in the toolbar **Export** menu, in **Batch Export Workspace…** as **Slide deck**, and on the command line as `--format deck`) writes one offline `{name}.deck.html` file that you can present in any browser or print one slide per page.
+
+New in `Data`: `themes.json` (custom theme presets). New in `Data\settings.json`: `Appearance.ThemePreset`, `Search.MatchCase`, `Search.WholeWord`, `Search.Regex`. `session.json` also keeps the recently closed tabs and the Split Compare state.
+
+### Command-line export in 1.5.0 (`--format deck`, `--theme`)
+
+```powershell
+MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck> [--output <path>] [--diagrams-only] [--theme <preset>]
+
+# Every Markdown file of docs as an offline HTML slide deck (docs\intro.md -> out\intro.deck.html), sketch theme
+MermaidDiagramApp.exe --export docs --format deck --theme forest-sketch --output out
+
+# Diagrams of one file as SVG in the Midnight Neon colours
+MermaidDiagramApp.exe -e .\design.md -f svg -t "Midnight Neon" -o .\diagrams
+```
+
+`--theme` (`-t`) takes a preset id (`builtin-forest-sketch`), its short name (`forest-sketch`) or its display name (`Forest Sketch`), case-insensitive; custom presets from `Data\themes.json` work too. Built-ins: `default`, `slate-editorial`, `forest-sketch`, `midnight-neon`, `warm-paper`, `high-contrast`. An unknown theme exits with code `2` and lists the available themes. Without `--theme` the output uses the default theme and is identical to 1.4 (the command line does not follow the theme picked in the app). `--format deck` writes `{stem}.deck.html` per file and, like HTML, does not need WebView2; with `--diagrams-only` each diagram becomes one slide with its heading.
+
 ## What's new in 1.4.0
 
 - **Interactive diagram lightbox** – click any rendered diagram (or its **Expand** hover button, or **View > Expand Diagram Lightbox**) to open it in a full-window viewer: drag to pan, mouse wheel / `+` / `-` to zoom (the wheel zooms around the pointer), **Fit** (`0`) or actual size (`1`), and **Copy PNG** / **Copy SVG** right in the viewer's toolbar. `Esc` or a click on the backdrop closes it. Light and dark themes both supported.

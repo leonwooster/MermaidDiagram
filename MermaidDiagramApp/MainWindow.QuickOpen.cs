@@ -1,9 +1,11 @@
 // MainWindow.QuickOpen.cs
 // Partial class for MainWindow containing the command overlay: Quick Open (Ctrl+P, File menu),
 // fuzzy file finder over the workspace folder and open tabs with Up/Down/Enter/Esc, and Search in
-// Workspace (Ctrl+Shift+F, Edit menu), full-text search with a match-case toggle whose results
-// (file, line, excerpt) open the file and jump to the line. Ranking and searching live in
-// WorkspaceIndexService; the workspace file list comes from MainWindow.Workspace.cs.
+// Workspace (Ctrl+Shift+F, Edit menu). Since v1.5 search lives in the sidebar Search view: Match
+// case / Whole word / Regex toggles (Alt+C / W / R, saved as Search.*), results grouped by file
+// (collapsible header rows, then line + excerpt rows) that open the file and jump to the line.
+// Ranking and searching live in WorkspaceIndexService / WorkspaceSearchQuery; the workspace file
+// list comes from MainWindow.Workspace.cs.
 
 using System;
 using System.Collections.Generic;
@@ -31,7 +33,10 @@ namespace MermaidDiagramApp
         private static readonly TimeSpan WorkspaceSearchDelay = TimeSpan.FromMilliseconds(250);
 
         private readonly ObservableCollection<QuickOpenItem> _quickOpenItems = new();
-        private readonly ObservableCollection<WorkspaceSearchItem> _workspaceSearchItems = new();
+        /// <summary>Rows of the Search view: WorkspaceSearchFileItem headers, each followed by its WorkspaceSearchItem rows when expanded.</summary>
+        private readonly ObservableCollection<object> _workspaceSearchItems = new();
+        private IReadOnlyList<WorkspaceSearchFileItem> _workspaceSearchGroups = Array.Empty<WorkspaceSearchFileItem>();
+        private readonly SearchOptionsSettingsService _searchOptionsSettings = ResolveAppService<SearchOptionsSettingsService>() ?? new SearchOptionsSettingsService();
         private DispatcherTimer? _workspaceSearchTimer;
         private CancellationTokenSource? _workspaceSearchCts;
 
@@ -44,6 +49,13 @@ namespace MermaidDiagramApp
 
             _workspaceSearchTimer = new DispatcherTimer { Interval = WorkspaceSearchDelay };
             _workspaceSearchTimer.Tick += WorkspaceSearchTimer_Tick;
+
+            // Match case / Whole word / Regex are remembered (Search.MatchCase, Search.WholeWord, Search.Regex)
+            var options = _searchOptionsSettings.Load();
+            WorkspaceSearchMatchCaseToggle.IsChecked = options.MatchCase;
+            WorkspaceSearchWholeWordToggle.IsChecked = options.WholeWord;
+            WorkspaceSearchRegexToggle.IsChecked = options.Regex;
+            UpdateWorkspaceSearchIdleStatus();
         }
 
         private void CleanupQuickOpen()
@@ -92,9 +104,14 @@ namespace MermaidDiagramApp
             RefreshWorkspaceIndexIfStale();
         }
 
+        /// <summary>
+        /// Ctrl+Shift+F / Edit > Search in Workspace…: opens the sidebar on the Search view, seeds the
+        /// query from a single-line selection and focuses the query box.
+        /// </summary>
         private void ShowWorkspaceSearch()
         {
-            ShowCommandOverlay(WorkspaceSearchCard);
+            CloseCommandOverlay();
+            ShowSidebarView(WorkspaceSettingsService.SearchView);
 
             // A single-line editor selection becomes the query; otherwise the last query stays
             var selection = GetSingleLineEditorSelection();
@@ -106,13 +123,12 @@ namespace MermaidDiagramApp
             {
                 _ = RunWorkspaceSearchAsync();
             }
-            FocusOverlayTextBox(WorkspaceSearchTextBox);
+            FocusSidebarTextBox(WorkspaceSearchTextBox);
         }
 
         private void ShowCommandOverlay(Border card)
         {
             QuickOpenCard.Visibility = card == QuickOpenCard ? Visibility.Visible : Visibility.Collapsed;
-            WorkspaceSearchCard.Visibility = card == WorkspaceSearchCard ? Visibility.Visible : Visibility.Collapsed;
             CommandOverlay.Visibility = Visibility.Visible;
         }
 
@@ -132,8 +148,6 @@ namespace MermaidDiagramApp
 
             CommandOverlay.Visibility = Visibility.Collapsed;
             QuickOpenCard.Visibility = Visibility.Collapsed;
-            WorkspaceSearchCard.Visibility = Visibility.Collapsed;
-            _workspaceSearchTimer?.Stop();
 
             if (_panelLayout.IsEditorVisible && !_focusMode.IsActive && !_isFullScreen && !_isBuilderVisible)
             {
@@ -272,7 +286,7 @@ namespace MermaidDiagramApp
 
         #endregion
 
-        #region Search in Workspace
+        #region Search in Workspace (sidebar Search view)
 
         private void WorkspaceSearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
@@ -287,18 +301,58 @@ namespace MermaidDiagramApp
             _ = RunWorkspaceSearchAsync();
         }
 
-        private void WorkspaceSearchOption_Click(object sender, RoutedEventArgs e) => _ = RunWorkspaceSearchAsync();
+        private void WorkspaceSearchOption_Click(object sender, RoutedEventArgs e)
+        {
+            SaveWorkspaceSearchOptions();
+            _ = RunWorkspaceSearchAsync();
+        }
+
+        private void SaveWorkspaceSearchOptions() =>
+            _searchOptionsSettings.Save(new SearchOptionsSettings(
+                WorkspaceSearchMatchCaseToggle.IsChecked == true,
+                WorkspaceSearchWholeWordToggle.IsChecked == true,
+                WorkspaceSearchRegexToggle.IsChecked == true));
+
+        private WorkspaceSearchQuery CurrentWorkspaceSearchQuery() => new(
+            WorkspaceSearchTextBox.Text ?? string.Empty,
+            CaseSensitive: WorkspaceSearchMatchCaseToggle.IsChecked == true,
+            WholeWord: WorkspaceSearchWholeWordToggle.IsChecked == true,
+            IsRegex: WorkspaceSearchRegexToggle.IsChecked == true);
 
         private void WorkspaceSearchTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
+            // Alt+C / Alt+W / Alt+R toggle Match case / Whole word / Regex (query box only)
+            if (IsKeyDown(VirtualKey.Menu) && !IsKeyDown(VirtualKey.Control))
+            {
+                var toggle = e.Key switch
+                {
+                    VirtualKey.C => WorkspaceSearchMatchCaseToggle,
+                    VirtualKey.W => WorkspaceSearchWholeWordToggle,
+                    VirtualKey.R => WorkspaceSearchRegexToggle,
+                    _ => null
+                };
+                if (toggle != null)
+                {
+                    toggle.IsChecked = toggle.IsChecked != true;
+                    SaveWorkspaceSearchOptions();
+                    _ = RunWorkspaceSearchAsync();
+                    e.Handled = true;
+                    return;
+                }
+            }
+
             switch (e.Key)
             {
                 case VirtualKey.Enter:
-                    // Enter searches now; with results already shown for this text, opens the selected one
+                    // Enter searches now; with results already shown, opens the selected match / moves to the next one
                     _workspaceSearchTimer?.Stop();
                     if (WorkspaceSearchResultsListView.SelectedItem is WorkspaceSearchItem selected)
                     {
                         OpenWorkspaceSearchResult(selected);
+                    }
+                    else if (_workspaceSearchItems.Count > 0)
+                    {
+                        MoveToNextSearchMatch();
                     }
                     else
                     {
@@ -315,10 +369,41 @@ namespace MermaidDiagramApp
                     e.Handled = true;
                     break;
                 case VirtualKey.Escape:
-                    CloseCommandOverlay();
+                    // Esc clears the query, or gives focus back to the editor when it is already empty
+                    if (!string.IsNullOrEmpty(WorkspaceSearchTextBox.Text))
+                    {
+                        WorkspaceSearchTextBox.Text = string.Empty;
+                    }
+                    else if (_panelLayout.IsEditorVisible && !_isBuilderVisible)
+                    {
+                        CodeEditor.Focus(FocusState.Programmatic);
+                    }
                     e.Handled = true;
                     break;
             }
+        }
+
+        private void MoveToNextSearchMatch()
+        {
+            var start = WorkspaceSearchResultsListView.SelectedIndex;
+            for (var i = 1; i <= _workspaceSearchItems.Count; i++)
+            {
+                var index = (start + i + _workspaceSearchItems.Count) % _workspaceSearchItems.Count;
+                if (_workspaceSearchItems[index] is WorkspaceSearchItem)
+                {
+                    WorkspaceSearchResultsListView.SelectedIndex = index;
+                    WorkspaceSearchResultsListView.ScrollIntoView(_workspaceSearchItems[index]);
+                    return;
+                }
+            }
+        }
+
+        private void UpdateWorkspaceSearchIdleStatus()
+        {
+            WorkspaceSearchStatusText.Text = _workspaceRoot == null
+                ? "Type to search the open files"
+                : $"Type to search {_workspaceFiles.Count} file(s) in {Path.GetFileName(_workspaceRoot.TrimEnd('\\', '/'))}";
+            WorkspaceSearchNoFolderHint.Visibility = _workspaceRoot == null ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>
@@ -328,15 +413,26 @@ namespace MermaidDiagramApp
         private async Task RunWorkspaceSearchAsync()
         {
             _workspaceSearchCts?.Cancel();
-            var query = WorkspaceSearchTextBox.Text ?? string.Empty;
-            var caseSensitive = WorkspaceSearchMatchCaseToggle.IsChecked == true;
+            var query = CurrentWorkspaceSearchQuery();
+            WorkspaceSearchStatusText.ClearValue(TextBlock.ForegroundProperty);
 
             _workspaceSearchItems.Clear();
-            if (query.Length == 0)
+            _workspaceSearchGroups = Array.Empty<WorkspaceSearchFileItem>();
+            WorkspaceSearchProgressRing.IsActive = false;
+            if (query.IsEmpty)
             {
-                WorkspaceSearchStatusText.Text = _workspaceRoot == null
-                    ? "Type to search the open files (open a folder to search a whole workspace)"
-                    : $"Type to search {_workspaceFiles.Count} file(s) in {Path.GetFileName(_workspaceRoot.TrimEnd('\\', '/'))}";
+                UpdateWorkspaceSearchIdleStatus();
+                return;
+            }
+            WorkspaceSearchNoFolderHint.Visibility = _workspaceRoot == null ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!query.TryCompile(out var error))
+            {
+                WorkspaceSearchStatusText.Text = $"Invalid regular expression: {error}";
+                if (Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out var critical) && critical is Microsoft.UI.Xaml.Media.Brush brush)
+                {
+                    WorkspaceSearchStatusText.Foreground = brush;
+                }
                 return;
             }
 
@@ -344,24 +440,22 @@ namespace MermaidDiagramApp
             _workspaceSearchCts = cts;
             var (files, openText) = CollectSearchScope();
             WorkspaceSearchStatusText.Text = "Searching…";
+            WorkspaceSearchProgressRing.IsActive = true;
 
             try
             {
                 var outcome = await Task.Run(() => WorkspaceIndexService.Search(
                     files,
                     query,
-                    caseSensitive,
                     readFile: file => openText.TryGetValue(file.FullPath, out var text) ? text : null,
                     cancellationToken: cts.Token), cts.Token);
 
                 if (cts.IsCancellationRequested) return;
 
-                foreach (var result in outcome.Results)
-                {
-                    _workspaceSearchItems.Add(new WorkspaceSearchItem(result));
-                }
+                _workspaceSearchGroups = WorkspaceSearchFileItem.Group(outcome.Results);
+                RebuildWorkspaceSearchRows();
                 WorkspaceSearchResultsListView.SelectedIndex = -1;
-                WorkspaceSearchStatusText.Text = DescribeSearchOutcome(outcome);
+                WorkspaceSearchStatusText.Text = WorkspaceSearchSummary.Describe(outcome);
             }
             catch (OperationCanceledException)
             {
@@ -371,6 +465,33 @@ namespace MermaidDiagramApp
             {
                 _logger.LogError($"Workspace search failed: {ex.Message}", ex);
                 WorkspaceSearchStatusText.Text = "Search failed";
+            }
+            finally
+            {
+                if (ReferenceEquals(_workspaceSearchCts, cts))
+                {
+                    WorkspaceSearchProgressRing.IsActive = false;
+                }
+            }
+        }
+
+        /// <summary>Re-runs the current search (after a re-index or a save) when the query is not empty.</summary>
+        private void RerunWorkspaceSearchIfActive()
+        {
+            if (string.IsNullOrEmpty(WorkspaceSearchTextBox.Text)) return;
+            _ = RunWorkspaceSearchAsync();
+        }
+
+        private void RebuildWorkspaceSearchRows(object? keepSelected = null)
+        {
+            _workspaceSearchItems.Clear();
+            foreach (var row in WorkspaceSearchFileItem.Flatten(_workspaceSearchGroups))
+            {
+                _workspaceSearchItems.Add(row);
+            }
+            if (keepSelected != null)
+            {
+                WorkspaceSearchResultsListView.SelectedItem = keepSelected;
             }
         }
 
@@ -397,31 +518,87 @@ namespace MermaidDiagramApp
             return (files, openText);
         }
 
-        private static string DescribeSearchOutcome(WorkspaceSearchOutcome outcome)
-        {
-            if (outcome.Results.Count == 0)
-            {
-                return outcome.FilesSearched == 0 ? "No files to search" : $"No results in {outcome.FilesSearched} file(s)";
-            }
-
-            var text = $"{outcome.Results.Count} result(s) in {outcome.FilesWithMatches} file(s)";
-            if (outcome.IsTruncated) text += " — showing the first results only";
-            if (outcome.SkippedLargeFiles > 0) text += $" — {outcome.SkippedLargeFiles} large file(s) skipped";
-            return text;
-        }
-
         private void WorkspaceSearchResultsListView_ItemClick(object sender, ItemClickEventArgs e)
         {
             if (e.ClickedItem is WorkspaceSearchItem item)
             {
                 OpenWorkspaceSearchResult(item);
             }
+            else if (e.ClickedItem is WorkspaceSearchFileItem file)
+            {
+                ToggleWorkspaceSearchGroup(file, !file.IsExpanded);
+            }
+        }
+
+        /// <summary>Left / Right collapse / expand a file group, Enter opens the file or the match.</summary>
+        private void WorkspaceSearchResultsListView_KeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            var selected = WorkspaceSearchResultsListView.SelectedItem;
+            switch (e.Key)
+            {
+                case VirtualKey.Enter when selected is WorkspaceSearchItem item:
+                    OpenWorkspaceSearchResult(item);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Enter when selected is WorkspaceSearchFileItem file:
+                    _ = OpenWorkspaceFileAsync(file.FullPath, lineNumber: null);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Left when selected is WorkspaceSearchFileItem file:
+                    ToggleWorkspaceSearchGroup(file, false);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Right when selected is WorkspaceSearchFileItem file:
+                    ToggleWorkspaceSearchGroup(file, true);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Left when selected is WorkspaceSearchItem item:
+                    // Left on a match row moves to (and collapses) its file header
+                    var header = _workspaceSearchGroups.FirstOrDefault(g => g.Matches.Contains(item));
+                    if (header != null) ToggleWorkspaceSearchGroup(header, false);
+                    e.Handled = true;
+                    break;
+            }
+        }
+
+        private void ToggleWorkspaceSearchGroup(WorkspaceSearchFileItem file, bool expanded)
+        {
+            if (file.IsExpanded == expanded)
+            {
+                WorkspaceSearchResultsListView.SelectedItem = file;
+                return;
+            }
+            file.IsExpanded = expanded;
+            RebuildWorkspaceSearchRows(keepSelected: file);
         }
 
         private void OpenWorkspaceSearchResult(WorkspaceSearchItem item)
         {
             CloseCommandOverlay();
-            _ = OpenWorkspaceFileAsync(item.Result.FullPath, item.Result.LineNumber);
+            _ = OpenWorkspaceSearchResultAsync(item);
+        }
+
+        private async Task OpenWorkspaceSearchResultAsync(WorkspaceSearchItem item)
+        {
+            await OpenWorkspaceFileAsync(item.Result.FullPath, item.Result.LineNumber);
+
+            // Select the match itself on that line, after JumpToEditorLine (low priority) selected the whole line
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                try
+                {
+                    if (!string.Equals(_tabService.ActiveTab?.FilePath, item.Result.FullPath, StringComparison.OrdinalIgnoreCase)) return;
+                    var lineStart = MermaidElementLocator.GetLineStartOffset(string.Join("\n", CodeEditor.Lines), item.Result.LineNumber);
+                    if (item.Result.Column > 0 && item.Result.MatchLength > 0)
+                    {
+                        CodeEditor.SetSelection(lineStart + item.Result.Column - 1, item.Result.MatchLength);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug($"Search match not selected: {ex.Message}");
+                }
+            });
         }
 
         #endregion

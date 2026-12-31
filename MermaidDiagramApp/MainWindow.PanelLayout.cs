@@ -80,6 +80,9 @@ namespace MermaidDiagramApp
             EditorPreviewSplitter.Visibility = _panelLayout.IsSplitterVisible ? Visibility.Visible : Visibility.Collapsed;
             UpdatePanelLayoutControls();
             CatchUpDeferredPreview();
+
+            // Split Compare sits beside the visible document column (MainWindow.SplitCompare.cs)
+            UpdateSplitCompareLayout();
         }
 
         /// <summary>

@@ -1,9 +1,10 @@
 // MainWindow.BatchExport.cs
 // Partial class for MainWindow containing File > Batch Export Workspace…: exports every Markdown /
-// Mermaid file of a folder (default: the open workspace) as HTML, SVG, PNG or PDF, optionally just
-// the Mermaid diagrams, with live progress and a summary. Discovery, planning and HTML output live
+// Mermaid file of a folder (default: the open workspace) as HTML, SVG, PNG, PDF or an offline HTML
+// slide deck, optionally just the Mermaid diagrams, in a chosen diagram theme preset (default: the
+// active one), with live progress and a summary. Discovery, planning and HTML output live
 // in BatchExportService; the browser-backed parts reuse the app's export pipeline: diagrams render
-// in the preview's renderer (renderMermaidForExport, light theme), PNGs are rasterized by
+// in the preview's renderer (renderMermaidForExport with the preset's export variant), PNGs are rasterized by
 // DiagramExportService, and PDFs print through a hidden WebView2 with File > Export > PDF's page
 // setup (OffscreenWebView2Renderer). The headless --export mode is in App.CliExport.cs.
 
@@ -16,6 +17,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
+using MermaidDiagramApp.Models;
 using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
@@ -31,7 +33,7 @@ namespace MermaidDiagramApp
         /// <summary>Formats in the order of the dialog's radio buttons.</summary>
         private static readonly BatchExportFormat[] BatchExportFormats =
         {
-            BatchExportFormat.Html, BatchExportFormat.Svg, BatchExportFormat.Png, BatchExportFormat.Pdf
+            BatchExportFormat.Html, BatchExportFormat.Svg, BatchExportFormat.Png, BatchExportFormat.Pdf, BatchExportFormat.Deck
         };
 
         private CancellationTokenSource? _batchExportCts;
@@ -41,6 +43,9 @@ namespace MermaidDiagramApp
         private bool _isSettingBatchOutput;
         private string? _batchOutputFolder;
         private int _batchSvgRequestId;
+
+        /// <summary>The diagram theme of the running batch export (export variant of the chosen preset).</summary>
+        private MermaidThemeConfig _batchExportTheme = MermaidThemeConfigBuilder.ForExport(ThemePresetService.DefaultPreset);
 
         private async void BatchExport_Click(object sender, RoutedEventArgs e)
         {
@@ -56,6 +61,7 @@ namespace MermaidDiagramApp
                 _isBatchOutputAuto = true;
                 SetBatchOutputText(string.IsNullOrEmpty(source) ? string.Empty : BatchExportService.GetDefaultOutputRoot(source));
                 if (BatchExportFormatRadio.SelectedIndex < 0) BatchExportFormatRadio.SelectedIndex = 0;
+                PopulateBatchExportThemes();
                 ResetBatchExportStatus();
                 UpdateBatchExportUi();
 
@@ -75,9 +81,20 @@ namespace MermaidDiagramApp
         }
 
         private BatchExportFormat SelectedBatchExportFormat =>
-            BatchExportFormatRadio.SelectedIndex is >= 0 and < 4
+            BatchExportFormatRadio.SelectedIndex >= 0 && BatchExportFormatRadio.SelectedIndex < BatchExportFormats.Length
                 ? BatchExportFormats[BatchExportFormatRadio.SelectedIndex]
                 : BatchExportFormat.Html;
+
+        /// <summary>"Diagram theme": every preset, the active one selected.</summary>
+        private void PopulateBatchExportThemes()
+        {
+            var presets = ThemePresets.GetAll().ToList();
+            BatchExportThemeComboBox.ItemsSource = presets;
+            BatchExportThemeComboBox.SelectedItem = presets.FirstOrDefault(p => p.Id == _activeThemePreset.Id) ?? presets.FirstOrDefault();
+        }
+
+        private ThemePreset SelectedBatchExportTheme =>
+            BatchExportThemeComboBox.SelectedItem as ThemePreset ?? _activeThemePreset;
 
         private void SetBatchOutputText(string text)
         {
@@ -161,6 +178,7 @@ namespace MermaidDiagramApp
                 BatchExportFormat.Html => "One self-contained page per file; Mermaid is embedded, so it opens offline.",
                 BatchExportFormat.Svg => "One vector image per Mermaid diagram (Markdown files can hold several).",
                 BatchExportFormat.Png => $"One image per Mermaid diagram, at {DocumentExportService.ClampPngScale(_lastPngScale):0.#}x scale.",
+                BatchExportFormat.Deck => "One offline HTML slide deck per Markdown file",
                 _ => "One PDF per file, with the page setup of File > Export > PDF."
             };
 
@@ -170,6 +188,7 @@ namespace MermaidDiagramApp
             BatchExportBrowseSourceButton.IsEnabled = inputsEnabled;
             BatchExportBrowseOutputButton.IsEnabled = inputsEnabled;
             BatchExportFormatRadio.IsEnabled = inputsEnabled;
+            BatchExportThemeComboBox.IsEnabled = inputsEnabled;
             BatchExportDiagramsOnlyCheckBox.IsEnabled = inputsEnabled && !BatchExportService.IsDiagramFormat(format);
 
             BatchExportDialog.IsPrimaryButtonEnabled = !_isBatchExporting
@@ -216,8 +235,9 @@ namespace MermaidDiagramApp
                 source,
                 format,
                 string.IsNullOrEmpty(output) ? null : output,
-                DiagramsOnly: BatchExportDiagramsOnlyCheckBox.IsChecked == true && !BatchExportService.IsDiagramFormat(format));
-            _ = RunBatchExportAsync(request);
+                DiagramsOnly: BatchExportDiagramsOnlyCheckBox.IsChecked == true && !BatchExportService.IsDiagramFormat(format),
+                ThemePresetId: SelectedBatchExportTheme.Id);
+            _ = RunBatchExportAsync(request, MermaidThemeConfigBuilder.ForExport(SelectedBatchExportTheme));
         }
 
         private void BatchExportDialog_Closing(ContentDialog sender, ContentDialogClosingEventArgs args)
@@ -226,8 +246,9 @@ namespace MermaidDiagramApp
             if (_isBatchExporting) _batchExportCts?.Cancel();
         }
 
-        private async Task RunBatchExportAsync(BatchExportRequest request)
+        private async Task RunBatchExportAsync(BatchExportRequest request, MermaidThemeConfig theme)
         {
+            _batchExportTheme = theme;
             _isBatchExporting = true;
             var cts = new CancellationTokenSource();
             _batchExportCts = cts;
@@ -243,7 +264,7 @@ namespace MermaidDiagramApp
                 outputRoot = BatchExportService.ResolveOutputRoot(request, out _);
 
                 var mermaidScriptPath = BatchExportHost.ResolveMermaidScriptPath(_mermaidLocation?.ScriptPath);
-                var mermaidScript = request.Format is BatchExportFormat.Html or BatchExportFormat.Pdf
+                var mermaidScript = request.Format is BatchExportFormat.Html or BatchExportFormat.Pdf or BatchExportFormat.Deck
                     ? await Task.Run(() => BatchExportHost.LoadMermaidScript(mermaidScriptPath), cts.Token)
                     : null;
 
@@ -254,7 +275,7 @@ namespace MermaidDiagramApp
                         WinRT.Interop.WindowNative.GetWindowHandle(this), mermaidScriptPath, _logger);
                 }
 
-                var exporter = BatchExportHost.CreateExporter(sourceFolder => CreateBatchExportRenderers(mermaidScript, sourceFolder));
+                var exporter = BatchExportHost.CreateExporter(sourceFolder => CreateBatchExportRenderers(mermaidScript, sourceFolder, theme));
                 var service = new BatchExportService(exporter);
                 var progress = new Progress<BatchExportProgress>(ReportBatchExportProgress);
 
@@ -289,16 +310,17 @@ namespace MermaidDiagramApp
         /// Browser hooks for one task. They are called from the thread pool; the preview renderer
         /// is reached through the UI thread, the PDF renderer marshals itself.
         /// </summary>
-        private BatchExportRenderers CreateBatchExportRenderers(string? mermaidScript, string? sourceFolder)
+        private BatchExportRenderers CreateBatchExportRenderers(string? mermaidScript, string? sourceFolder, MermaidThemeConfig theme)
         {
             var pdfRenderer = _batchPdfRenderer;
             var pngScale = DocumentExportService.ClampPngScale(_lastPngScale);
             return new BatchExportRenderers
             {
                 MermaidScript = mermaidScript,
+                Theme = theme,
                 RenderMermaidSvgAsync = (code, ct) => DispatcherQueueTasks.RunAsync(DispatcherQueue, () => RenderBatchSvgWithPreviewAsync(code, ct)),
                 RasterizeSvgToPngAsync = (svg, ct) =>
-                    _diagramExportService.RasterizeSvgToPngAsync(svg, pngScale, AppThemeService.LightPreviewBackground),
+                    _diagramExportService.RasterizeSvgToPngAsync(svg, pngScale, theme.Background),
                 PrintHtmlToPdfAsync = pdfRenderer == null
                     ? null
                     : (html, outputPath, ct) => pdfRenderer.PrintHtmlToPdfAsync(html, outputPath, sourceFolder, ct)
@@ -307,10 +329,12 @@ namespace MermaidDiagramApp
 
         /// <summary>
         /// Renders one diagram with the preview's export renderer (queued with preview renders, so
-        /// it never disturbs the visible preview) in the light theme, on a white background.
+        /// it never disturbs the visible preview) with the preset's export variant, on its background
+        /// (the built-in default: light theme on white, exactly as v1.4).
         /// </summary>
         private async Task<string> RenderBatchSvgWithPreviewAsync(string code, CancellationToken ct)
         {
+            var theme = _batchExportTheme;
             if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null)
             {
                 throw new InvalidOperationException("The preview renderer isn't available.");
@@ -323,7 +347,7 @@ namespace MermaidDiagramApp
                 " window.__batchSvg = window.__batchSvg || {};" +
                 $" var id = {id};" +
                 " window.__batchSvg[id] = null;" +
-                $" window.renderMermaidForExport({JsonSerializer.Serialize(code)}, 'light').then(" +
+                $" window.renderMermaidForExport({JsonSerializer.Serialize(code)}, '{(theme.IsDark ? "dark" : "light")}'{ExportConfigArgument(theme)}).then(" +
                 "  function () { window.__batchSvg[id] = { svg: window._exportSvg || '' }; }," +
                 "  function (e) { window.__batchSvg[id] = { error: String((e && e.message) || e) }; });" +
                 " return 'started';" +
@@ -344,13 +368,17 @@ namespace MermaidDiagramApp
                         throw new InvalidOperationException($"Mermaid error: {error.GetString()}");
                     }
                     var svg = result.RootElement.TryGetProperty("svg", out var svgElement) ? svgElement.GetString() : null;
-                    return string.IsNullOrEmpty(svg) ? string.Empty : _exportService.AddBackgroundToSvg(svg, AppThemeService.LightPreviewBackground);
+                    return string.IsNullOrEmpty(svg) ? string.Empty : _exportService.AddBackgroundToSvg(svg, theme.Background);
                 }
 
                 if (DateTime.UtcNow > deadline) throw new TimeoutException("The diagram took too long to render.");
                 await Task.Delay(50, ct);
             }
         }
+
+        /// <summary>The optional third renderMermaidForExport argument: nothing for the built-in default (v1.4 output).</summary>
+        private static string ExportConfigArgument(MermaidThemeConfig theme) =>
+            theme.IsDefaultTheme ? string.Empty : ", " + theme.ToJson();
 
         private void ReportBatchExportProgress(BatchExportProgress progress)
         {

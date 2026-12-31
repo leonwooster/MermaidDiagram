@@ -222,6 +222,9 @@ namespace MermaidDiagramApp
             {
                 tab.EditorFirstLine = ReloadViewState.ClampLine(tab.EditorFirstLine, ReloadViewState.CountLines(content));
                 _logger.LogInformation($"Background tab '{tab.FileName}' reloaded from disk; it renders when activated");
+
+                // Split Compare shows this tab: re-render it from the new text (MainWindow.SplitCompare.cs)
+                OnTabContentReloadedForCompare(tab.Id);
                 return;
             }
 
@@ -232,6 +235,9 @@ namespace MermaidDiagramApp
             // Same document: the page keeps the current preview scroll for an in-place re-render
             _lastPreviewedCode = null;
             await UpdatePreview();
+
+            // While presenting, the slides are rebuilt from the new text at the same index (MainWindow.Presentation.cs)
+            await ResendPresentationDeckAsync();
             _logger.LogInformation($"'{tab.FileName}' reloaded from disk");
         }
 

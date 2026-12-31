@@ -16,6 +16,11 @@ namespace MermaidDiagramApp.Services
 
         public const string FilesView = "Files";
         public const string OutlineView = "Outline";
+        public const string SearchView = "Search";
+        public const string DiagramsView = "Diagrams";
+
+        /// <summary>Every sidebar view, in switcher order.</summary>
+        public static readonly string[] SidebarViews = { FilesView, SearchView, DiagramsView, OutlineView };
 
         private readonly IKeyValueStore? _store;
         private readonly Func<string, bool> _directoryExists;
@@ -58,15 +63,24 @@ namespace MermaidDiagramApp.Services
         /// <summary>Saves the open workspace folder; null or empty clears it (File > Close Folder).</summary>
         public void SaveLastFolder(string? folderPath) => Write(LastFolderKey, folderPath?.Trim() ?? string.Empty);
 
-        /// <summary>Which sidebar view (Files or Outline) was shown last; Outline by default.</summary>
-        public string LoadSidebarView()
-        {
-            var value = Read(SidebarViewKey);
-            return string.Equals(value, FilesView, StringComparison.OrdinalIgnoreCase) ? FilesView : OutlineView;
-        }
+        /// <summary>Which sidebar view (Files, Search, Diagrams or Outline) was shown last; Outline by default.</summary>
+        public string LoadSidebarView() => NormalizeSidebarView(Read(SidebarViewKey));
 
-        public void SaveSidebarView(string view) =>
-            Write(SidebarViewKey, string.Equals(view, FilesView, StringComparison.OrdinalIgnoreCase) ? FilesView : OutlineView);
+        public void SaveSidebarView(string view) => Write(SidebarViewKey, NormalizeSidebarView(view));
+
+        /// <summary>
+        /// The canonical name of a sidebar view (case-insensitive match); anything else is
+        /// <see cref="OutlineView"/>.
+        /// </summary>
+        public static string NormalizeSidebarView(string? view)
+        {
+            var trimmed = view?.Trim();
+            foreach (var known in SidebarViews)
+            {
+                if (string.Equals(trimmed, known, StringComparison.OrdinalIgnoreCase)) return known;
+            }
+            return OutlineView;
+        }
 
         private string? Read(string key)
         {

@@ -9,7 +9,10 @@ public enum ExportFormat
     Html,
     Svg,
     Png,
-    Word
+    Word,
+
+    /// <summary>Offline HTML slide deck (v1.5).</summary>
+    Deck
 }
 
 public static class ExportFormats
@@ -22,6 +25,7 @@ public static class ExportFormats
         ExportFormat.Svg => ".svg",
         ExportFormat.Png => ".png",
         ExportFormat.Word => ".docx",
+        ExportFormat.Deck => ".html",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
@@ -33,6 +37,7 @@ public static class ExportFormats
         ExportFormat.Svg => "SVG Image",
         ExportFormat.Png => "PNG Image",
         ExportFormat.Word => "Word Document",
+        ExportFormat.Deck => "HTML Slide Deck",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
@@ -44,6 +49,7 @@ public static class ExportFormats
         ExportFormat.Svg => "SVG",
         ExportFormat.Png => "PNG",
         ExportFormat.Word => "Word",
+        ExportFormat.Deck => "Slide Deck",
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 

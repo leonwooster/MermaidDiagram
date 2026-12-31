@@ -315,7 +315,18 @@ namespace MermaidDiagramApp
                 scrollJson = string.Create(CultureInfo.InvariantCulture, $"{{\"x\":{tab.ScrollLeft},\"y\":{tab.ScrollTop}}}");
             }
 
-            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson}}}";
+            // Click-to-jump Diagram Inspector: element ids / kinds per diagram (data-inspect-id tags)
+            var inspectMapJson = "[]";
+            try
+            {
+                inspectMapJson = MermaidElementLocator.SerializeInspectMap(content, isMarkdown);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Inspect map not built: {ex.Message}");
+            }
+
+            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson}}}";
         }
 
         /// <summary>

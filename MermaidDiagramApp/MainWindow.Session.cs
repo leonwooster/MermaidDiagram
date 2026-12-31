@@ -99,8 +99,18 @@ namespace MermaidDiagramApp
             var restoreFailed = false;
             try
             {
-                var plan = await Task.Run(() => SessionService.Plan(_sessionService.Load(), SessionService.IsReadableFile));
+                var (saved0, plan) = await Task.Run(() =>
+                {
+                    var loaded = _sessionService.Load();
+                    return (loaded, SessionService.Plan(loaded, SessionService.IsReadableFile));
+                });
                 var missing = new List<string>(plan.MissingPaths);
+
+                // v1.5: Reopen Closed Tab history (recentlyClosed)
+                if (saved0?.RecentlyClosed is { Count: > 0 } recentlyClosed)
+                {
+                    _closedTabHistory.Load(recentlyClosed);
+                }
 
                 if (plan.Tabs.Count > 0 && !_isClosed)
                 {
@@ -158,6 +168,12 @@ namespace MermaidDiagramApp
                         _tabService.RemoveTab(pristineUntitled.Id);
                         SyncTabBarFromService();
                     }
+                }
+
+                // v1.5: Split Compare comes back only when its tab was restored (or the reference file is readable)
+                if (!_isClosed)
+                {
+                    RestoreSplitCompareFromSession(saved0);
                 }
 
                 _logger.LogInformation($"Session restored: {restoredCount} tab(s), {missing.Count} skipped");
@@ -296,7 +312,8 @@ namespace MermaidDiagramApp
             {
                 CaptureEditorViewState(active);
             }
-            return SessionService.Capture(_tabService.Tabs, active?.Id);
+            // v1.5 additive fields: Split Compare (splitCompare) and Reopen Closed Tab history (recentlyClosed)
+            return SessionService.Capture(_tabService.Tabs, active?.Id, CaptureSplitCompareSession(), _closedTabHistory.Snapshot());
         }
 
         /// <summary>Samples the active tab's preview scroll unless a tab switch is rendering.</summary>

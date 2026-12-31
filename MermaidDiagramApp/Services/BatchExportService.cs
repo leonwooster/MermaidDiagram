@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Markdig;
+using MermaidDiagramApp.Models;
 using MermaidDiagramApp.Services.Export;
 
 namespace MermaidDiagramApp.Services
@@ -18,7 +19,10 @@ namespace MermaidDiagramApp.Services
         Html,
         Svg,
         Png,
-        Pdf
+        Pdf,
+
+        /// <summary>Offline HTML slide deck, one per document (v1.5).</summary>
+        Deck
     }
 
     /// <summary>What to export: a file or folder, the format, and where to write.</summary>
@@ -26,11 +30,16 @@ namespace MermaidDiagramApp.Services
     /// Output folder (or, for a single document exported whole, a file path with the format's
     /// extension). Null = <see cref="BatchExportService.GetDefaultOutputRoot"/>.
     /// </param>
+    /// <param name="ThemePresetId">
+    /// Diagram theme preset (id, slug or name) requested with <c>--theme</c>; null = the built-in
+    /// default. The caller resolves it to <see cref="BatchExportRenderers.Theme"/>.
+    /// </param>
     public sealed record BatchExportRequest(
         string InputPath,
         BatchExportFormat Format,
         string? OutputPath = null,
-        bool DiagramsOnly = false);
+        bool DiagramsOnly = false,
+        string? ThemePresetId = null);
 
     /// <summary>
     /// One output to produce. For diagram outputs (SVG/PNG, or a .mmd file) <see cref="MermaidCode"/>
@@ -102,6 +111,12 @@ namespace MermaidDiagramApp.Services
         /// references the pinned CDN build instead.
         /// </summary>
         public string? MermaidScript { get; init; }
+
+        /// <summary>
+        /// Diagram theme for HTML, PDF and slide deck output (the preset's export variant). Null =
+        /// the built-in default, i.e. exactly the v1.4 output.
+        /// </summary>
+        public MermaidThemeConfig? Theme { get; init; }
     }
 
     /// <summary>
@@ -128,11 +143,11 @@ namespace MermaidDiagramApp.Services
         private static readonly Regex FenceOpen = new(@"^(?<indent> {0,3})(?<fence>`{3,}|~{3,})\s*(?<info>.*)$", RegexOptions.Compiled);
 
         /// <summary>A Mermaid fence as Markdig renders it (HTML-escaped code block).</summary>
-        private static readonly Regex MermaidCodeBlockHtml = new(
+        internal static readonly Regex MermaidCodeBlockHtml = new(
             @"<pre><code class=""language-mermaid"">(?<code>[\s\S]*?)</code></pre>",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private static readonly MarkdownPipeline MarkdownPipeline = CreateMarkdownPipeline();
+        internal static readonly MarkdownPipeline MarkdownPipeline = CreateMarkdownPipeline();
 
         private readonly Func<BatchExportTask, CancellationToken, Task<BatchExportItemResult>> _exporter;
 
@@ -150,8 +165,16 @@ namespace MermaidDiagramApp.Services
             BatchExportFormat.Svg => ".svg",
             BatchExportFormat.Png => ".png",
             BatchExportFormat.Pdf => ".pdf",
+            BatchExportFormat.Deck => ".html",
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
+
+        /// <summary>Slide decks are written as <c>{stem}.deck.html</c> so they never overwrite the HTML export.</summary>
+        public const string DeckFileSuffix = ".deck.html";
+
+        /// <summary>Output file ending for a format (<see cref="DeckFileSuffix"/> for decks, else the extension).</summary>
+        public static string GetOutputSuffix(BatchExportFormat format) =>
+            format == BatchExportFormat.Deck ? DeckFileSuffix : GetExtension(format);
 
         /// <summary>SVG and PNG are images of a single diagram, never whole documents.</summary>
         public static bool IsDiagramFormat(BatchExportFormat format) => format is BatchExportFormat.Svg or BatchExportFormat.Png;
@@ -163,10 +186,11 @@ namespace MermaidDiagramApp.Services
             BatchExportFormat.Svg => ExportFormat.Svg,
             BatchExportFormat.Png => ExportFormat.Png,
             BatchExportFormat.Pdf => ExportFormat.Pdf,
+            BatchExportFormat.Deck => ExportFormat.Deck,
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
-        /// <summary>Accepts html/htm, svg, png, pdf (case-insensitive, optional leading dot).</summary>
+        /// <summary>Accepts html/htm, svg, png, pdf, deck/slides (case-insensitive, optional leading dot).</summary>
         public static bool TryParseFormat(string? value, out BatchExportFormat format)
         {
             format = BatchExportFormat.Html;
@@ -185,6 +209,10 @@ namespace MermaidDiagramApp.Services
                     return true;
                 case "pdf":
                     format = BatchExportFormat.Pdf;
+                    return true;
+                case "deck":
+                case "slides":
+                    format = BatchExportFormat.Deck;
                     return true;
                 default:
                     return false;
@@ -333,8 +361,8 @@ namespace MermaidDiagramApp.Services
         /// <summary>
         /// Output file for <paramref name="relativePath"/> under <paramref name="outputRoot"/>, with
         /// the format's extension (<c>docs/a.md</c> → <c>docs/a.html</c>; diagram N of a Markdown
-        /// file → <c>docs/a-diagram-N.svg</c>). Null when the result would land outside the
-        /// output folder (rooted or <c>..</c> paths).
+        /// file → <c>docs/a-diagram-N.svg</c>; a slide deck → <c>docs/a.deck.html</c>). Null when
+        /// the result would land outside the output folder (rooted or <c>..</c> paths).
         /// </summary>
         public static string? MapOutputPath(string relativePath, string outputRoot, BatchExportFormat format, int? diagramNumber = null)
         {
@@ -354,7 +382,7 @@ namespace MermaidDiagramApp.Services
             if (diagramNumber is { } n) name += $"-diagram-{n}";
 
             var candidate = GitWorkspaceStatusService.TryNormalizePath(
-                Path.Combine(root, directory, name + GetExtension(format)));
+                Path.Combine(root, directory, name + GetOutputSuffix(format)));
             return candidate != null && IsUnder(candidate, root) ? candidate : null;
         }
 
@@ -403,7 +431,12 @@ namespace MermaidDiagramApp.Services
             }
 
             var documentText = text;
-            if (diagramsOnly)
+            if (diagramsOnly && format == BatchExportFormat.Deck)
+            {
+                // The deck keeps the whole document: SlideSplitter forces Diagrams mode (each diagram with its heading)
+                if (ExtractMermaidBlocks(text).Count == 0) return tasks;
+            }
+            else if (diagramsOnly)
             {
                 var blocks = ExtractMermaidBlocks(text);
                 if (blocks.Count == 0) return tasks;
@@ -475,7 +508,7 @@ namespace MermaidDiagramApp.Services
                     {
                         var directory = Path.GetDirectoryName(output) ?? outputRoot;
                         output = Path.Combine(directory,
-                            Path.GetFileName(task.SourcePath) + (task.DiagramNumber is { } n ? $"-diagram-{n}" : string.Empty) + GetExtension(task.Format));
+                            Path.GetFileName(task.SourcePath) + (task.DiagramNumber is { } n ? $"-diagram-{n}" : string.Empty) + GetOutputSuffix(task.Format));
                         usedOutputs.Add(output);
                     }
                     tasks.Add(task with { OutputPath = output });
@@ -562,7 +595,7 @@ namespace MermaidDiagramApp.Services
                 {
                     case BatchExportFormat.Html:
                     {
-                        var html = BuildStandaloneHtml(task, renderers.MermaidScript);
+                        var html = BuildStandaloneHtml(task, renderers.MermaidScript, renderers.Theme);
                         await File.WriteAllTextAsync(task.OutputPath, html, new UTF8Encoding(false), ct).ConfigureAwait(false);
                         return Succeeded(task);
                     }
@@ -593,8 +626,16 @@ namespace MermaidDiagramApp.Services
                     case BatchExportFormat.Pdf:
                     {
                         if (renderers.PrintHtmlToPdfAsync == null) return Failed(task, "PDF export needs the document renderer (WebView2), which isn't available here.");
-                        await renderers.PrintHtmlToPdfAsync(BuildStandaloneHtml(task, renderers.MermaidScript), task.OutputPath, ct).ConfigureAwait(false);
+                        await renderers.PrintHtmlToPdfAsync(BuildStandaloneHtml(task, renderers.MermaidScript, renderers.Theme), task.OutputPath, ct).ConfigureAwait(false);
                         return File.Exists(task.OutputPath) ? Succeeded(task) : Failed(task, "The PDF was not written.");
+                    }
+
+                    case BatchExportFormat.Deck:
+                    {
+                        var html = BuildSlideDeckHtml(task, renderers);
+                        if (html == null) return Failed(task, "There is nothing to present in this file.");
+                        await File.WriteAllTextAsync(task.OutputPath, html, new UTF8Encoding(false), ct).ConfigureAwait(false);
+                        return Succeeded(task);
                     }
 
                     default:
@@ -603,18 +644,58 @@ namespace MermaidDiagramApp.Services
             };
         }
 
-        /// <summary>Standalone HTML for a task (see <see cref="BuildStandaloneHtml(string?, string?, bool, string?)"/>).</summary>
-        public static string BuildStandaloneHtml(BatchExportTask task, string? mermaidScript = null) =>
-            BuildStandaloneHtml(task.Title, task.IsMermaidFile ? task.MermaidCode ?? task.SourceText : task.SourceText, task.IsMermaidFile, mermaidScript);
+        /// <summary>Standalone HTML for a task (see <see cref="BuildStandaloneHtml(string?, string?, bool, string?, MermaidThemeConfig?)"/>).</summary>
+        public static string BuildStandaloneHtml(BatchExportTask task, string? mermaidScript = null, MermaidThemeConfig? theme = null) =>
+            BuildStandaloneHtml(task.Title, task.IsMermaidFile ? task.MermaidCode ?? task.SourceText : task.SourceText, task.IsMermaidFile, mermaidScript, theme);
+
+        /// <summary>
+        /// The offline slide deck for a task: the document split into slides (Diagrams mode with
+        /// <c>--diagrams-only</c>), diagrams rendered on load by the inlined Mermaid script, styled
+        /// with <see cref="BatchExportRenderers.Theme"/>. Null when the file yields no slides.
+        /// </summary>
+        public static string? BuildSlideDeckHtml(BatchExportTask task, BatchExportRenderers renderers)
+        {
+            if (task == null) throw new ArgumentNullException(nameof(task));
+            if (renderers == null) throw new ArgumentNullException(nameof(renderers));
+
+            var deck = task.IsMermaidFile
+                ? SlideSplitter.Split(task.MermaidCode ?? task.SourceText, ContentType.Mermaid)
+                : SlideSplitter.Split(task.SourceText, ContentType.Markdown, task.DiagramsOnly);
+            if (deck.IsEmpty) return null;
+
+            return SlideDeckHtmlBuilder.Build(deck, new SlideDeckOptions
+            {
+                Title = string.IsNullOrWhiteSpace(deck.Title) ? task.Title : deck.Title,
+                Theme = renderers.Theme ?? MermaidThemeConfigBuilder.ForExport(ThemePresetService.DefaultPreset),
+                MermaidScript = renderers.MermaidScript,
+                LoadLocalImage = TryReadLocalImage
+            });
+        }
+
+        private static byte[]? TryReadLocalImage(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+            {
+                return null;
+            }
+        }
 
         /// <summary>
         /// A self-contained HTML page that renders without the app: Markdown converted with Markdig
         /// (raw HTML in the Markdown is escaped), Mermaid fences turned into <c>&lt;pre class="mermaid"&gt;</c>
         /// rendered on load by Mermaid (inlined from <paramref name="mermaidScript"/>, else the
-        /// pinned CDN build), light theme, strict Mermaid security level.
+        /// pinned CDN build), light theme, strict Mermaid security level. A non-default
+        /// <paramref name="theme"/> (a Theme Studio preset's export variant) sets Mermaid's theme
+        /// variables and look and gives diagrams the preset background; null or the built-in default
+        /// produces exactly the v1.4 output.
         /// </summary>
-        public static string BuildStandaloneHtml(string? title, string? content, bool isMermaidFile, string? mermaidScript = null)
+        public static string BuildStandaloneHtml(string? title, string? content, bool isMermaidFile, string? mermaidScript = null, MermaidThemeConfig? theme = null)
         {
+            var customTheme = theme != null && !theme.IsDefaultTheme ? theme : null;
             var text = content ?? string.Empty;
             string body;
             if (isMermaidFile)
@@ -635,6 +716,11 @@ namespace MermaidDiagramApp.Services
             builder.Append("<meta name=\"generator\" content=\"Mermaid Diagram App\">\n");
             builder.Append("<title>").Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(title) ? "Document" : title)).Append("</title>\n");
             builder.Append("<style>\n").Append(StandaloneCss).Append('\n').Append(DocumentExportService.StandaloneBaseCss).Append("\n</style>\n");
+            if (customTheme != null && ThemeColor.TryParse(customTheme.Background, out var diagramBackground))
+            {
+                builder.Append("<style>\npre.mermaid { background: ").Append(diagramBackground.Hex)
+                    .Append("; border-radius: 6px; padding: 12px; }\n</style>\n");
+            }
             builder.Append("</head>\n<body class=\"light-theme\">\n");
             builder.Append("<div id=\"content-container\" class=\"").Append(isMermaidFile ? "mermaid-mode" : "markdown-mode").Append("\">\n");
             builder.Append(body);
@@ -652,7 +738,16 @@ namespace MermaidDiagramApp.Services
                 {
                     builder.Append("<script src=\"").Append(MermaidCdnUrl).Append("\"></script>\n");
                 }
-                builder.Append("<script>mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'strict' });</script>\n");
+                if (customTheme == null)
+                {
+                    builder.Append("<script>mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'strict' });</script>\n");
+                }
+                else
+                {
+                    builder.Append("<script>mermaid.initialize(")
+                        .Append(MermaidThemeConfigBuilder.ToMermaidInitializeJson(customTheme, startOnLoad: true))
+                        .Append(");</script>\n");
+                }
             }
 
             builder.Append("</body>\n</html>\n");

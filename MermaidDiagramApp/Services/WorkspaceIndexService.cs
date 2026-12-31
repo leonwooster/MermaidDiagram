@@ -38,7 +38,20 @@ public sealed record QuickOpenMatch(QuickOpenCandidate Candidate, int Score);
 /// <param name="LineNumber">1-based line.</param>
 /// <param name="Column">1-based column of the match within the line.</param>
 /// <param name="Excerpt">The line, trimmed and shortened around the match.</param>
-public sealed record WorkspaceSearchResult(string FullPath, string RelativePath, int LineNumber, int Column, int MatchLength, string Excerpt);
+public sealed record WorkspaceSearchResult(string FullPath, string RelativePath, int LineNumber, int Column, int MatchLength, string Excerpt)
+{
+    /// <summary>How many (non-overlapping) matches the line has; the first one is highlighted.</summary>
+    public int MatchCountOnLine { get; init; } = 1;
+
+    /// <summary>
+    /// 0-based start of the highlighted match within <see cref="Excerpt"/>; -1 when unknown
+    /// (results built without it). See <see cref="WorkspaceIndexService.SplitExcerpt(WorkspaceSearchResult)"/>.
+    /// </summary>
+    public int ExcerptMatchStart { get; init; } = -1;
+
+    /// <summary>Length of the highlighted match within <see cref="Excerpt"/> (cut where the excerpt is shortened).</summary>
+    public int ExcerptMatchLength { get; init; }
+}
 
 /// <summary>Everything a workspace search found, plus why it may be incomplete.</summary>
 public sealed record WorkspaceSearchOutcome(
@@ -46,7 +59,14 @@ public sealed record WorkspaceSearchOutcome(
     int FilesSearched,
     int FilesWithMatches,
     int SkippedLargeFiles,
-    bool IsTruncated);
+    bool IsTruncated)
+{
+    /// <summary>Files skipped because regex matching exceeded <see cref="WorkspaceSearchQuery.RegexTimeout"/>.</summary>
+    public int TimedOutFiles { get; init; }
+
+    /// <summary>Every match on the returned lines (occurrences, not lines): "37 matches".</summary>
+    public int TotalMatches { get; init; }
+}
 
 /// <summary>
 /// Pure, UI-independent workspace logic for the Files sidebar, Quick Open (Ctrl+P) and
@@ -310,6 +330,7 @@ public static class WorkspaceIndexService
     /// <paramref name="maxFileBytes"/> or unreadable files are skipped; the search stops after
     /// <paramref name="maxResults"/> matching lines (<see cref="WorkspaceSearchOutcome.IsTruncated"/>).
     /// <paramref name="readFile"/> overrides how text is read (open tabs pass their unsaved text).
+    /// Plain-text search; forwards to the <see cref="WorkspaceSearchQuery"/> overload.
     /// </summary>
     public static WorkspaceSearchOutcome Search(
         IEnumerable<WorkspaceFile> files,
@@ -321,13 +342,39 @@ public static class WorkspaceIndexService
         CancellationToken cancellationToken = default)
     {
         if (files == null) throw new ArgumentNullException(nameof(files));
+        return Search(files, new WorkspaceSearchQuery(query ?? string.Empty, caseSensitive), maxResults, maxFileBytes, readFile, cancellationToken);
+    }
+
+    /// <summary>
+    /// Searches every file in <paramref name="files"/> with <paramref name="query"/> (plain or
+    /// regex, Match case, Whole word). One result per matching line, highlighting the first
+    /// match; <see cref="WorkspaceSearchResult.MatchCountOnLine"/> and
+    /// <see cref="WorkspaceSearchOutcome.TotalMatches"/> count every match. Files over
+    /// <paramref name="maxFileBytes"/> or unreadable files are skipped; the search stops after
+    /// <paramref name="maxResults"/> matching lines. For regex queries each file gets a
+    /// <see cref="WorkspaceSearchQuery.RegexTimeout"/> budget in total (also enforced per match by
+    /// the regex engine); a file that exceeds it contributes no results and is counted in
+    /// <see cref="WorkspaceSearchOutcome.TimedOutFiles"/>. An empty or invalid query finds nothing
+    /// (use <see cref="WorkspaceSearchQuery.TryCompile"/> for the message).
+    /// </summary>
+    public static WorkspaceSearchOutcome Search(
+        IEnumerable<WorkspaceFile> files,
+        WorkspaceSearchQuery query,
+        int maxResults = DefaultMaxSearchResults,
+        long maxFileBytes = DefaultMaxSearchFileBytes,
+        Func<WorkspaceFile, string?>? readFile = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (files == null) throw new ArgumentNullException(nameof(files));
 
         var results = new List<WorkspaceSearchResult>();
         var searched = 0;
         var withMatches = 0;
         var skippedLarge = 0;
+        var timedOut = 0;
+        var totalMatches = 0;
         var truncated = false;
-        if (string.IsNullOrEmpty(query) || maxResults <= 0)
+        if (query == null || maxResults <= 0 || !query.TryCreateMatcher(out var matcher, out _) || matcher == null)
         {
             return new WorkspaceSearchOutcome(results, 0, 0, 0, false);
         }
@@ -362,52 +409,130 @@ public static class WorkspaceIndexService
             }
 
             searched++;
-            var remaining = maxResults - results.Count;
-            var lines = SearchText(text, query, caseSensitive, remaining + 1);
-            if (lines.Count > 0) withMatches++;
+            var fileResults = new List<WorkspaceSearchResult>();
+            var fileMatches = 0;
+            var fileHasMatch = false;
+            var fileTruncated = false;
+            var stopwatch = query.IsRegex ? System.Diagnostics.Stopwatch.StartNew() : null;
 
-            foreach (var (lineNumber, column, lineText) in lines)
+            try
             {
-                if (results.Count >= maxResults)
+                var lineNumber = 0;
+                foreach (var line in SplitLines(text))
                 {
-                    truncated = true;
-                    break;
+                    lineNumber++;
+                    if (stopwatch != null && stopwatch.Elapsed > WorkspaceSearchQuery.RegexTimeout)
+                    {
+                        throw new System.Text.RegularExpressions.RegexMatchTimeoutException(query.Text, string.Empty, WorkspaceSearchQuery.RegexTimeout);
+                    }
+
+                    var matches = matcher.FindAll(line);
+                    if (matches.Count == 0) continue;
+
+                    fileHasMatch = true;
+                    if (results.Count + fileResults.Count >= maxResults)
+                    {
+                        fileTruncated = true;
+                        break;
+                    }
+
+                    var first = matches[0];
+                    var excerpt = BuildExcerpt(line, first.Index, first.Length, out var excerptMatchStart, out var excerptMatchLength);
+                    fileResults.Add(new WorkspaceSearchResult(file.FullPath, file.RelativePath, lineNumber, first.Index + 1, first.Length, excerpt)
+                    {
+                        MatchCountOnLine = matches.Count,
+                        ExcerptMatchStart = excerptMatchStart,
+                        ExcerptMatchLength = excerptMatchLength
+                    });
+                    fileMatches += matches.Count;
                 }
-                results.Add(new WorkspaceSearchResult(
-                    file.FullPath,
-                    file.RelativePath,
-                    lineNumber,
-                    column,
-                    query.Length,
-                    MakeExcerpt(lineText, column - 1, query.Length)));
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                timedOut++;
+                continue;
             }
 
-            if (truncated) break;
+            if (fileHasMatch) withMatches++;
+            results.AddRange(fileResults);
+            totalMatches += fileMatches;
+            if (fileTruncated)
+            {
+                truncated = true;
+                break;
+            }
         }
 
-        return new WorkspaceSearchOutcome(results, searched, withMatches, skippedLarge, truncated);
+        return new WorkspaceSearchOutcome(results, searched, withMatches, skippedLarge, truncated)
+        {
+            TimedOutFiles = timedOut,
+            TotalMatches = totalMatches
+        };
+    }
+
+    /// <summary>
+    /// Splits the excerpt of <paramref name="line"/> (as produced by <see cref="MakeExcerpt"/>,
+    /// including any "…" marks) into the text before, of and after the match at
+    /// <paramref name="matchIndex"/> (0-based in the untrimmed line).
+    /// </summary>
+    public static ExcerptParts SplitExcerpt(string? line, int matchIndex, int matchLength)
+    {
+        var excerpt = BuildExcerpt(line ?? string.Empty, matchIndex, matchLength, out var start, out var length);
+        return Split(excerpt, start, length);
+    }
+
+    /// <summary>
+    /// Splits <see cref="WorkspaceSearchResult.Excerpt"/> around the highlighted match. Results
+    /// without <see cref="WorkspaceSearchResult.ExcerptMatchStart"/> show the whole excerpt as Before.
+    /// </summary>
+    public static ExcerptParts SplitExcerpt(WorkspaceSearchResult result)
+    {
+        if (result == null) throw new ArgumentNullException(nameof(result));
+        if (result.ExcerptMatchStart < 0) return new ExcerptParts(result.Excerpt ?? string.Empty, string.Empty, string.Empty);
+        return Split(result.Excerpt ?? string.Empty, result.ExcerptMatchStart, result.ExcerptMatchLength);
+    }
+
+    private static ExcerptParts Split(string excerpt, int start, int length)
+    {
+        var s = System.Math.Clamp(start, 0, excerpt.Length);
+        var l = System.Math.Clamp(length, 0, excerpt.Length - s);
+        return new ExcerptParts(excerpt.Substring(0, s), excerpt.Substring(s, l), excerpt.Substring(s + l));
     }
 
     /// <summary>
     /// The line trimmed of indentation and, when long, shortened to about
     /// <see cref="MaxExcerptLength"/> characters around the match (with "…" marks).
     /// </summary>
-    public static string MakeExcerpt(string line, int matchIndex, int matchLength)
+    public static string MakeExcerpt(string line, int matchIndex, int matchLength) =>
+        BuildExcerpt(line, matchIndex, matchLength, out _, out _);
+
+    /// <summary><see cref="MakeExcerpt"/> plus where the match starts within the excerpt.</summary>
+    private static string BuildExcerpt(string line, int matchIndex, int matchLength, out int matchStart, out int matchLengthInExcerpt)
     {
+        matchStart = 0;
+        matchLengthInExcerpt = 0;
         if (string.IsNullOrEmpty(line)) return string.Empty;
 
         var leading = 0;
         while (leading < line.Length && char.IsWhiteSpace(line[leading])) leading++;
         var trimmed = line.Substring(leading).TrimEnd().Replace('\t', ' ');
         var index = System.Math.Max(0, matchIndex - leading);
-        if (trimmed.Length <= MaxExcerptLength) return trimmed;
+        if (trimmed.Length <= MaxExcerptLength)
+        {
+            matchStart = System.Math.Min(index, trimmed.Length);
+            matchLengthInExcerpt = System.Math.Clamp(matchLength, 0, trimmed.Length - matchStart);
+            return trimmed;
+        }
 
         var length = System.Math.Clamp(matchLength, 0, MaxExcerptLength);
         var start = System.Math.Max(0, index - (MaxExcerptLength - length) / 3);
         if (start + MaxExcerptLength > trimmed.Length) start = System.Math.Max(0, trimmed.Length - MaxExcerptLength);
         var excerpt = trimmed.Substring(start, System.Math.Min(MaxExcerptLength, trimmed.Length - start));
 
-        return (start > 0 ? "…" : string.Empty) + excerpt + (start + excerpt.Length < trimmed.Length ? "…" : string.Empty);
+        var prefix = start > 0 ? "…" : string.Empty;
+        matchStart = prefix.Length + System.Math.Clamp(index - start, 0, excerpt.Length);
+        matchLengthInExcerpt = System.Math.Clamp(matchLength, 0, prefix.Length + excerpt.Length - matchStart);
+        return prefix + excerpt + (start + excerpt.Length < trimmed.Length ? "…" : string.Empty);
     }
 
     /// <summary>Splits on CRLF, LF or CR without allocating the separators.</summary>

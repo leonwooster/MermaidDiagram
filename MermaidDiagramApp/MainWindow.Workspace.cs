@@ -4,7 +4,8 @@
 // Files view of the left sidebar (folder tree of .md / .mmd / .mermaid files, single click opens
 // or focuses the file's tab, Refresh), and the Files | Outline switcher. File discovery and the
 // tree live in WorkspaceIndexService; Quick Open and Search in Workspace use the same index
-// (MainWindow.QuickOpen.cs). Git status badges on the tree rows and Compare with HEAD / Saved
+// (MainWindow.QuickOpen.cs), and so does the Diagrams view (MainWindow.DiagramIndex.cs). The
+// sidebar switcher has four views: Files | Search | Diagrams | Outline. Git status badges on the tree rows and Compare with HEAD / Saved
 // File are in MainWindow.GitDiff.cs.
 
 using System;
@@ -29,7 +30,7 @@ namespace MermaidDiagramApp
         /// <summary>Quick Open re-indexes in the background when the index is older than this.</summary>
         private static readonly TimeSpan WorkspaceIndexMaxAge = TimeSpan.FromSeconds(30);
 
-        private readonly WorkspaceSettingsService _workspaceSettings = new();
+        private readonly WorkspaceSettingsService _workspaceSettings = ResolveAppService<WorkspaceSettingsService>() ?? new WorkspaceSettingsService();
         private readonly ObservableCollection<WorkspaceTreeItem> _workspaceTreeItems = new();
 
         /// <summary>Open workspace folder; null when none.</summary>
@@ -39,13 +40,14 @@ namespace MermaidDiagramApp
         private CancellationTokenSource? _workspaceIndexCts;
         private bool _isWorkspaceIndexing;
 
-        /// <summary>True when the sidebar shows Files, false for Outline.</summary>
-        private bool _isFilesViewSelected;
+        /// <summary>The sidebar view shown: Files, Search, Diagrams or Outline (WorkspaceSettingsService constants).</summary>
+        private string _sidebarView = WorkspaceSettingsService.OutlineView;
 
         private void InitializeWorkspace()
         {
             WorkspaceTreeView.ItemsSource = _workspaceTreeItems;
-            _isFilesViewSelected = _workspaceSettings.LoadSidebarView() == WorkspaceSettingsService.FilesView;
+            _sidebarView = _workspaceSettings.LoadSidebarView();
+            InitializeDiagramIndex();
             UpdateSidebarView();
 
             // Reopen the last workspace folder (indexed in the background)
@@ -67,6 +69,7 @@ namespace MermaidDiagramApp
             _workspaceIndexCts = null;
             CleanupGitStatus();
             CleanupQuickOpen();
+            CleanupDiagramIndex();
         }
 
         private async void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -83,11 +86,7 @@ namespace MermaidDiagramApp
                 var folder = await picker.PickSingleFolderAsync();
                 if (folder == null) return;
 
-                SelectSidebarView(files: true);
-                if (!_isOutlineOpen)
-                {
-                    SetOutlineOpen(true);
-                }
+                ShowSidebarView(WorkspaceSettingsService.FilesView);
                 await OpenWorkspaceFolderAsync(folder.Path, persist: true);
             }
             catch (Exception ex)
@@ -136,6 +135,8 @@ namespace MermaidDiagramApp
             _workspaceTreeItems.Clear();
             _workspaceSettings.SaveLastFolder(null);
             UpdateWorkspaceUi();
+            RefreshDiagramIndex();
+            RerunWorkspaceSearchIfActive();
         }
 
         /// <summary>
@@ -181,6 +182,10 @@ namespace MermaidDiagramApp
                     // Git badges for the new rows, in the background (MainWindow.GitDiff.cs)
                     RefreshGitStatusSoon(immediate: true);
                 }
+
+                // The Diagrams view re-indexes and an active search re-runs against the new file list
+                RefreshDiagramIndex();
+                RerunWorkspaceSearchIfActive();
                 _logger.LogDebug($"Indexed {files.Count} workspace file(s) in {root}");
             }
             catch (OperationCanceledException)
@@ -299,53 +304,100 @@ namespace MermaidDiagramApp
 
         #endregion
 
-        #region Sidebar view switcher (Files | Outline)
+        #region Sidebar view switcher (Files | Search | Diagrams | Outline)
 
-        private void SidebarFilesTab_Click(object sender, RoutedEventArgs e) => SelectSidebarView(files: true);
+        private void SidebarFilesTab_Click(object sender, RoutedEventArgs e) => SetSidebarView(WorkspaceSettingsService.FilesView);
 
-        private void SidebarOutlineTab_Click(object sender, RoutedEventArgs e) => SelectSidebarView(files: false);
+        private void SidebarSearchTab_Click(object sender, RoutedEventArgs e)
+        {
+            SetSidebarView(WorkspaceSettingsService.SearchView);
+            FocusSidebarTextBox(WorkspaceSearchTextBox);
+        }
+
+        private void SidebarDiagramsTab_Click(object sender, RoutedEventArgs e) => SetSidebarView(WorkspaceSettingsService.DiagramsView);
+
+        private void SidebarOutlineTab_Click(object sender, RoutedEventArgs e) => SetSidebarView(WorkspaceSettingsService.OutlineView);
 
         /// <summary>View > Sidebar View > Files: shows the sidebar on the Files view.</summary>
-        private void FilesMenuItem_Click(object sender, RoutedEventArgs e) => ShowSidebarView(files: true);
+        private void FilesMenuItem_Click(object sender, RoutedEventArgs e) => ShowSidebarView(WorkspaceSettingsService.FilesView);
+
+        /// <summary>View > Sidebar View > Search (Ctrl+Shift+F): the sidebar Search view with the query box focused.</summary>
+        private void SearchViewMenuItem_Click(object sender, RoutedEventArgs e) => ShowWorkspaceSearch();
+
+        /// <summary>View > Sidebar View > Diagrams: the cross-file diagram index.</summary>
+        private void DiagramsViewMenuItem_Click(object sender, RoutedEventArgs e) => ShowSidebarView(WorkspaceSettingsService.DiagramsView);
 
         /// <summary>View > Sidebar View > Outline: shows the sidebar on the Outline view.</summary>
-        private void OutlineViewMenuItem_Click(object sender, RoutedEventArgs e) => ShowSidebarView(files: false);
+        private void OutlineViewMenuItem_Click(object sender, RoutedEventArgs e) => ShowSidebarView(WorkspaceSettingsService.OutlineView);
 
-        private void ShowSidebarView(bool files)
+        private void ShowSidebarView(string view)
         {
-            SelectSidebarView(files);
+            SetSidebarView(view);
             if (!_isOutlineOpen)
             {
                 SetOutlineOpen(true);
             }
+            if (_sidebarView == WorkspaceSettingsService.DiagramsView)
+            {
+                EnsureDiagramIndexFresh();
+            }
         }
 
-        private void SelectSidebarView(bool files)
+        /// <summary>Shows one of the four sidebar views and remembers it (Workspace.SidebarView).</summary>
+        private void SetSidebarView(string view)
         {
-            var changed = _isFilesViewSelected != files;
-            _isFilesViewSelected = files;
+            view = WorkspaceSettingsService.NormalizeSidebarView(view);
+            var changed = !string.Equals(_sidebarView, view, StringComparison.Ordinal);
+            _sidebarView = view;
             UpdateSidebarView();
             if (!changed) return;
 
-            _workspaceSettings.SaveSidebarView(files ? WorkspaceSettingsService.FilesView : WorkspaceSettingsService.OutlineView);
-            if (!files)
+            _workspaceSettings.SaveSidebarView(view);
+            if (view == WorkspaceSettingsService.OutlineView)
             {
-                // Edits made while the Files view was shown are reflected right away
+                // Edits made while another view was shown are reflected right away
                 _outlineSnapshot = null;
                 RefreshOutline();
+            }
+            else if (view == WorkspaceSettingsService.DiagramsView)
+            {
+                EnsureDiagramIndexFresh();
             }
         }
 
         private void UpdateSidebarView()
         {
-            WorkspaceFilesView.Visibility = _isFilesViewSelected ? Visibility.Visible : Visibility.Collapsed;
-            OutlineView.Visibility = _isFilesViewSelected ? Visibility.Collapsed : Visibility.Visible;
+            var files = _sidebarView == WorkspaceSettingsService.FilesView;
+            var search = _sidebarView == WorkspaceSettingsService.SearchView;
+            var diagrams = _sidebarView == WorkspaceSettingsService.DiagramsView;
+            var outline = !files && !search && !diagrams;
+
+            WorkspaceFilesView.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
+            WorkspaceSearchView.Visibility = search ? Visibility.Visible : Visibility.Collapsed;
+            DiagramIndexView.Visibility = diagrams ? Visibility.Visible : Visibility.Collapsed;
+            OutlineView.Visibility = outline ? Visibility.Visible : Visibility.Collapsed;
 
             // Clicking the already-selected segment must not uncheck it
-            SidebarFilesTab.IsChecked = _isFilesViewSelected;
-            SidebarOutlineTab.IsChecked = !_isFilesViewSelected;
-            FilesMenuItem.IsChecked = _isFilesViewSelected;
-            OutlineViewMenuItem.IsChecked = !_isFilesViewSelected;
+            SidebarFilesTab.IsChecked = files;
+            SidebarSearchTab.IsChecked = search;
+            SidebarDiagramsTab.IsChecked = diagrams;
+            SidebarOutlineTab.IsChecked = outline;
+            FilesMenuItem.IsChecked = files;
+            SearchViewMenuItem.IsChecked = search;
+            DiagramsViewMenuItem.IsChecked = diagrams;
+            OutlineViewMenuItem.IsChecked = outline;
+
+            SidebarTitleText.Text = files ? "Files" : search ? "Search" : diagrams ? "Diagrams" : "Outline";
+        }
+
+        private void FocusSidebarTextBox(TextBox textBox)
+        {
+            // Focus after the view has been laid out
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                textBox.Focus(FocusState.Programmatic);
+                textBox.SelectAll();
+            });
         }
 
         #endregion

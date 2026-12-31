@@ -422,14 +422,22 @@
                 </Grid>
                 <RadioButtons x:Name="BatchExportFormatRadio"
                               Header="Format"
-                              MaxColumns="4"
+                              MaxColumns="5"
                               SelectedIndex="0"
                               SelectionChanged="BatchExportFormatRadio_SelectionChanged">
                     <x:String>HTML</x:String>
                     <x:String>SVG</x:String>
                     <x:String>PNG</x:String>
                     <x:String>PDF</x:String>
+                    <x:String>Slide deck</x:String>
                 </RadioButtons>
+                <!-- Diagram theme preset for every output (defaults to the active preset); PNG / PDF
+                     backgrounds follow its export variant. Items filled in MainWindow.BatchExport.cs -->
+                <ComboBox x:Name="BatchExportThemeComboBox"
+                          Header="Diagram theme"
+                          MinWidth="240"
+                          DisplayMemberPath="Name"
+                          AutomationProperties.Name="Diagram theme"/>
                 <TextBlock x:Name="BatchExportFormatHint"
                            Style="{ThemeResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -453,6 +461,333 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
             </StackPanel>
+        </ContentDialog>
+
+        <!-- View > Theme > Theme Studio…: diagram theme presets (built-in + Data\themes.json), with a live
+             preview. Confirmations use flyouts / InfoBars (only one ContentDialog may be open).
+             MainWindow.ThemeStudio.cs -->
+        <ContentDialog x:Name="ThemeStudioDialog"
+                       Title="Theme Studio"
+                       PrimaryButtonText="Apply"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="ThemeStudioDialog_PrimaryButtonClick"
+                       CloseButtonClick="ThemeStudioDialog_CloseButtonClick">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
+                <x:Double x:Key="ContentDialogMaxHeight">800</x:Double>
+            </ContentDialog.Resources>
+            <Grid Width="920" Height="520" ColumnDefinitions="260,*" ColumnSpacing="16">
+                <!-- Presets -->
+                <Grid RowDefinitions="*,Auto" RowSpacing="8">
+                    <ListView x:Name="ThemePresetListView"
+                              SelectionMode="Single"
+                              AutomationProperties.Name="Theme presets"
+                              BorderThickness="1"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              Background="{ThemeResource LayerFillColorDefaultBrush}"
+                              CornerRadius="{ThemeResource ControlCornerRadius}"
+                              SelectionChanged="ThemePresetListView_SelectionChanged">
+                        <ListView.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate x:DataType="viewmodels:ThemePresetGroup">
+                                        <TextBlock Text="{x:Bind Key}"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:ThemePresetItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="0,6"
+                                      AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                            <Border Width="12" Height="12" CornerRadius="2" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                    Background="{x:Bind converters:HexToBrushConverter.ToBrush(PrimaryHex)}"/>
+                                            <Border Width="12" Height="12" CornerRadius="2" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                    Background="{x:Bind converters:HexToBrushConverter.ToBrush(SecondaryHex)}"/>
+                                            <Border Width="12" Height="12" CornerRadius="2" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                    Background="{x:Bind converters:HexToBrushConverter.ToBrush(TertiaryHex)}"/>
+                                            <Border Width="12" Height="12" CornerRadius="2" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                    Background="{x:Bind converters:HexToBrushConverter.ToBrush(LineHex)}"/>
+                                            <Border Width="12" Height="12" CornerRadius="2" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                    Background="{x:Bind converters:HexToBrushConverter.ToBrush(BackgroundHex)}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind Detail}"
+                                                   FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <FontIcon Grid.Column="2"
+                                              Glyph="&#xE73E;"
+                                              FontSize="12"
+                                              Visibility="{x:Bind ActiveVisibility}"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ThemeDuplicateButton"
+                                Content="Duplicate"
+                                AutomationProperties.Name="Duplicate preset"
+                                Click="ThemeDuplicate_Click"/>
+                        <Button x:Name="ThemeDeleteButton"
+                                Content="Delete"
+                                IsEnabled="False"
+                                AutomationProperties.Name="Delete preset">
+                            <Button.Flyout>
+                                <Flyout x:Name="ThemeDeleteConfirmFlyout" Opening="ThemeDeleteConfirmFlyout_Opening">
+                                    <StackPanel Spacing="12" MaxWidth="260">
+                                        <TextBlock x:Name="ThemeDeleteConfirmText" TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                        <Button x:Name="ThemeDeleteConfirmButton"
+                                                Content="Delete"
+                                                Style="{StaticResource AccentButtonStyle}"
+                                                Click="ThemeDeleteConfirm_Click"/>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Editor -->
+                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
+                    <StackPanel Spacing="10">
+                        <InfoBar x:Name="ThemeStatusInfoBar" IsOpen="False" IsClosable="True" Severity="Informational"/>
+                        <InfoBar x:Name="ThemeHighContrastInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Informational"
+                                 Title="High Contrast preset recommended"
+                                 Message="Windows high contrast is on. The High Contrast preset keeps diagrams readable."/>
+                        <InfoBar x:Name="ThemeResetConfirmInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Warning"
+                                 Title="Discard unsaved edits?"
+                                 Message="Reset to Default drops the edits you have not saved as a preset.">
+                            <InfoBar.ActionButton>
+                                <Button x:Name="ThemeResetConfirmButton" Content="Discard and reset" Click="ThemeResetConfirm_Click"/>
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <StackPanel Spacing="4">
+                            <TextBox x:Name="ThemeNameTextBox"
+                                     Header="Name"
+                                     MaxLength="60"
+                                     PlaceholderText="Duplicate to customize"
+                                     AutomationProperties.Name="Preset name"
+                                     TextChanged="ThemeNameTextBox_TextChanged"/>
+                            <TextBlock x:Name="ThemeValidationText"
+                                       Visibility="Collapsed"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                        <RadioButtons x:Name="ThemeModeRadioButtons"
+                                      Header="Mode"
+                                      MaxColumns="3"
+                                      SelectionChanged="ThemeModeRadioButtons_SelectionChanged">
+                            <x:String>Paired</x:String>
+                            <x:String>Light only</x:String>
+                            <x:String>Dark only</x:String>
+                        </RadioButtons>
+                        <StackPanel x:Name="ThemeVariantPanel" Spacing="4">
+                            <TextBlock Text="Editing variant" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <Border HorizontalAlignment="Left"
+                                    Padding="2"
+                                    Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <ToggleButton x:Name="ThemeVariantLightToggle"
+                                                  Content="Light"
+                                                  IsChecked="True"
+                                                  MinWidth="64"
+                                                  BorderThickness="0"
+                                                  AutomationProperties.Name="Edit the light variant"
+                                                  Click="ThemeVariantToggle_Click"/>
+                                    <ToggleButton x:Name="ThemeVariantDarkToggle"
+                                                  Content="Dark"
+                                                  MinWidth="64"
+                                                  BorderThickness="0"
+                                                  AutomationProperties.Name="Edit the dark variant"
+                                                  Click="ThemeVariantToggle_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <ComboBox x:Name="ThemeFontFamilyComboBox"
+                                  Header="Font"
+                                  IsEditable="True"
+                                  MinWidth="320"
+                                  AutomationProperties.Name="Diagram font"
+                                  SelectionChanged="ThemeFontFamilyComboBox_SelectionChanged"
+                                  TextSubmitted="ThemeFontFamilyComboBox_TextSubmitted"/>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Palette" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <!-- One shared colour flyout for the five swatches (MainWindow.ThemeStudio.cs) -->
+                            <VariableSizedWrapGrid x:Name="ThemePaletteGrid" Orientation="Horizontal" ItemHeight="32">
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout x:Name="ThemeColorFlyout" Closed="ThemeColorFlyout_Closed">
+                                        <StackPanel Spacing="8">
+                                            <ColorPicker x:Name="ThemeColorPicker"
+                                                         IsAlphaEnabled="False"
+                                                         IsMoreButtonVisible="False"
+                                                         ColorChanged="ThemeColorPicker_ColorChanged"/>
+                                            <TextBox x:Name="ThemeHexTextBox"
+                                                     Header="Hex"
+                                                     MaxLength="7"
+                                                     FontFamily="Cascadia Mono, Consolas"
+                                                     AutomationProperties.Name="Colour as hex"
+                                                     TextChanged="ThemeHexTextBox_TextChanged"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                                <Button x:Name="ThemePrimarySwatch"
+                                        Tag="primary"
+                                        Width="32" Height="24" Padding="2"
+                                        ToolTipService.ToolTip="Primary"
+                                        AutomationProperties.Name="Primary colour"
+                                        Click="ThemeSwatch_Click">
+                                    <Border x:Name="ThemePrimarySwatchFill"
+                                            CornerRadius="2"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+                                </Button>
+                                <TextBlock Text="Primary" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+                                <Button x:Name="ThemeSecondarySwatch"
+                                        Tag="secondary"
+                                        Width="32" Height="24" Padding="2"
+                                        ToolTipService.ToolTip="Secondary"
+                                        AutomationProperties.Name="Secondary colour"
+                                        Click="ThemeSwatch_Click">
+                                    <Border x:Name="ThemeSecondarySwatchFill"
+                                            CornerRadius="2"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+                                </Button>
+                                <TextBlock Text="Secondary" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+                                <Button x:Name="ThemeTertiarySwatch"
+                                        Tag="tertiary"
+                                        Width="32" Height="24" Padding="2"
+                                        ToolTipService.ToolTip="Tertiary"
+                                        AutomationProperties.Name="Tertiary colour"
+                                        Click="ThemeSwatch_Click">
+                                    <Border x:Name="ThemeTertiarySwatchFill"
+                                            CornerRadius="2"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+                                </Button>
+                                <TextBlock Text="Tertiary" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+                                <Button x:Name="ThemeLineSwatch"
+                                        Tag="line"
+                                        Width="32" Height="24" Padding="2"
+                                        ToolTipService.ToolTip="Line"
+                                        AutomationProperties.Name="Line colour"
+                                        Click="ThemeSwatch_Click">
+                                    <Border x:Name="ThemeLineSwatchFill"
+                                            CornerRadius="2"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+                                </Button>
+                                <TextBlock Text="Line" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+                                <Button x:Name="ThemeBackgroundSwatch"
+                                        Tag="background"
+                                        Width="32" Height="24" Padding="2"
+                                        ToolTipService.ToolTip="Background"
+                                        AutomationProperties.Name="Background colour"
+                                        Click="ThemeSwatch_Click">
+                                    <Border x:Name="ThemeBackgroundSwatchFill"
+                                            CornerRadius="2"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+                                </Button>
+                                <TextBlock Text="Background" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"/>
+                            </VariableSizedWrapGrid>
+                        </StackPanel>
+                        <ToggleSwitch x:Name="ThemeHandDrawnToggle"
+                                      Header="Look"
+                                      OnContent="Hand-drawn sketch"
+                                      OffContent="Hand-drawn sketch"
+                                      AutomationProperties.Name="Hand-drawn sketch"
+                                      Toggled="ThemeHandDrawnToggle_Toggled"/>
+
+                        <!-- Live preview: exactly how diagrams will look with this preset -->
+                        <Border Padding="8"
+                                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                            <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel x:Name="ThemePreviewSwatchStrip"
+                                                Orientation="Horizontal"
+                                                Spacing="4"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="Palette swatches"/>
+                                    <ComboBox x:Name="ThemeSampleComboBox"
+                                              Grid.Column="1"
+                                              MinWidth="140"
+                                              AutomationProperties.Name="Sample diagram"
+                                              SelectionChanged="ThemeSampleComboBox_SelectionChanged"/>
+                                </Grid>
+                                <Grid Grid.Row="1" Height="220">
+                                    <WebView2 x:Name="ThemeStudioPreviewBrowser" x:Load="False"/>
+                                    <TextBlock x:Name="ThemePreviewUnavailableText"
+                                               Text="Live preview unavailable"
+                                               Visibility="Collapsed"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ThemeSaveButton"
+                                    Content="Save as Custom Preset"
+                                    AutomationProperties.Name="Save preset"
+                                    Click="ThemeSave_Click">
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout x:Name="ThemeSaveNameFlyout">
+                                        <StackPanel Spacing="8" Width="260">
+                                            <TextBox x:Name="ThemeSaveNameTextBox"
+                                                     Header="Preset name"
+                                                     MaxLength="60"
+                                                     AutomationProperties.Name="New preset name"
+                                                     KeyDown="ThemeSaveNameTextBox_KeyDown"/>
+                                            <TextBlock x:Name="ThemeSaveNameErrorText"
+                                                       Visibility="Collapsed"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                            <Button x:Name="ThemeSaveNameConfirmButton"
+                                                    Content="Save"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Click="ThemeSaveNameConfirm_Click"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <Button x:Name="ThemeResetButton"
+                                    Content="Reset to Default"
+                                    AutomationProperties.Name="Reset to the default preset"
+                                    Click="ThemeReset_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </ContentDialog>
 
         <!-- Row 0: update notices. Mermaid.js updates (MainWindow.Export.cs) and app releases from
@@ -526,6 +861,13 @@
                     <MenuFlyoutItem Text="(No recent files)" IsEnabled="False"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Close" Click="Close_Click"/>
+                <!-- Ctrl+Shift+T is handled in MainWindow_PreviewKeyDown (and forwarded from the preview):
+                     MainWindow.TabCommands.cs. Disabled while the closed-tab history is empty -->
+                <MenuFlyoutItem x:Name="ReopenClosedTabMenuItem"
+                                Text="Reopen Closed Tab"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+T"
+                                IsEnabled="False"
+                                Click="ReopenClosedTab_Click"/>
                 <MenuFlyoutItem x:Name="CloseFolderMenuItem" Text="Close Folder" IsEnabled="False" Click="CloseFolder_Click"/>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Save" Click="Save_Click"/>
@@ -553,6 +895,12 @@
                     <MenuFlyoutSeparator/>
                     <MenuFlyoutItem x:Name="ExportToWordMenuItem" Text="Word document…" Click="ExportToWord_Click"/>
                 </MenuFlyoutSubItem>
+                <!-- One offline HTML slide deck of the active document: MainWindow.SlideDeckExport.cs -->
+                <MenuFlyoutItem x:Name="ExportSlideDeckMenuItem" Text="Export Slide Deck (HTML)…" Click="ExportSlideDeck_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8A1;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <!-- Every Markdown / Mermaid file of a folder as HTML / SVG / PNG / PDF: MainWindow.BatchExport.cs -->
                 <MenuFlyoutItem x:Name="BatchExportMenuItem" Text="Batch Export Workspace…" Click="BatchExport_Click">
                     <MenuFlyoutItem.Icon>
@@ -641,6 +989,15 @@
                                          Text="Files"
                                          GroupName="SidebarView"
                                          Click="FilesMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="SearchViewMenuItem"
+                                         Text="Search"
+                                         GroupName="SidebarView"
+                                         KeyboardAcceleratorTextOverride="Ctrl+Shift+F"
+                                         Click="SearchViewMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="DiagramsViewMenuItem"
+                                         Text="Diagrams"
+                                         GroupName="SidebarView"
+                                         Click="DiagramsViewMenuItem_Click"/>
                     <RadioMenuFlyoutItem x:Name="OutlineViewMenuItem"
                                          Text="Outline"
                                          GroupName="SidebarView"
@@ -675,7 +1032,24 @@
                                       Text="Sync Scroll"
                                       IsChecked="True"
                                       Click="SyncScrollMenuItem_Click"/>
-                <MenuFlyoutSubItem Text="Theme">
+                <!-- Ctrl+\ is handled in MainWindow_PreviewKeyDown (and forwarded from the preview):
+                     a reference pane beside the active document. MainWindow.SplitCompare.cs -->
+                <ToggleMenuFlyoutItem x:Name="SplitCompareMenuItem"
+                                      Text="Split Compare"
+                                      KeyboardAcceleratorTextOverride="Ctrl+\"
+                                      Click="SplitCompareMenuItem_Click">
+                    <ToggleMenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8F1;"/>
+                    </ToggleMenuFlyoutItem.Icon>
+                </ToggleMenuFlyoutItem>
+                <!-- Clicking a diagram element jumps to its source and opens the Inspector (saved; MainWindow.Inspector.cs) -->
+                <ToggleMenuFlyoutItem x:Name="ClickToInspectMenuItem"
+                                      Text="Click to Inspect Diagram Elements"
+                                      IsChecked="True"
+                                      Click="ClickToInspectMenuItem_Click"/>
+                <!-- App theme, then the diagram theme presets (radio items added in code by
+                     RefreshDiagramThemePresetMenu) and Theme Studio. MainWindow.ThemeStudio.cs -->
+                <MenuFlyoutSubItem x:Name="ThemeMenuSubItem" Text="Theme">
                     <MenuFlyoutSubItem.Icon>
                         <FontIcon Glyph="&#xE793;"/>
                     </MenuFlyoutSubItem.Icon>
@@ -695,6 +1069,13 @@
                                          GroupName="AppTheme"
                                          Tag="Dark"
                                          Click="ThemeMenuItem_Click"/>
+                    <MenuFlyoutSeparator x:Name="DiagramThemePresetSeparator"/>
+                    <MenuFlyoutSeparator x:Name="ThemeStudioSeparator"/>
+                    <MenuFlyoutItem x:Name="ThemeStudioMenuItem" Text="Theme Studio…" Click="ThemeStudio_Click">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE790;"/>
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
                 </MenuFlyoutSubItem>
                 <!-- Ctrl+= / Ctrl+- / Ctrl+0 are handled in MainWindow_PreviewKeyDown (and forwarded
                      from the preview) so they act on the focused pane: editor font or preview zoom -->
@@ -707,16 +1088,29 @@
                     <MenuFlyoutItem Text="Reset Zoom" KeyboardAcceleratorTextOverride="Ctrl+0" Click="ZoomResetMenuItem_Click"/>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator/>
-                <!-- F11 / F5 are handled in MainWindow_PreviewKeyDown (and forwarded from the preview) so
-                     they also work while Focus Mode hides the menu bar. Code-behind: MainWindow.FocusMode.cs -->
+                <!-- F11 (Focus Mode) and F5 / Shift+F5 (Presentation Mode) are handled in
+                     MainWindow_PreviewKeyDown (and forwarded from the preview) so they also work while
+                     the menu bar is hidden. Code-behind: MainWindow.FocusMode.cs, MainWindow.Presentation.cs -->
                 <MenuFlyoutItem x:Name="FocusModeMenuItem"
-                                Text="Focus / Presentation Mode"
+                                Text="Focus Mode"
                                 KeyboardAcceleratorTextOverride="F11"
                                 Click="FocusMode_Click">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE740;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="PresentationModeMenuItem"
+                                Text="Presentation Mode"
+                                KeyboardAcceleratorTextOverride="F5"
+                                Click="PresentationMode_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="PresentFromCurrentSlideMenuItem"
+                                Text="Present from Current Slide"
+                                KeyboardAcceleratorTextOverride="Shift+F5"
+                                Click="PresentFromCurrentSlide_Click"/>
                 <!-- Pan / zoom view of the diagram most in view (enabled while the preview shows one) -->
                 <MenuFlyoutItem x:Name="ExpandDiagramLightboxMenuItem"
                                 Text="Expand Diagram Lightbox"
@@ -789,6 +1183,11 @@
                         <MenuFlyoutItem Text="Standalone HTML…" Click="ExportHtml_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE774;"/>
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="ToolbarExportSlideDeckMenuItem" Text="Slide Deck (HTML)…" Click="ExportSlideDeck_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8A1;"/>
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator/>
@@ -958,6 +1357,38 @@
                 </Style>
             </Grid.Resources>
 
+            <!-- Tab context menu (right-click / Shift+F10 / Menu key on a tab): shared by every tab as its
+                 ContextFlyout; the tab comes from Target.Tag. MainWindow.TabCommands.cs -->
+            <FlyoutBase.AttachedFlyout>
+                <MenuFlyout x:Name="TabContextFlyout" Opening="TabContextFlyout_Opening">
+                    <MenuFlyoutItem x:Name="TabCloseMenuItem" Text="Close" Click="TabCloseMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="TabCloseOthersMenuItem" Text="Close Others" Click="TabCloseOthersMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="TabCloseToRightMenuItem" Text="Close Tabs to the Right" Click="TabCloseToRightMenuItem_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <MenuFlyoutItem x:Name="TabReopenClosedMenuItem"
+                                    Text="Reopen Closed Tab"
+                                    KeyboardAcceleratorTextOverride="Ctrl+Shift+T"
+                                    Click="ReopenClosedTab_Click"/>
+                    <MenuFlyoutSeparator x:Name="TabCompareSeparator"/>
+                    <MenuFlyoutItem x:Name="TabCompareMenuItem" Text="Compare with Active Tab" Click="TabCompareMenuItem_Click">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE8F1;"/>
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutSeparator x:Name="TabPathSeparator"/>
+                    <MenuFlyoutItem x:Name="TabCopyPathMenuItem" Text="Copy Path" Click="TabCopyPathMenuItem_Click">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE8C8;"/>
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="TabRevealMenuItem" Text="Reveal in File Explorer" Click="TabRevealMenuItem_Click">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE838;"/>
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </FlyoutBase.AttachedFlyout>
+
             <Button x:Name="TabScrollLeftButton"
                     Grid.Column="0"
                     Style="{StaticResource TabStripNavButtonStyle}"
@@ -1024,6 +1455,31 @@
         <!-- Workspace: the collapsible outline rail (Auto column, collapsed by default so it takes
              no space) to the left of the editor/preview grid. Code-behind: MainWindow.Outline.cs -->
         <Grid x:Name="WorkspaceGrid" Grid.Row="4" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+            <Grid.Resources>
+                <!-- Segmented switcher button (icon-only sidebar tabs, Split Compare Preview | Source) -->
+                <Style x:Key="SidebarTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                    <Setter Property="MinHeight" Value="26"/>
+                    <Setter Property="MinWidth" Value="0"/>
+                    <Setter Property="Width" Value="32"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="FontSize" Value="12"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                </Style>
+                <!-- Text segments (Split Compare Preview | Source) -->
+                <Style x:Key="SegmentTextTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource SidebarTabStyle}">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Padding" Value="10,2"/>
+                </Style>
+                <!-- Search option toggles (Aa / ab / .*) -->
+                <Style x:Key="SearchOptionToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                    <Setter Property="MinWidth" Value="32"/>
+                    <Setter Property="MinHeight" Value="26"/>
+                    <Setter Property="Padding" Value="6,2"/>
+                    <Setter Property="FontSize" Value="12"/>
+                </Style>
+            </Grid.Resources>
             <!-- Per-tab notice when the active tab's file changed on disk while it has unsaved edits
                  ("Reload from disk" / "Keep my changes") or was deleted / moved ("Save" / "Close tab").
                  Non-blocking: typing keeps working. Code-behind: MainWindow.FileWatch.cs -->
@@ -1049,9 +1505,11 @@
                 </InfoBar.Content>
             </InfoBar>
 
-            <!-- Left sidebar: a compact Files | Outline switcher sharing one collapsible rail (toolbar
-                 Sidebar toggle / Ctrl+Shift+O, View > Files / Outline). Files: the workspace folder tree
-                 (File > Open Folder…, MainWindow.Workspace.cs). Outline: Markdown headings (MainWindow.Outline.cs). -->
+            <!-- Left sidebar: a compact Files | Search | Diagrams | Outline switcher sharing one collapsible
+                 rail (toolbar Sidebar toggle / Ctrl+Shift+O, View > Sidebar View). Files: the workspace folder
+                 tree (File > Open Folder…, MainWindow.Workspace.cs). Search: full-text search (Ctrl+Shift+F,
+                 MainWindow.QuickOpen.cs). Diagrams: the cross-file diagram index (MainWindow.DiagramIndex.cs).
+                 Outline: Markdown headings (MainWindow.Outline.cs). -->
             <Border x:Name="OutlinePanel"
                     Grid.Row="1"
                     Grid.Column="0"
@@ -1063,15 +1521,45 @@
                     BorderThickness="0,0,1,0"
                     CornerRadius="4,0,0,4">
                 <Border.Resources>
-                    <Style x:Key="SidebarTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                        <Setter Property="MinHeight" Value="26"/>
-                        <Setter Property="MinWidth" Value="0"/>
-                        <Setter Property="Padding" Value="10,2"/>
-                        <Setter Property="FontSize" Value="12"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="VerticalAlignment" Value="Center"/>
-                    </Style>
+                    <!-- Search results: file header rows and match rows (MainWindow.QuickOpen.cs) -->
+                    <DataTemplate x:Key="WorkspaceSearchFileTemplate" x:DataType="viewmodels:WorkspaceSearchFileItem">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                            <FontIcon Glyph="{x:Bind ChevronGlyph, Mode=OneWay}"
+                                      FontSize="10"
+                                      VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{x:Bind Folder}"
+                                           FontSize="12"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Border Grid.Column="2"
+                                    Padding="6,0"
+                                    VerticalAlignment="Center"
+                                    CornerRadius="8"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <TextBlock Text="{x:Bind CountText}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Border>
+                        </Grid>
+                    </DataTemplate>
+                    <DataTemplate x:Key="WorkspaceSearchMatchTemplate" x:DataType="viewmodels:WorkspaceSearchItem">
+                        <Grid Padding="16,0,0,0" ColumnDefinitions="36,*" ColumnSpacing="6" AutomationProperties.Name="{x:Bind AccessibleName}">
+                            <TextBlock Text="{x:Bind LineNumberText}"
+                                       FontSize="12"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       TextAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1" FontSize="12" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                <Run Text="{x:Bind Before}"/><Run Text="{x:Bind Match}" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/><Run Text="{x:Bind After}"/>
+                            </TextBlock>
+                        </Grid>
+                    </DataTemplate>
+                    <converters:WorkspaceSearchTemplateSelector x:Key="WorkspaceSearchTemplateSelector"
+                                                                FileTemplate="{StaticResource WorkspaceSearchFileTemplate}"
+                                                                MatchTemplate="{StaticResource WorkspaceSearchMatchTemplate}"/>
                     <Style x:Key="SidebarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                         <Setter Property="Width" Value="28"/>
                         <Setter Property="Height" Value="28"/>
@@ -1083,7 +1571,8 @@
                 </Border.Resources>
 
                 <Grid RowDefinitions="Auto,*">
-                    <Grid Grid.Row="0" Padding="8,6,4,6" ColumnDefinitions="*,Auto">
+                    <!-- Icon-only segmented switcher (Files | Search | Diagrams | Outline), the view title and Close -->
+                    <Grid Grid.Row="0" Padding="8,6,4,6" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <!-- Segmented switcher: the selected view is the checked (accent) button -->
                         <Border HorizontalAlignment="Left"
                                 Padding="2"
@@ -1097,10 +1586,21 @@
                                               ToolTipService.ToolTip="Workspace files"
                                               AutomationProperties.Name="Files"
                                               Click="SidebarFilesTab_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon Glyph="&#xE8B7;" FontSize="12"/>
-                                        <TextBlock Text="Files" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                                    <FontIcon Glyph="&#xE8B7;" FontSize="12"/>
+                                </ToggleButton>
+                                <ToggleButton x:Name="SidebarSearchTab"
+                                              Style="{StaticResource SidebarTabStyle}"
+                                              ToolTipService.ToolTip="Search in workspace (Ctrl+Shift+F)"
+                                              AutomationProperties.Name="Search"
+                                              Click="SidebarSearchTab_Click">
+                                    <FontIcon Glyph="&#xE721;" FontSize="12"/>
+                                </ToggleButton>
+                                <ToggleButton x:Name="SidebarDiagramsTab"
+                                              Style="{StaticResource SidebarTabStyle}"
+                                              ToolTipService.ToolTip="Diagram index"
+                                              AutomationProperties.Name="Diagrams"
+                                              Click="SidebarDiagramsTab_Click">
+                                    <FontIcon Glyph="&#xE9D2;" FontSize="12"/>
                                 </ToggleButton>
                                 <ToggleButton x:Name="SidebarOutlineTab"
                                               Style="{StaticResource SidebarTabStyle}"
@@ -1108,15 +1608,19 @@
                                               ToolTipService.ToolTip="Document outline (Ctrl+Shift+O)"
                                               AutomationProperties.Name="Outline"
                                               Click="SidebarOutlineTab_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon Glyph="&#xE8FD;" FontSize="12"/>
-                                        <TextBlock Text="Outline" VerticalAlignment="Center"/>
-                                    </StackPanel>
+                                    <FontIcon Glyph="&#xE8FD;" FontSize="12"/>
                                 </ToggleButton>
                             </StackPanel>
                         </Border>
+                        <TextBlock x:Name="SidebarTitleText"
+                                   Grid.Column="1"
+                                   Text="Outline"
+                                   FontSize="13"
+                                   Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
                         <Button x:Name="CloseOutlineButton"
-                                Grid.Column="1"
+                                Grid.Column="2"
                                 Style="{StaticResource SidebarIconButtonStyle}"
                                 ToolTipService.ToolTip="Close sidebar (Ctrl+Shift+O)"
                                 AutomationProperties.Name="Close sidebar"
@@ -1269,6 +1773,157 @@
                         </StackPanel>
                     </Grid>
 
+                    <!-- Search view (Ctrl+Shift+F): query, Match case / Whole word / Regex, grouped results -->
+                    <Grid x:Name="WorkspaceSearchView" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6" Padding="8,0,8,0" Visibility="Collapsed">
+                        <TextBox x:Name="WorkspaceSearchTextBox"
+                                 PlaceholderText="Search in workspace"
+                                 AutomationProperties.Name="Search in workspace"
+                                 TextChanged="WorkspaceSearchTextBox_TextChanged"
+                                 PreviewKeyDown="WorkspaceSearchTextBox_PreviewKeyDown"/>
+                        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="4">
+                            <ToggleButton x:Name="WorkspaceSearchMatchCaseToggle"
+                                          Style="{StaticResource SearchOptionToggleStyle}"
+                                          Content="Aa"
+                                          ToolTipService.ToolTip="Match case (Alt+C)"
+                                          AutomationProperties.Name="Match case"
+                                          Click="WorkspaceSearchOption_Click"/>
+                            <ToggleButton x:Name="WorkspaceSearchWholeWordToggle"
+                                          Grid.Column="1"
+                                          Style="{StaticResource SearchOptionToggleStyle}"
+                                          ToolTipService.ToolTip="Whole word (Alt+W)"
+                                          AutomationProperties.Name="Whole word"
+                                          Click="WorkspaceSearchOption_Click">
+                                <TextBlock Text="ab" TextDecorations="Underline"/>
+                            </ToggleButton>
+                            <ToggleButton x:Name="WorkspaceSearchRegexToggle"
+                                          Grid.Column="2"
+                                          Style="{StaticResource SearchOptionToggleStyle}"
+                                          Content=".*"
+                                          FontFamily="Cascadia Mono, Consolas"
+                                          ToolTipService.ToolTip="Regular expression (Alt+R)"
+                                          AutomationProperties.Name="Regular expression"
+                                          Click="WorkspaceSearchOption_Click"/>
+                            <ProgressRing x:Name="WorkspaceSearchProgressRing"
+                                          Grid.Column="4"
+                                          Width="12"
+                                          Height="12"
+                                          IsActive="False"
+                                          VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock x:Name="WorkspaceSearchStatusText"
+                                   Grid.Row="2"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <ListView x:Name="WorkspaceSearchResultsListView"
+                                  Grid.Row="3"
+                                  Margin="-8,0"
+                                  SelectionMode="Single"
+                                  IsItemClickEnabled="True"
+                                  ItemTemplateSelector="{StaticResource WorkspaceSearchTemplateSelector}"
+                                  AutomationProperties.Name="Search results"
+                                  ItemClick="WorkspaceSearchResultsListView_ItemClick"
+                                  KeyDown="WorkspaceSearchResultsListView_KeyDown">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="MinHeight" Value="26"/>
+                                    <Setter Property="Padding" Value="8,0"/>
+                                    <Setter Property="Margin" Value="4,0"/>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                        <StackPanel x:Name="WorkspaceSearchNoFolderHint"
+                                    Grid.Row="3"
+                                    Spacing="4"
+                                    VerticalAlignment="Bottom"
+                                    Margin="0,0,0,8"
+                                    Visibility="Collapsed">
+                            <TextBlock Text="Searching open tabs only. Open a folder to search the workspace."
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <HyperlinkButton Content="Open Folder…" Padding="0" Click="OpenFolder_Click"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Diagrams view: every Mermaid diagram in the workspace (MainWindow.DiagramIndex.cs) -->
+                    <Grid x:Name="DiagramIndexView" Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="6" Padding="8,0,8,0" Visibility="Collapsed">
+                        <TextBox x:Name="DiagramIndexFilterBox"
+                                 PlaceholderText="Filter…"
+                                 AutomationProperties.Name="Filter diagrams"
+                                 TextChanged="DiagramIndexFilterBox_TextChanged"
+                                 PreviewKeyDown="DiagramIndexFilterBox_PreviewKeyDown"/>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <ComboBox x:Name="DiagramIndexTypeComboBox"
+                                      MinWidth="140"
+                                      FontSize="12"
+                                      DisplayMemberPath="DisplayName"
+                                      AutomationProperties.Name="Diagram type"
+                                      SelectionChanged="DiagramIndexTypeComboBox_SelectionChanged"/>
+                            <TextBlock x:Name="DiagramIndexStatusText"
+                                       Grid.Column="1"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </Grid>
+                        <ListView x:Name="DiagramIndexListView"
+                                  Grid.Row="2"
+                                  Margin="-8,0"
+                                  SelectionMode="Single"
+                                  IsItemClickEnabled="True"
+                                  AutomationProperties.Name="Diagrams"
+                                  ItemClick="DiagramIndexListView_ItemClick"
+                                  KeyDown="DiagramIndexListView_KeyDown">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="MinHeight" Value="44"/>
+                                    <Setter Property="Padding" Value="8,4"/>
+                                    <Setter Property="Margin" Value="4,0"/>
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:DiagramIndexItem">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                                          ToolTipService.ToolTip="{x:Bind ToolTip}"
+                                          AutomationProperties.Name="{x:Bind AccessibleName}">
+                                        <Border Padding="4,0"
+                                                VerticalAlignment="Top"
+                                                Margin="0,2,0,0"
+                                                CornerRadius="3"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                            <TextBlock Text="{x:Bind TypeBadge}"
+                                                       FontSize="11"
+                                                       FontFamily="Cascadia Mono, Consolas"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{x:Bind Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{x:Bind Location}"
+                                                       FontSize="12"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <StackPanel x:Name="DiagramIndexNoFolderHint"
+                                    Grid.Row="2"
+                                    Spacing="4"
+                                    VerticalAlignment="Bottom"
+                                    Margin="0,0,0,8"
+                                    Visibility="Collapsed">
+                            <TextBlock Text="Open a folder to index its diagrams."
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <HyperlinkButton Content="Open Folder…" Padding="0" Click="OpenFolder_Click"/>
+                        </StackPanel>
+                    </Grid>
+
                     <!-- Outline view -->
                     <Grid x:Name="OutlineView" Grid.Row="1">
                         <ListView x:Name="OutlineListView"
@@ -1331,6 +1986,9 @@
                     <ColumnDefinition x:Name="PropertiesColumn" Width="0" MinWidth="0"/>
                     <ColumnDefinition x:Name="ZoomSplitterColumn" Width="Auto"/>
                     <ColumnDefinition x:Name="ZoomPanelColumn" Width="0"/>
+                    <!-- Split Compare (MainWindow.SplitCompare.cs): appended so no Grid.Column index moves -->
+                    <ColumnDefinition x:Name="CompareSplitterColumn" Width="Auto"/>
+                    <ColumnDefinition x:Name="CompareColumn" Width="0" MinWidth="0"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Removed old left AI panel; floating prompt is used instead -->
@@ -1604,6 +2262,76 @@
                                        Background="Transparent"/>
 
                 <Grid Grid.Column="6">
+                    <!-- Diagram Inspector popover: shown at the clicked diagram element (MainWindow.Inspector.cs) -->
+                    <FlyoutBase.AttachedFlyout>
+                        <Flyout x:Name="DiagramInspectorFlyout" Placement="BottomEdgeAlignedLeft" Closed="DiagramInspectorFlyout_Closed">
+                            <Flyout.FlyoutPresenterStyle>
+                                <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                                    <Setter Property="MaxWidth" Value="360"/>
+                                    <Setter Property="Padding" Value="12"/>
+                                    <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}"/>
+                                    <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}"/>
+                                </Style>
+                            </Flyout.FlyoutPresenterStyle>
+                            <StackPanel Width="320" Spacing="8">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                    <FontIcon x:Name="InspectorKindIcon" Glyph="&#xE7C2;" FontSize="14" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock x:Name="InspectorTitleText"
+                                               Grid.Column="1"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                    <HyperlinkButton x:Name="InspectorLineButton"
+                                                     Grid.Column="2"
+                                                     Padding="4,0"
+                                                     AutomationProperties.Name="Go to line"
+                                                     Click="InspectorLineButton_Click"/>
+                                </Grid>
+                                <TextBox x:Name="InspectorLabelTextBox"
+                                         Header="Label"
+                                         AcceptsReturn="False"
+                                         MaxLength="500"
+                                         AutomationProperties.Name="Label"
+                                         TextChanged="InspectorField_TextChanged"
+                                         KeyDown="InspectorTextBox_KeyDown"/>
+                                <StackPanel x:Name="InspectorLinkPanel" Spacing="8">
+                                    <TextBox x:Name="InspectorLinkTextBox"
+                                             Header="Link (click target)"
+                                             PlaceholderText="https://…"
+                                             AutomationProperties.Name="Link"
+                                             TextChanged="InspectorField_TextChanged"
+                                             KeyDown="InspectorTextBox_KeyDown"/>
+                                    <TextBox x:Name="InspectorLinkTooltipTextBox"
+                                             Header="Tooltip"
+                                             PlaceholderText="Optional"
+                                             AutomationProperties.Name="Link tooltip"
+                                             TextChanged="InspectorField_TextChanged"
+                                             KeyDown="InspectorTextBox_KeyDown"/>
+                                </StackPanel>
+                                <TextBlock x:Name="InspectorLinkUnsupportedText"
+                                           Text="Links are supported on flowchart and class diagram nodes"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock x:Name="InspectorErrorText"
+                                           Visibility="Collapsed"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button x:Name="InspectorGoToSourceButton" Content="Go to source" Click="InspectorGoToSource_Click"/>
+                                    <Button x:Name="InspectorApplyButton"
+                                            Content="Apply"
+                                            IsEnabled="False"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Click="InspectorApply_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </FlyoutBase.AttachedFlyout>
                     <WebView2 x:Name="PreviewBrowser"/>
 
                     <!-- Loading indicator overlay -->
@@ -1856,6 +2584,145 @@
                     <views:ZoomPanel x:Name="ZoomPanelControl"/>
                 </Border>
 
+                <!-- Split Compare: a read-only reference (another tab or a file) beside the active document.
+                     Collapsed and 0 px wide while off. MainWindow.SplitCompare.cs. The drag handle sets the
+                     compare width itself: a GridSplitter here would resize the (0 px) zoom panel column to its left -->
+                <Border x:Name="CompareSplitter"
+                        Grid.Column="11"
+                        Width="12"
+                        Visibility="Collapsed"
+                        Background="Transparent"
+                        ManipulationMode="TranslateX"
+                        ToolTipService.ToolTip="Drag to resize Split Compare"
+                        AutomationProperties.Name="Resize Split Compare"
+                        ManipulationStarted="CompareSplitter_ManipulationStarted"
+                        ManipulationDelta="CompareSplitter_ManipulationDelta"
+                        ManipulationCompleted="CompareSplitter_ManipulationCompleted">
+                    <Border Width="2"
+                            Height="32"
+                            CornerRadius="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
+                </Border>
+
+                <Border x:Name="ComparePane"
+                        Grid.Column="12"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource LayerFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1,0,0,0"
+                        CornerRadius="0,4,4,0">
+                    <Grid RowDefinitions="Auto,Auto,*">
+                        <Grid x:Name="CompareHeader"
+                              Padding="8,4"
+                              MinHeight="36"
+                              ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto"
+                              ColumnSpacing="6"
+                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                              BorderThickness="0,0,0,1">
+                            <FontIcon Glyph="&#xE8F1;" FontSize="12" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1"
+                                       Text="Compare"
+                                       VerticalAlignment="Center"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <ComboBox x:Name="CompareTargetComboBox"
+                                      Grid.Column="2"
+                                      MinWidth="120"
+                                      HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="Compare with"
+                                      SelectionChanged="CompareTargetComboBox_SelectionChanged">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:CompareTargetItem">
+                                        <TextBlock Text="{x:Bind DisplayName}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTipService.ToolTip="{x:Bind ToolTip}"
+                                                   AutomationProperties.Name="{x:Bind AccessibleName}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Border Grid.Column="3"
+                                    Padding="2"
+                                    VerticalAlignment="Center"
+                                    Background="{ThemeResource ControlAltFillColorSecondaryBrush}"
+                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <ToggleButton x:Name="CompareViewPreviewToggle"
+                                                  Style="{StaticResource SegmentTextTabStyle}"
+                                                  Content="Preview"
+                                                  IsChecked="True"
+                                                  AutomationProperties.Name="Show the rendered preview"
+                                                  Click="CompareViewToggle_Click"/>
+                                    <ToggleButton x:Name="CompareViewSourceToggle"
+                                                  Style="{StaticResource SegmentTextTabStyle}"
+                                                  Content="Source"
+                                                  AutomationProperties.Name="Show the source text"
+                                                  Click="CompareViewToggle_Click"/>
+                                </StackPanel>
+                            </Border>
+                            <Button x:Name="CompareSwapButton"
+                                    Grid.Column="4"
+                                    Width="28" Height="28" Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="Make this the active tab"
+                                    AutomationProperties.Name="Make this the active tab"
+                                    Click="CompareSwap_Click">
+                                <FontIcon Glyph="&#xE8AB;" FontSize="12"/>
+                            </Button>
+                            <Button x:Name="CloseCompareButton"
+                                    Grid.Column="5"
+                                    Width="28" Height="28" Padding="0"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="Close Split Compare (Ctrl+\)"
+                                    AutomationProperties.Name="Close Split Compare"
+                                    Click="CloseCompare_Click">
+                                <FontIcon Glyph="&#xE711;" FontSize="10"/>
+                            </Button>
+                        </Grid>
+                        <InfoBar x:Name="CompareInfoBar"
+                                 Grid.Row="1"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 Severity="Warning"/>
+                        <Grid Grid.Row="2">
+                            <WebView2 x:Name="ComparePreviewBrowser" x:Load="False"/>
+                            <TextBox x:Name="CompareSourceTextBox"
+                                     Visibility="Collapsed"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="NoWrap"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="13"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     AutomationProperties.Name="Compared source (read-only)"/>
+                            <StackPanel x:Name="CompareEmptyState"
+                                        Spacing="10"
+                                        Padding="16"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <FontIcon Glyph="&#xE8F1;" FontSize="32" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <TextBlock Text="Pick an open tab or a reference file to compare"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <Button x:Name="CompareBrowseButton"
+                                        HorizontalAlignment="Center"
+                                        Content="Open reference file…"
+                                        Click="CompareBrowse_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
                 <!-- Overlay for floating panels (topmost within editor area) -->
                 <Canvas x:Name="OverlayCanvas"
                         Grid.Column="4"
@@ -1979,8 +2846,9 @@
                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
         </Border>
 
-        <!-- Quick Open (Ctrl+P) and Search in Workspace (Ctrl+Shift+F): a light, themed overlay over the
-             whole window. Click outside or Esc closes it. Code-behind: MainWindow.QuickOpen.cs -->
+        <!-- Quick Open (Ctrl+P): a light, themed overlay over the whole window. Click outside or Esc
+             closes it. Search in Workspace (Ctrl+Shift+F) lives in the sidebar Search view. Code-behind:
+             MainWindow.QuickOpen.cs -->
         <Grid x:Name="CommandOverlay"
               Grid.Row="0"
               Grid.RowSpan="6"
@@ -2054,68 +2922,6 @@
                                Margin="8,0,8,2"
                                FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                </Grid>
-            </Border>
-
-            <Border x:Name="WorkspaceSearchCard"
-                    Style="{StaticResource OverlayCardStyle}"
-                    Width="760"
-                    MaxHeight="560"
-                    Visibility="Collapsed"
-                    Tapped="OverlayCard_Tapped">
-                <Border.Shadow>
-                    <ThemeShadow/>
-                </Border.Shadow>
-                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                        <TextBox x:Name="WorkspaceSearchTextBox"
-                                 PlaceholderText="Search in workspace"
-                                 AutomationProperties.Name="Search in workspace"
-                                 TextChanged="WorkspaceSearchTextBox_TextChanged"
-                                 PreviewKeyDown="WorkspaceSearchTextBox_PreviewKeyDown"/>
-                        <ToggleButton x:Name="WorkspaceSearchMatchCaseToggle"
-                                      Grid.Column="1"
-                                      Content="Aa"
-                                      MinWidth="36"
-                                      VerticalAlignment="Stretch"
-                                      ToolTipService.ToolTip="Match case"
-                                      AutomationProperties.Name="Match case"
-                                      Click="WorkspaceSearchOption_Click"/>
-                    </Grid>
-                    <TextBlock x:Name="WorkspaceSearchStatusText"
-                               Grid.Row="1"
-                               Margin="8,0"
-                               FontSize="12"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               AutomationProperties.LiveSetting="Polite"/>
-                    <ListView x:Name="WorkspaceSearchResultsListView"
-                              Grid.Row="2"
-                              SelectionMode="Single"
-                              IsItemClickEnabled="True"
-                              AutomationProperties.Name="Search results"
-                              ItemClick="WorkspaceSearchResultsListView_ItemClick">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                <Setter Property="MinHeight" Value="44"/>
-                                <Setter Property="Padding" Value="8,4"/>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="viewmodels:WorkspaceSearchItem">
-                                <StackPanel AutomationProperties.Name="{x:Bind AccessibleName}">
-                                    <TextBlock Text="{x:Bind Location}"
-                                               FontSize="12"
-                                               TextTrimming="CharacterEllipsis"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <TextBlock Text="{x:Bind Excerpt}"
-                                               FontSize="13"
-                                               FontFamily="Cascadia Mono, Consolas"
-                                               TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
                 </Grid>
             </Border>
         </Grid>

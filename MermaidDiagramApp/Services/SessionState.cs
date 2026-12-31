@@ -20,13 +20,57 @@ namespace MermaidDiagramApp.Services
     /// </summary>
     public sealed record SessionState(int Version, IReadOnlyList<SessionTab> Tabs, int ActiveIndex)
     {
-        /// <summary>Format version written by this build.</summary>
+        /// <summary>
+        /// Format version written by this build. v1.5 fields are additive optional properties, so
+        /// the format stays at 1 and older builds still read the tabs.
+        /// </summary>
         public const int CurrentVersion = 1;
+
+        /// <summary>Split Compare as it was at shutdown (v1.5); null = closed.</summary>
+        public SplitCompareSession? SplitCompare { get; init; }
+
+        /// <summary>Reopen Closed Tab history (v1.5), newest first, at most 10 file tabs.</summary>
+        public IReadOnlyList<ClosedTabEntry> RecentlyClosed { get; init; } = Array.Empty<ClosedTabEntry>();
 
         /// <summary>No tabs: nothing to restore.</summary>
         public static SessionState Empty { get; } = new(CurrentVersion, Array.Empty<SessionTab>(), -1);
 
         public bool IsEmpty => Tabs.Count == 0;
+    }
+
+    /// <summary>What the Split Compare pane shows: another open tab or a read-only reference file.</summary>
+    public enum CompareSourceKind
+    {
+        Tab,
+        File
+    }
+
+    /// <summary>Split Compare view: rendered preview or read-only source text.</summary>
+    public enum CompareViewMode
+    {
+        Preview,
+        Source
+    }
+
+    /// <summary>
+    /// Saved Split Compare state (<c>"splitCompare"</c> in <c>session.json</c>, v1.5).
+    /// <paramref name="FilePath"/> is the compared tab's path or the reference file;
+    /// <paramref name="Ratio"/> is the compare pane's share of the preview area (0.25–0.75).
+    /// </summary>
+    public sealed record SplitCompareSession(
+        bool IsOpen,
+        CompareSourceKind Source,
+        string? FilePath,
+        CompareViewMode View = CompareViewMode.Preview,
+        double Ratio = SplitCompareSession.DefaultRatio)
+    {
+        public const double DefaultRatio = 0.5;
+        public const double MinRatio = 0.25;
+        public const double MaxRatio = 0.75;
+
+        /// <summary>Non-finite ratios become <see cref="DefaultRatio"/>; others are clamped to 0.25–0.75.</summary>
+        public static double ClampRatio(double ratio) =>
+            double.IsFinite(ratio) ? System.Math.Clamp(ratio, MinRatio, MaxRatio) : DefaultRatio;
     }
 
     /// <summary>

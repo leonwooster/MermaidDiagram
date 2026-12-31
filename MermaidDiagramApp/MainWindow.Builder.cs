@@ -173,6 +173,13 @@ namespace MermaidDiagramApp
 
             // Builder resets the editor/preview widths; keep the selected panel layout
             ReapplyPanelLayout();
+
+            // Split Compare is unavailable in Diagram Builder (rule 8): it closes when the builder opens
+            if (_isBuilderVisible && _splitCompare.IsOpen)
+            {
+                _splitCompare.Close();
+            }
+            UpdateSplitCompareUi();
         }
 
         private void LogBuilderColumnState(string context)

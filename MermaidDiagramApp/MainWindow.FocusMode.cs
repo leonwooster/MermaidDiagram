@@ -1,5 +1,5 @@
 // MainWindow.FocusMode.cs
-// Partial class for MainWindow containing Focus / Presentation Mode (F11, F5, View menu): the
+// Partial class for MainWindow containing Focus Mode (F11, View menu; v1.5 Presentation Mode reuses it): the
 // window goes full screen and the menu bar, toolbar, tab bar, sidebar and status bar are hidden
 // so the rendered document fills the screen. F11 or Esc (when no dialog, overlay or Find bar is
 // open) restores the exact prior window presenter, chrome and panel layout. The state machine
@@ -45,10 +45,13 @@ namespace MermaidDiagramApp
             }
         }
 
-        /// <summary>F11 / F5 without modifiers toggle Focus Mode (also while the menu bar is hidden).</summary>
+        /// <summary>
+        /// F11 without modifiers toggles Focus Mode (also while the menu bar is hidden). Since v1.5
+        /// F5 is Presentation Mode (MainWindow.Presentation.cs), no longer a Focus Mode alias.
+        /// </summary>
         private bool TryHandleFocusModeKey(KeyRoutedEventArgs e)
         {
-            if (e.Key != VirtualKey.F11 && e.Key != VirtualKey.F5) return false;
+            if (e.Key != VirtualKey.F11) return false;
             if (IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu)) return false;
             if (IsContentDialogOpen()) return false;
 
@@ -126,6 +129,9 @@ namespace MermaidDiagramApp
 
         private void ExitFocusMode()
         {
+            // Presentation Mode runs on top of Focus Mode: its slides close with it
+            StopPresentationForFocusModeExit();
+
             var prior = _focusMode.Exit();
             if (prior == null) return;
 

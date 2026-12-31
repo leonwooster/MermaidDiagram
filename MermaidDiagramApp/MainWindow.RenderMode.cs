@@ -153,9 +153,12 @@ namespace MermaidDiagramApp
                     ToggleFullScreen_Click(this, new RoutedEventArgs());
                     e.Handled = true;
                 }
-                else if (_isPresentationMode)
+                else if (TryExitPresentationOnEscape())
                 {
-                    PresentationMode_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                else if (_isPresentationMode && TryExitFocusModeOnEscape())
+                {
                     e.Handled = true;
                 }
             }

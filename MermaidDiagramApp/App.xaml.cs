@@ -233,6 +233,14 @@ namespace MermaidDiagramApp
             services.AddSingleton<IDiagramExportService, DiagramExportService>();
             services.AddTransient<ViewModels.ZoomPanelViewModel>();
 
+            // v1.5: Theme Studio presets (Data\themes.json), Click to Inspect, Search option toggles,
+            // sidebar view / workspace folder. Settings-backed services are created with their
+            // portable stores; the pure v1.5 logic (SlideSplitter, MermaidElementLocator, …) is static.
+            services.AddSingleton(_ => new ThemePresetService());
+            services.AddSingleton(_ => new InspectorSettingsService());
+            services.AddSingleton(_ => new SearchOptionsSettingsService());
+            services.AddSingleton(_ => new WorkspaceSettingsService());
+
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();
 

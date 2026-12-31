@@ -339,7 +339,12 @@ namespace MermaidDiagramApp
             var activeId = _tabService.ActiveTab?.Id ?? Guid.Empty;
             await SaveTabScrollPositionAsync(activeId);
 
-            var needsRerender = _isDarkTheme || !IsPreviewVisible || _previewRenderDeferred;
+            // Theme Studio: exports use the preset's export variant (light, except Dark-mode presets)
+            var exportPreset = CurrentExportThemeConfig;
+            var previewPreset = CurrentPreviewThemeConfig;
+            var swapPreset = exportPreset.Signature != previewPreset.Signature;
+
+            var needsRerender = _isDarkTheme || !IsPreviewVisible || _previewRenderDeferred || swapPreset;
             var restoreTheme = _isDarkTheme;
             _previewThemeOverride = ThemeMode.Light;
             _forcePreviewRenderForExport = true;
@@ -348,6 +353,7 @@ namespace MermaidDiagramApp
                 if (needsRerender)
                 {
                     await PreviewBrowser.ExecuteScriptAsync("window.setAppTheme && window.setAppTheme('light')");
+                    if (swapPreset) await PushDiagramThemePresetAsync(PreviewBrowser, exportPreset);
                     _lastPreviewedCode = null;
                     await UpdatePreview();
                     await WaitForRenderIdleAsync(ExportRenderTimeout);
@@ -364,9 +370,13 @@ namespace MermaidDiagramApp
             {
                 _previewThemeOverride = null;
                 _forcePreviewRenderForExport = false;
-                if (restoreTheme)
+                if (swapPreset)
                 {
-                    await PreviewBrowser.ExecuteScriptAsync("window.setAppTheme && window.setAppTheme('dark')");
+                    await PushDiagramThemePresetAsync(PreviewBrowser, previewPreset);
+                }
+                if (restoreTheme || swapPreset)
+                {
+                    await PreviewBrowser.ExecuteScriptAsync($"window.setAppTheme && window.setAppTheme('{(restoreTheme ? "dark" : "light")}')");
                     _lastPreviewedCode = null;
                     await UpdatePreview();
                     await WaitForRenderIdleAsync(TimeSpan.FromSeconds(5));
@@ -416,7 +426,7 @@ namespace MermaidDiagramApp
             var file = await PickExportFileAsync(ExportFormat.Svg);
             if (file == null) return null;
 
-            var modifiedSvg = _exportService.AddBackgroundToSvg(svg, PreviewBackgroundHex);
+            var modifiedSvg = _exportService.AddBackgroundToSvg(svg, DiagramExportBackgroundHex);
             await FileIO.WriteTextAsync(file, modifiedSvg, Windows.Storage.Streams.UnicodeEncoding.Utf8);
             _logger.LogInformation($"SVG exported to {file.Path} ({modifiedSvg.Length} characters)");
             return file;
@@ -440,7 +450,7 @@ namespace MermaidDiagramApp
             if (file == null) return null;
 
             // Primary path: vector rasterization at the target resolution (crisp at 2x/3x)
-            var pngBytes = await _diagramExportService.RasterizeSvgToPngAsync(svg, effectiveScale, PreviewBackgroundHex);
+            var pngBytes = await _diagramExportService.RasterizeSvgToPngAsync(svg, effectiveScale, DiagramExportBackgroundHex);
             if (pngBytes.Length > 0)
             {
                 await _exportService.SavePngAsync(file.Path, pngBytes);
@@ -498,9 +508,16 @@ namespace MermaidDiagramApp
             }
         }
 
+        /// <summary>
+        /// Background of single-diagram SVG / PNG exports (rendered by the preview): the preview
+        /// background, or the active Theme Studio preset's diagram background.
+        /// </summary>
+        private string DiagramExportBackgroundHex =>
+            CurrentPreviewThemeConfig.IsDefaultTheme ? PreviewBackgroundHex : CurrentPreviewThemeConfig.Background;
+
         private string AddBackgroundToSvg(string svgContent)
         {
-            return _exportService.AddBackgroundToSvg(svgContent, PreviewBackgroundHex);
+            return _exportService.AddBackgroundToSvg(svgContent, DiagramExportBackgroundHex);
         }
 
         /// <summary>Hover toolbar "Download PNG" on a diagram: vector-rasterized at the last PNG scale.</summary>
@@ -519,7 +536,7 @@ namespace MermaidDiagramApp
                 var file = await savePicker.PickSaveFileAsync();
                 if (file == null) return;
 
-                var pngBytes = await _diagramExportService.RasterizeSvgToPngAsync(svgContent, DocumentExportService.ClampPngScale(_lastPngScale), PreviewBackgroundHex);
+                var pngBytes = await _diagramExportService.RasterizeSvgToPngAsync(svgContent, DocumentExportService.ClampPngScale(_lastPngScale), DiagramExportBackgroundHex);
                 if (pngBytes.Length == 0)
                 {
                     _logger.LogWarning("Diagram PNG export produced empty output — SVG may be invalid.");

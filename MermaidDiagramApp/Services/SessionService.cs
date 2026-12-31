@@ -22,6 +22,9 @@ namespace MermaidDiagramApp.Services
         /// <summary>Upper bound on restored tabs, so a damaged file can't open thousands of tabs.</summary>
         public const int MaxTabs = 100;
 
+        /// <summary>Most Reopen Closed Tab entries saved in (and read from) the session file.</summary>
+        public const int MaxRecentlyClosed = ClosedTabHistory.DefaultSessionEntries;
+
         private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
         private readonly object _gate = new();
 
@@ -145,6 +148,41 @@ namespace MermaidDiagramApp.Services
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
+
+                // v1.5 additions: optional top-level blocks that older builds ignore
+                if (state.SplitCompare is { } compare)
+                {
+                    writer.WriteStartObject("splitCompare");
+                    writer.WriteBoolean("isOpen", compare.IsOpen);
+                    writer.WriteString("source", compare.Source == CompareSourceKind.File ? "file" : "tab");
+                    if (compare.FilePath != null) writer.WriteString("filePath", compare.FilePath);
+                    else writer.WriteNull("filePath");
+                    writer.WriteString("view", compare.View == CompareViewMode.Source ? "source" : "preview");
+                    writer.WriteNumber("ratio", SplitCompareSession.ClampRatio(compare.Ratio));
+                    writer.WriteEndObject();
+                }
+
+                var recentlyClosed = (state.RecentlyClosed ?? Array.Empty<ClosedTabEntry>())
+                    .Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.FilePath))
+                    .Take(MaxRecentlyClosed)
+                    .ToList();
+                if (recentlyClosed.Count > 0)
+                {
+                    writer.WriteStartArray("recentlyClosed");
+                    foreach (var entry in recentlyClosed)
+                    {
+                        writer.WriteStartObject();
+                        writer.WriteString("filePath", entry.FilePath);
+                        writer.WriteNumber("index", System.Math.Max(0, entry.Index));
+                        writer.WriteNumber("editorFirstLine", System.Math.Max(0, entry.EditorFirstLine));
+                        writer.WriteNumber("editorVerticalScroll", Finite(entry.EditorVerticalScroll));
+                        writer.WriteNumber("previewScrollX", Finite(entry.PreviewScrollX));
+                        writer.WriteNumber("previewScrollY", Finite(entry.PreviewScrollY));
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteEndArray();
+                }
+
                 writer.WriteEndObject();
             }
             return Encoding.UTF8.GetString(stream.ToArray());
@@ -195,13 +233,91 @@ namespace MermaidDiagramApp.Services
                         ReadDouble(item, "editorVerticalScroll")));
                 }
 
-                state = new SessionState(version, tabs, activeIndex);
+                state = new SessionState(version, tabs, activeIndex)
+                {
+                    SplitCompare = ReadSplitCompare(root),
+                    RecentlyClosed = ReadRecentlyClosed(root)
+                };
                 return true;
             }
             catch (JsonException)
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// The optional <c>splitCompare</c> block. Missing, null or not an object → null; an unknown
+        /// <c>source</c> or a missing path → null (closed); unknown <c>view</c> → preview; a bad
+        /// ratio → 0.5 / clamped.
+        /// </summary>
+        private static SplitCompareSession? ReadSplitCompare(JsonElement root)
+        {
+            if (!TryGetProperty(root, "splitCompare", out var element) || element.ValueKind != JsonValueKind.Object) return null;
+
+            var isOpen = TryGetProperty(element, "isOpen", out var open) && open.ValueKind switch
+            {
+                JsonValueKind.True => true,
+                JsonValueKind.String => bool.TryParse(open.GetString(), out var parsed) && parsed,
+                _ => false
+            };
+
+            CompareSourceKind source;
+            var sourceText = TryGetProperty(element, "source", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
+            if (string.Equals(sourceText, "tab", StringComparison.OrdinalIgnoreCase)) source = CompareSourceKind.Tab;
+            else if (string.Equals(sourceText, "file", StringComparison.OrdinalIgnoreCase)) source = CompareSourceKind.File;
+            else return null;
+
+            var path = TryGetProperty(element, "filePath", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            if (string.IsNullOrWhiteSpace(path)) path = null;
+
+            var view = TryGetProperty(element, "view", out var v) && v.ValueKind == JsonValueKind.String
+                && string.Equals(v.GetString(), "source", StringComparison.OrdinalIgnoreCase)
+                ? CompareViewMode.Source
+                : CompareViewMode.Preview;
+
+            var ratio = SplitCompareSession.DefaultRatio;
+            if (TryGetProperty(element, "ratio", out var r))
+            {
+                if (r.ValueKind == JsonValueKind.Number && r.TryGetDouble(out var number)) ratio = number;
+                else if (r.ValueKind == JsonValueKind.String
+                    && double.TryParse(r.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var fromString)) ratio = fromString;
+            }
+
+            return new SplitCompareSession(isOpen, source, path, view, SplitCompareSession.ClampRatio(ratio));
+        }
+
+        /// <summary>
+        /// The optional <c>recentlyClosed</c> array: entries without a string path are dropped,
+        /// duplicate paths too (first wins), at most <see cref="MaxRecentlyClosed"/>.
+        /// </summary>
+        private static IReadOnlyList<ClosedTabEntry> ReadRecentlyClosed(JsonElement root)
+        {
+            if (!TryGetProperty(root, "recentlyClosed", out var element) || element.ValueKind != JsonValueKind.Array)
+            {
+                return Array.Empty<ClosedTabEntry>();
+            }
+
+            var entries = new List<ClosedTabEntry>();
+            var seen = new HashSet<string>(PathComparer);
+            foreach (var item in element.EnumerateArray())
+            {
+                if (entries.Count >= MaxRecentlyClosed) break;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                if (!TryGetProperty(item, "filePath", out var pathElement) || pathElement.ValueKind != JsonValueKind.String) continue;
+
+                var path = pathElement.GetString();
+                if (string.IsNullOrWhiteSpace(path) || !seen.Add(path)) continue;
+
+                entries.Add(new ClosedTabEntry(
+                    path,
+                    (int)System.Math.Clamp(ReadDouble(item, "index"), 0, int.MaxValue),
+                    (int)System.Math.Clamp(ReadDouble(item, "editorFirstLine"), 0, int.MaxValue),
+                    ReadDouble(item, "editorVerticalScroll"),
+                    ReadDouble(item, "previewScrollX"),
+                    ReadDouble(item, "previewScrollY")));
+            }
+            return entries.Count == 0 ? Array.Empty<ClosedTabEntry>() : entries;
         }
 
         private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
@@ -277,6 +393,62 @@ namespace MermaidDiagramApp.Services
             }
 
             return new SessionState(SessionState.CurrentVersion, result, result.Count == 0 ? -1 : activeIndex);
+        }
+
+        /// <summary>
+        /// <see cref="Capture(IReadOnlyList{TabState}, Guid?)"/> plus the v1.5 Split Compare state and
+        /// Reopen Closed Tab history (newest first; capped at <see cref="MaxRecentlyClosed"/>).
+        /// </summary>
+        public static SessionState Capture(
+            IReadOnlyList<TabState> tabs,
+            Guid? activeTabId,
+            SplitCompareSession? splitCompare,
+            IReadOnlyList<ClosedTabEntry>? recentlyClosed)
+        {
+            var state = Capture(tabs, activeTabId);
+            var history = (recentlyClosed ?? Array.Empty<ClosedTabEntry>())
+                .Where(entry => entry != null && !string.IsNullOrWhiteSpace(entry.FilePath))
+                .GroupBy(entry => entry.FilePath, PathComparer)
+                .Select(group => group.First())
+                .Take(MaxRecentlyClosed)
+                .ToList();
+
+            return state with
+            {
+                SplitCompare = splitCompare,
+                RecentlyClosed = history.Count == 0 ? Array.Empty<ClosedTabEntry>() : history
+            };
+        }
+
+        /// <summary>
+        /// Decides whether Split Compare comes back after a restore (§4.1): a compared tab must have
+        /// been restored and not be the active tab; a reference file must still be readable.
+        /// Anything else (closed, missing, null) gives null, i.e. the pane starts closed.
+        /// </summary>
+        public static SplitCompareSession? PlanSplitCompare(
+            SessionState? state,
+            IReadOnlyList<string> restoredPaths,
+            string? activePath,
+            Func<string, bool> isReadable)
+        {
+            if (isReadable == null) throw new ArgumentNullException(nameof(isReadable));
+
+            var compare = state?.SplitCompare;
+            if (compare == null || !compare.IsOpen || string.IsNullOrWhiteSpace(compare.FilePath)) return null;
+
+            var normalized = compare with { Ratio = SplitCompareSession.ClampRatio(compare.Ratio) };
+            if (compare.Source == CompareSourceKind.Tab)
+            {
+                var restored = (restoredPaths ?? Array.Empty<string>()).FirstOrDefault(path => PathComparer.Equals(path, compare.FilePath));
+                if (restored == null) return null;
+                if (activePath != null && PathComparer.Equals(activePath, restored)) return null;
+                return normalized with { FilePath = restored };
+            }
+
+            bool readable;
+            try { readable = isReadable(compare.FilePath); }
+            catch { readable = false; }
+            return readable ? normalized : null;
         }
 
         /// <summary>

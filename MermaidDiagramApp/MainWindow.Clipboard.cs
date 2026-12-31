@@ -86,7 +86,12 @@ namespace MermaidDiagramApp
         private DiagramClipboardHelper DiagramClipboard =>
             _diagramClipboard ??= new DiagramClipboardHelper(
                 _clipboardService,
-                (svg, scale, background) => _diagramExportService.RasterizeSvgToPngAsync(svg, scale, background),
+                (svg, scale, defaultBackground) =>
+                {
+                    // A Theme Studio preset paints its own diagram background; the default stays white
+                    var background = CurrentPreviewThemeConfig.IsDefaultTheme ? defaultBackground : CurrentPreviewThemeConfig.Background;
+                    return _diagramExportService.RasterizeSvgToPngAsync(svg, scale, background);
+                },
                 _logger);
 
         /// <summary>

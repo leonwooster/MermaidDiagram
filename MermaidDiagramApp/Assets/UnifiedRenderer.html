@@ -29,6 +29,18 @@
             margin: 0;
             padding: 20px;
             line-height: 1.6;
+
+            /* v1.5 design tokens (--mdd-*): defined here (dark default), in body.light-theme and in
+               the host-replaced <style id="mdd-preset-tokens">. Declared on body (not :root) so the
+               light-theme override and the preset block win by cascade. --mdd-diagram-bg and
+               --mdd-diagram-font exist only while a non-default preset is active. */
+            --mdd-accent: #58a6ff;
+            --mdd-accent-subtle: rgba(88, 166, 255, 0.12);
+            --mdd-surface: rgba(44, 44, 44, 0.92);
+            --mdd-surface-stroke: rgba(255, 255, 255, 0.12);
+            --mdd-text-secondary: rgba(255, 255, 255, 0.72);
+            --mdd-slide-bg: var(--bg-color);
+            --mdd-slide-fg: var(--text-color);
         }
 
         body.light-theme {
@@ -37,6 +49,14 @@
             --link-color: #0969da;
             --border-color: #d0d7de;
             --code-bg: #f6f8fa;
+
+            --mdd-accent: #0969da;
+            --mdd-accent-subtle: rgba(9, 105, 218, 0.12);
+            --mdd-surface: rgba(252, 252, 252, 0.95);
+            --mdd-surface-stroke: rgba(0, 0, 0, 0.1);
+            --mdd-text-secondary: rgba(0, 0, 0, 0.62);
+            --mdd-slide-bg: var(--bg-color);
+            --mdd-slide-fg: var(--text-color);
         }
 
         #content-container {
@@ -483,7 +503,7 @@
             min-height: 0;
             overflow: hidden;
             border-radius: 8px;
-            background: var(--lightbox-canvas);
+            background: var(--mdd-diagram-bg, var(--lightbox-canvas));
             border: 1px solid var(--lightbox-border);
             box-shadow: var(--lightbox-shadow);
             cursor: grab;
@@ -510,6 +530,164 @@
 
         @media print {
             .diagram-lightbox { display: none !important; }
+            .presentation-root { display: none !important; }
+        }
+
+        /* Inspectable diagram elements (Click to Inspect): pointer cursor only while enabled */
+        html.mdd-inspect-on [data-inspect-id] {
+            cursor: pointer;
+        }
+
+        /* Presentation Mode (F5): a fixed overlay below the lightbox that hides the preview */
+        html.presentation-active,
+        html.presentation-active body {
+            overflow: hidden;
+        }
+
+        html.presentation-active #content-container {
+            display: none;
+        }
+
+        .presentation-root {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            background: var(--mdd-slide-bg);
+            color: var(--mdd-slide-fg);
+            overflow: hidden;
+        }
+
+        .presentation-root[hidden] {
+            display: none;
+        }
+
+        .presentation-root .slide {
+            position: absolute;
+            inset: 0;
+            box-sizing: border-box;
+            padding: 4vh 5vw;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+        }
+
+        .presentation-root .slide.active {
+            visibility: visible;
+            opacity: 1;
+            transition: opacity 0.18s ease, visibility 0s;
+        }
+
+        .presentation-root .slide-body {
+            width: 100%;
+            max-width: min(1200px, 92vw);
+            margin: auto 0;
+            font-size: clamp(18px, 2.2vw, 32px);
+        }
+
+        .presentation-root .slide-body.markdown-body {
+            font-size: clamp(18px, 2.2vw, 32px);
+        }
+
+        .presentation-root .slide-diagram {
+            text-align: center;
+            margin: 2vh 0;
+        }
+
+        .presentation-root .diagram-wrapper {
+            cursor: zoom-in;
+        }
+
+        .presentation-root .diagram-wrapper > svg {
+            width: 100%;
+            height: auto;
+            max-height: calc(100vh - 12vh - var(--slide-heading-block, 0px));
+        }
+
+        .presentation-root .diagram-hover-toolbar {
+            display: none;
+        }
+
+        .presentation-chrome {
+            transition: opacity 0.3s ease;
+        }
+
+        .presentation-root.presentation-idle .presentation-chrome {
+            opacity: 0.25;
+        }
+
+        #presentation-counter {
+            position: absolute;
+            right: 16px;
+            bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            color: var(--mdd-text-secondary);
+            font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+            z-index: 2;
+        }
+
+        #presentation-counter.presentation-chrome {
+            opacity: 0.7;
+        }
+
+        .presentation-root.presentation-idle #presentation-counter.presentation-chrome {
+            opacity: 0.25;
+        }
+
+        #presentation-counter button {
+            background: transparent;
+            border: none;
+            color: inherit;
+            font: inherit;
+            font-size: 14px;
+            line-height: 1;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        #presentation-counter button:hover {
+            background: var(--mdd-accent-subtle);
+        }
+
+        #presentation-counter button:focus-visible {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -2px;
+        }
+
+        #presentation-progress {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 3px;
+            width: 0;
+            background: var(--mdd-accent);
+            z-index: 2;
+            transition: width 0.2s ease, opacity 0.3s ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto !important; }
+            .presentation-root .slide,
+            .presentation-root .slide.active,
+            .presentation-chrome,
+            #presentation-progress,
+            .diagram-hover-toolbar {
+                transition: none !important;
+            }
         }
     </style>
 </head>
@@ -523,6 +701,15 @@
         <div class="diagram-lightbox-canvas">
             <div class="diagram-lightbox-stage"></div>
         </div>
+    </div>
+    <div id="presentation-root" class="presentation-root" role="region" aria-roledescription="presentation" aria-label="Presentation" hidden>
+        <div class="presentation-slides"></div>
+        <div id="presentation-counter" class="presentation-chrome">
+            <button type="button" data-presentation-action="prev" aria-label="Previous slide" title="Previous slide">&#x2039;</button>
+            <span class="presentation-counter-text" aria-live="polite">1 / 1</span>
+            <button type="button" data-presentation-action="next" aria-label="Next slide" title="Next slide">&#x203A;</button>
+        </div>
+        <div id="presentation-progress" class="presentation-chrome" role="progressbar" aria-label="Presentation progress" aria-valuemin="1"></div>
     </div>
     
     <script>
@@ -624,6 +811,39 @@
             }
         });
 
+        // Presentation Mode keys. Window capture runs before the document-level forwarder below, so
+        // these never reach the host while presenting. Inactive unless #presentation-root is open;
+        // while the lightbox is open it handles the keys (Esc closes the lightbox first). F5 and the
+        // other host shortcuts fall through to the forwarder.
+        window.addEventListener('keydown', (e) => {
+            if (!presentationState.active || isLightboxOpen()) return;
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            let action = null;
+            switch (e.key) {
+                case 'ArrowRight': case 'ArrowDown': case 'PageDown': case 'Enter':
+                    action = 'next'; break;
+                case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace':
+                    action = 'prev'; break;
+                case ' ': case 'Spacebar':
+                    action = e.shiftKey ? 'prev' : 'next'; break;
+                case 'Home': action = 'first'; break;
+                case 'End': action = 'last'; break;
+                case 'Escape': action = 'exit'; break;
+            }
+            if (!action) return;
+            e.preventDefault();
+            e.stopPropagation();
+            wakePresentationChrome();
+            if (action === 'exit') {
+                postToHost({ type: 'presentationExit', index: presentationState.index });
+                return;
+            }
+            if (action === 'next') window.presentationStep(1);
+            else if (action === 'prev') window.presentationStep(-1);
+            else if (action === 'first') window.presentationGoTo(0);
+            else window.presentationGoTo(presentationState.slides.length - 1);
+        }, true);
+
         // Forward host shortcuts. WebView2 swallows keys, so the host's keyboard accelerators
         // don't fire while the preview has focus. Capture phase intercepts before the browser.
         const FORWARDED_KEYS = new Set(['F5', 'F7', 'F8', 'F11', 'Escape']);
@@ -637,16 +857,19 @@
             const isWorkspaceSearch = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'F' || e.key === 'f');
             // Ctrl+K: Insert Mermaid Template / Snippet (the host's picker dialog)
             const isSnippetPicker = e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'K' || e.key === 'k');
+            // Ctrl+Shift+T: Reopen Closed Tab; Ctrl+\ (by physical key, layout independent): Split Compare
+            const isReopenTab = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'T' || e.key === 't');
+            const isSplitCompare = e.ctrlKey && !e.altKey && e.code === 'Backslash';
             // Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 zoom the preview (the host owns and persists the zoom level)
             const zoomKey = e.ctrlKey && !e.altKey
                 ? (e.key === '=' || e.key === '+' ? '=' : e.key === '-' || e.key === '_' ? '-' : e.key === '0' ? '0' : null)
                 : null;
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
-                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : zoomKey ? zoomKey : e.key,
+                key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -976,6 +1199,7 @@
             chain: Promise.resolve(),
             latestRenderId: 0,
             currentDocId: null,
+            currentRenderId: null,  // renderId of the content on screen (diagramElementClick)
             generation: 0,          // bumped on every DOM swap; invalidates deferred jobs
             pendingJobs: [],        // deferred (not yet rendered) diagrams of the current content
             forceRenderAll: false   // render every diagram eagerly (export/print)
@@ -1006,6 +1230,8 @@
                 renderId: Number.isFinite(o.renderId) ? o.renderId : null,
                 docId: (typeof o.docId === 'string' && o.docId) ? o.docId : null,
                 lineMap: Array.isArray(o.lineMap) ? o.lineMap : [],
+                // Click to Inspect: [{d, id, kind, line, label, type}] (MermaidElementLocator)
+                inspectMap: Array.isArray(o.inspectMap) ? o.inspectMap : [],
                 // Scroll position to restore when this render switches to another document (tab)
                 scroll: scroll,
                 forceRenderAll: !!o.forceRenderAll || renderState.forceRenderAll
@@ -1067,6 +1293,7 @@
             if (request.docId !== null) {
                 renderState.currentDocId = request.docId;
             }
+            renderState.currentRenderId = request.renderId;
         }
 
         // Clears the preview (empty document). Supersedes any in-flight render and drops stale
@@ -1085,7 +1312,237 @@
         // ------------------------------------------------------------------
         // Mermaid helpers
         // ------------------------------------------------------------------
+        // ------------------------------------------------------------------
+        // Diagram theme presets (Theme Studio) and host tokens
+        // ------------------------------------------------------------------
+        // The host pushes the active preset's variant as {theme, themeVariables, look, fontFamily,
+        // background, foreground, isDark, signature} (MermaidThemeConfigBuilder.ToJson). It is merged
+        // into every Mermaid config kind; caches key on its signature so SVGs never cross presets.
+        // The built-in default preset (Mermaid's own default/dark theme, nothing overridden) is
+        // "default-like": it leaves every config and cache key exactly as in v1.4.
+        const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+        const PRESET_THEMES = new Set(['default', 'dark', 'base', 'forest', 'neutral']);
+        let diagramPreset = null;
+        // Per-render override (renderMermaidForExport cfg, presentation payload preset);
+        // undefined = use diagramPreset.
+        let renderPresetOverride = undefined;
+
+        function sanitizeFontFamily(value) {
+            if (typeof value !== 'string') return null;
+            const font = value.replace(/[;{}<>\\\r\n]/g, '').trim();
+            return font && font.length <= 200 ? font : null;
+        }
+
+        function normalizePresetConfig(cfg) {
+            if (!cfg || typeof cfg !== 'object') return null;
+            const theme = typeof cfg.theme === 'string' && PRESET_THEMES.has(cfg.theme) ? cfg.theme : 'base';
+            const themeVariables = {};
+            if (cfg.themeVariables && typeof cfg.themeVariables === 'object') {
+                Object.keys(cfg.themeVariables).forEach(key => {
+                    const value = cfg.themeVariables[key];
+                    if (!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(key)) return;
+                    if (typeof value === 'boolean' || (typeof value === 'number' && isFinite(value))) {
+                        themeVariables[key] = value;
+                    } else if (typeof value === 'string' && value.length <= 200 && !/[;{}<>]/.test(value)) {
+                        themeVariables[key] = value;
+                    }
+                });
+            }
+            const look = cfg.look === 'handDrawn' ? 'handDrawn' : 'classic';
+            const fontFamily = sanitizeFontFamily(cfg.fontFamily);
+            const background = typeof cfg.background === 'string' && HEX_COLOR_PATTERN.test(cfg.background) ? cfg.background.toLowerCase() : null;
+            const foreground = typeof cfg.foreground === 'string' && HEX_COLOR_PATTERN.test(cfg.foreground) ? cfg.foreground.toLowerCase() : null;
+            const isDefaultLike = Object.keys(themeVariables).length === 0 && (theme === 'default' || theme === 'dark') &&
+                look === 'classic' && !fontFamily;
+            const signature = typeof cfg.signature === 'string' && cfg.signature
+                ? cfg.signature.slice(0, 200)
+                : JSON.stringify([theme, themeVariables, look, fontFamily]);
+            return {
+                theme: theme,
+                themeVariables: themeVariables,
+                look: look,
+                fontFamily: fontFamily,
+                background: background,
+                foreground: foreground,
+                isDark: !!cfg.isDark,
+                isDefaultLike: isDefaultLike,
+                signature: signature
+            };
+        }
+
+        // Edge-label background for fixSvgZOrder: the preset background (null = by theme).
+        function presetBackground() {
+            const preset = effectivePreset();
+            return preset && !preset.isDefaultLike ? preset.background : null;
+        }
+
+        function effectivePreset() {
+            return renderPresetOverride !== undefined ? renderPresetOverride : diagramPreset;
+        }
+
+        // Cache-key part for the preset in effect ('' for none / the default preset, as in v1.4).
+        function presetSignature() {
+            const preset = effectivePreset();
+            return preset && !preset.isDefaultLike ? preset.signature : '';
+        }
+
+        // Runs fn (inside the render queue) with a different preset in effect, then restores it.
+        async function withRenderPreset(preset, fn) {
+            const previous = renderPresetOverride;
+            renderPresetOverride = preset;
+            try {
+                return await fn();
+            } finally {
+                renderPresetOverride = previous;
+            }
+        }
+
+        // Writes the preset tokens: --mdd-diagram-bg / --mdd-diagram-font and the slide colours.
+        // The diagram card background shows only where it differs from the page background.
+        function writePresetTokens(preset) {
+            let style = document.getElementById('mdd-preset-tokens');
+            if (!style) {
+                style = document.createElement('style');
+                style.id = 'mdd-preset-tokens';
+                document.head.appendChild(style);
+            }
+            if (!preset || preset.isDefaultLike) {
+                style.textContent = '';
+                return;
+            }
+            const rules = [];
+            const tokens = [];
+            if (preset.background) {
+                tokens.push(`--mdd-diagram-bg: ${preset.background};`, `--mdd-slide-bg: ${preset.background};`);
+            }
+            if (preset.foreground) tokens.push(`--mdd-slide-fg: ${preset.foreground};`);
+            if (preset.fontFamily) tokens.push(`--mdd-diagram-font: ${preset.fontFamily};`);
+            if (tokens.length > 0) rules.push(`body, body.light-theme { ${tokens.join(' ')} }`);
+            if (preset.background) {
+                const card = '{ background: var(--mdd-diagram-bg); border-radius: 6px; padding: 12px; box-sizing: border-box; }';
+                if (preset.background !== '#202020') rules.push(`body:not(.light-theme) #content-container .diagram-wrapper ${card}`);
+                if (preset.background !== '#ffffff') rules.push(`body.light-theme #content-container .diagram-wrapper ${card}`);
+            }
+            style.textContent = rules.join('\n');
+        }
+
+        // Host entry point: store the preset (null = none), refresh tokens, drop cached renders.
+        // Does not render: the host re-renders afterwards.
+        window.setDiagramThemePreset = function (cfg) {
+            diagramPreset = normalizePresetConfig(cfg);
+            writePresetTokens(diagramPreset);
+            currentMermaidConfigKey = null;
+            window.clearRenderCaches();
+            return diagramPreset ? diagramPreset.signature : null;
+        };
+
+        function hexToRgb(hex) {
+            const value = parseInt(hex.slice(1), 16);
+            return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+        }
+
+        // Host entry point: the WinUI accent colour ({accent: '#RRGGBB'}); anything else resets it.
+        window.setHostTokens = function (tokens) {
+            const accent = tokens && typeof tokens.accent === 'string' && HEX_COLOR_PATTERN.test(tokens.accent) ? tokens.accent : null;
+            [document.documentElement, document.body].forEach(el => {
+                if (!el) return;
+                if (accent) {
+                    const [r, g, b] = hexToRgb(accent);
+                    el.style.setProperty('--mdd-accent', accent);
+                    el.style.setProperty('--mdd-accent-subtle', `rgba(${r}, ${g}, ${b}, 0.12)`);
+                } else {
+                    el.style.removeProperty('--mdd-accent');
+                    el.style.removeProperty('--mdd-accent-subtle');
+                }
+            });
+            return !!accent;
+        };
+
+        // Click to Inspect Diagram Elements (View menu); on by default. Off = exact v1.4 clicks.
+        let clickToInspectEnabled = true;
+        document.documentElement.classList.add('mdd-inspect-on');
+        window.setClickToInspect = function (enabled) {
+            clickToInspectEnabled = !!enabled;
+            document.documentElement.classList.toggle('mdd-inspect-on', clickToInspectEnabled);
+            return clickToInspectEnabled;
+        };
+
+        function prefersReducedMotion() {
+            return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        }
+
+        function scrollBehavior() {
+            return prefersReducedMotion() ? 'auto' : 'smooth';
+        }
+
         function mermaidConfigFor(kind, theme) {
+            return mergePresetConfig(baseMermaidConfigFor(kind, theme));
+        }
+
+        // theme, themeVariables, look and fontFamily of the preset in effect (none for default-like).
+        // Mermaid 13 ignores `look` (removed; hand-drawn needs @mermaid-js/plugin-hand-drawn), so a
+        // handDrawn preset also gets applyHandDrawnFallback() on its SVG.
+        function mergePresetConfig(config) {
+            const preset = effectivePreset();
+            if (!preset || preset.isDefaultLike) return config;
+            config.theme = preset.theme;
+            config.themeVariables = Object.assign({}, preset.themeVariables);
+            config.look = preset.look;
+            if (preset.fontFamily) {
+                config.fontFamily = preset.fontFamily;
+                config.themeVariables.fontFamily = preset.fontFamily;
+            }
+            return config;
+        }
+
+        let sketchFilterSeq = 0;
+
+        // Approximates the hand-drawn look Mermaid 13 core no longer draws: a light displacement
+        // filter on shapes and edges (never on text), defined inside the SVG so copies/exports keep it.
+        function applyHandDrawnFallback(svgMarkup) {
+            const preset = effectivePreset();
+            if (!preset || preset.look !== 'handDrawn' || typeof svgMarkup !== 'string') return svgMarkup;
+            try {
+                const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+                const svg = doc.documentElement;
+                if (!svg || svg.nodeName.toLowerCase() !== 'svg' || svg.getAttribute('data-mdd-look') === 'handDrawn') return svgMarkup;
+                const ns = 'http://www.w3.org/2000/svg';
+                const filterId = 'mdd-sketch-' + (svg.getAttribute('id') || 'svg') + '-' + (++sketchFilterSeq);
+                const defs = doc.createElementNS(ns, 'defs');
+                const filter = doc.createElementNS(ns, 'filter');
+                filter.setAttribute('id', filterId);
+                filter.setAttribute('x', '-5%');
+                filter.setAttribute('y', '-5%');
+                filter.setAttribute('width', '110%');
+                filter.setAttribute('height', '110%');
+                const noise = doc.createElementNS(ns, 'feTurbulence');
+                noise.setAttribute('type', 'fractalNoise');
+                noise.setAttribute('baseFrequency', '0.035');
+                noise.setAttribute('numOctaves', '2');
+                noise.setAttribute('seed', '7');
+                noise.setAttribute('result', 'noise');
+                const displace = doc.createElementNS(ns, 'feDisplacementMap');
+                displace.setAttribute('in', 'SourceGraphic');
+                displace.setAttribute('in2', 'noise');
+                displace.setAttribute('scale', '3');
+                displace.setAttribute('xChannelSelector', 'R');
+                displace.setAttribute('yChannelSelector', 'G');
+                filter.appendChild(noise);
+                filter.appendChild(displace);
+                defs.appendChild(filter);
+                svg.insertBefore(defs, svg.firstChild);
+                svg.querySelectorAll('rect, path, polygon, polyline, circle, ellipse, line').forEach(shape => {
+                    if (!shape.closest('text, defs, marker')) shape.setAttribute('filter', `url(#${filterId})`);
+                });
+                svg.setAttribute('data-mdd-look', 'handDrawn');
+                return new XMLSerializer().serializeToString(svg);
+            } catch (error) {
+                logWarn('Hand-drawn fallback failed:', error.message || error);
+                return svgMarkup;
+            }
+        }
+
+        function baseMermaidConfigFor(kind, theme) {
             const base = {
                 startOnLoad: false,
                 securityLevel: 'loose',
@@ -1136,7 +1593,7 @@
 
         // Only call mermaid.initialize when the required configuration actually changes.
         function ensureMermaidConfig(kind, theme) {
-            const key = kind + '|' + theme;
+            const key = kind + '|' + theme + '|' + presetSignature();
             if (key === currentMermaidConfigKey) return;
             mermaid.initialize(mermaidConfigFor(kind, theme));
             currentMermaidConfigKey = key;
@@ -1172,39 +1629,122 @@
             return (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
         }
 
-        function applyDiagramLineMap(svgElement, items) {
-            if (!svgElement || !items || items.length === 0) return 0;
+        // Mermaid 13 marks diagram elements with data-id (the source id) instead of DOM ids:
+        // g.node / g.cluster (flowchart, class, ER, state; composite states are
+        // g.statediagram-cluster) and, for sequence diagrams, g.participant > g.actor-top +
+        // g.actor-bottom (both boxes map to the participant). Older Mermaid used g[id] such as
+        // "flowchart-A-0" (MERMAID_DOM_ID_PATTERN), still accepted.
+        const INSPECTABLE_GROUP_SELECTOR = 'g.node[data-id], g.cluster[data-id], g.statediagram-cluster[data-id], g.actor-top[data-id], g.actor-bottom[data-id]';
 
+        function indexDiagramElements(svgElement) {
             const byId = new Map();
+            const add = (key, element) => {
+                if (!key) return;
+                let list = byId.get(key);
+                if (!list) byId.set(key, list = []);
+                if (!list.includes(element)) list.push(element);
+            };
+            const tagged = svgElement.querySelectorAll(INSPECTABLE_GROUP_SELECTOR);
+            for (let i = 0; i < tagged.length; i++) add(tagged[i].getAttribute('data-id'), tagged[i]);
             const groups = svgElement.querySelectorAll('g[id]');
             for (let i = 0; i < groups.length; i++) {
                 const group = groups[i];
-                const domId = group.id;
-                if (!byId.has(domId)) byId.set(domId, group);
-                const match = MERMAID_DOM_ID_PATTERN.exec(domId);
-                if (match && !byId.has(match[1])) byId.set(match[1], group);
+                if (!byId.has(group.id)) add(group.id, group);
+                const match = MERMAID_DOM_ID_PATTERN.exec(group.id);
+                if (match && !byId.has(match[1])) add(match[1], group);
             }
+            return byId;
+        }
 
-            let byLabel = null;   // built lazily, only if an id lookup misses
+        // Normalised label -> groups (first occurrence wins), built lazily on an id miss.
+        function indexDiagramLabels(svgElement) {
+            const byLabel = new Map();
+            svgElement.querySelectorAll('g.node, g.cluster, g.statediagram-cluster').forEach(group => {
+                const label = normalizeLabel(group.textContent);
+                if (label && !byLabel.has(label)) byLabel.set(label, [group]);
+            });
+            return byLabel;
+        }
+
+        // Sequence participants by their box text (top + bottom), for SVGs without data-id.
+        function indexSequenceActors(svgElement) {
+            const byText = new Map();
+            svgElement.querySelectorAll('text.actor').forEach(text => {
+                const label = normalizeLabel(text.textContent);
+                if (!label) return;
+                const group = text.closest('g.actor-top, g.actor-bottom, g.actor-man') || text;
+                let list = byText.get(label);
+                if (!list) byText.set(label, list = []);
+                if (!list.includes(group)) list.push(group);
+                // Older Mermaid: rect.actor[name] siblings
+                const rect = group.querySelector ? group.querySelector('rect.actor[name]') : null;
+                if (rect && rect.getAttribute('name')) {
+                    const key = normalizeLabel(rect.getAttribute('name'));
+                    let byName = byText.get(key);
+                    if (!byName) byText.set(key, byName = []);
+                    if (!byName.includes(group)) byName.push(group);
+                }
+            });
+            return byText;
+        }
+
+        // Elements for one map item: id match, then sequence actor text (id or label), then label.
+        function createDiagramElementResolver(svgElement) {
+            const byId = indexDiagramElements(svgElement);
+            let byActor = null;
+            let byLabel = null;
+            return (item) => {
+                let elements = item.id ? byId.get(String(item.id)) : null;
+                if (!elements && (item.kind === 'participant' || item.kind === 'actor' || item.type === 'sequence')) {
+                    if (!byActor) byActor = indexSequenceActors(svgElement);
+                    elements = byActor.get(normalizeLabel(item.id)) || (item.label ? byActor.get(normalizeLabel(item.label)) : null);
+                }
+                if (!elements && item.label) {
+                    if (!byLabel) byLabel = indexDiagramLabels(svgElement);
+                    elements = byLabel.get(normalizeLabel(item.label));
+                }
+                return elements || [];
+            };
+        }
+
+        function applyDiagramLineMap(svgElement, items) {
+            if (!svgElement || !items || items.length === 0) return 0;
+
+            const resolve = createDiagramElementResolver(svgElement);
             let tagged = 0;
             for (const item of items) {
                 if (!item || !item.line) continue;
-                let element = byId.get(item.id);
-                if (!element && item.label) {
-                    if (!byLabel) {
-                        byLabel = new Map();
-                        svgElement.querySelectorAll('g.node, g.cluster').forEach(group => {
-                            const label = normalizeLabel(group.textContent);
-                            if (label && !byLabel.has(label)) byLabel.set(label, group);
-                        });
-                    }
-                    element = byLabel.get(normalizeLabel(item.label));
-                }
-                if (element && !element.hasAttribute('data-line')) {
+                resolve(item).forEach(element => {
+                    if (element.hasAttribute('data-line')) return;
                     element.setAttribute('data-line', String(item.line));
                     element.style.cursor = 'pointer';
                     tagged++;
-                }
+                });
+            }
+            return tagged;
+        }
+
+        // Tags inspectable elements with the host's inspect map
+        // ([{d, id, kind, line, label, type}], MermaidElementLocator.SerializeInspectMap):
+        // data-inspect-id, data-inspect-kind, data-inspect-label, data-diagram-index and data-line.
+        function applyDiagramInspectMap(svgElement, items) {
+            if (!svgElement || !Array.isArray(items) || items.length === 0) return 0;
+
+            const resolve = createDiagramElementResolver(svgElement);
+            let tagged = 0;
+            for (const item of items) {
+                if (!item || item.id === undefined || item.id === null || item.id === '') continue;
+                resolve(item).forEach(element => {
+                    if (element.hasAttribute('data-inspect-id')) return;
+                    element.setAttribute('data-inspect-id', String(item.id));
+                    element.setAttribute('data-inspect-kind', String(item.kind || 'node'));
+                    element.setAttribute('data-inspect-label', String(item.label || ''));
+                    element.setAttribute('data-diagram-index', String(Number.isInteger(item.d) ? item.d : 0));
+                    if (item.line > 0 && !element.hasAttribute('data-line')) {
+                        element.setAttribute('data-line', String(item.line));
+                    }
+                    tagged++;
+                });
             }
             return tagged;
         }
@@ -1252,14 +1792,24 @@
             return index[found].el;
         }
 
+        // Extra elements outlined with the inspected one (the other sequence actor box, the
+        // lightbox copy); cleared together with highlightedElement.
+        let extraHighlightedElements = [];
+
+        function unstyleHighlight(element) {
+            element.removeAttribute('data-highlighted');
+            element.style.outline = '';
+            element.style.outlineOffset = '';
+            element.style.backgroundColor = '';
+        }
+
         function clearHighlight() {
             if (highlightedElement) {
-                highlightedElement.removeAttribute('data-highlighted');
-                highlightedElement.style.outline = '';
-                highlightedElement.style.outlineOffset = '';
-                highlightedElement.style.backgroundColor = '';
+                unstyleHighlight(highlightedElement);
                 highlightedElement = null;
             }
+            extraHighlightedElements.forEach(unstyleHighlight);
+            extraHighlightedElements = [];
         }
 
         // Scrolls to and highlights the preview element for a 1-based editor line.
@@ -1271,7 +1821,7 @@
                 const rect = element.getBoundingClientRect();
                 const scrollTop = window.pageYOffset + rect.top - (window.innerHeight / 3);
                 markProgrammaticScroll(1000);
-                window.scrollTo({ top: Math.max(0, scrollTop), behavior: 'smooth' });
+                window.scrollTo({ top: Math.max(0, scrollTop), behavior: scrollBehavior() });
 
                 highlightElement(element);
                 return 'success';
@@ -1280,15 +1830,94 @@
             }
         };
 
-        function highlightElement(element) {
-            clearHighlight();
+        function styleHighlight(element) {
             element.setAttribute('data-highlighted', 'true');
-            element.style.outline = '2px solid #58a6ff';
+            element.style.outline = '2px solid var(--mdd-accent)';
             element.style.outlineOffset = '2px';
             if (getContainer().classList.contains('markdown-mode') && !(element instanceof SVGElement)) {
-                element.style.backgroundColor = 'rgba(88, 166, 255, 0.1)';
+                element.style.backgroundColor = 'var(--mdd-accent-subtle)';
             }
+        }
+
+        function highlightElement(element) {
+            clearHighlight();
+            styleHighlight(element);
             highlightedElement = element;
+        }
+
+        function inspectSelector(diagramIndex, elementId) {
+            const id = window.CSS && CSS.escape ? CSS.escape(String(elementId)) : String(elementId).replace(/["\\]/g, '\\$&');
+            return `[data-diagram-index="${Number(diagramIndex) | 0}"][data-inspect-id="${id}"]`;
+        }
+
+        // Host entry point (after a diagramElementClick): accent outline on the element in the
+        // preview (both actor boxes for a participant) and on its copy in an open lightbox.
+        window.highlightInspectedElement = function (diagramIndex, elementId) {
+            try {
+                if (elementId === undefined || elementId === null) return 'no element';
+                const selector = inspectSelector(diagramIndex, elementId);
+                const matches = Array.from(getContainer().querySelectorAll(selector));
+                if (isLightboxOpen()) {
+                    matches.push(...Array.from(getLightbox().querySelectorAll('.diagram-lightbox-stage ' + selector)));
+                }
+                if (matches.length === 0) {
+                    clearHighlight();
+                    return 'not found';
+                }
+                highlightElement(matches[0]);
+                matches.slice(1).forEach(element => {
+                    styleHighlight(element);
+                    extraHighlightedElements.push(element);
+                });
+                return 'success';
+            } catch (error) {
+                return 'error: ' + error.message;
+            }
+        };
+
+        window.clearInspectedElement = function () {
+            clearHighlight();
+            return true;
+        };
+
+        // CSS zoom on <html> (preview zoom): whether getBoundingClientRect already reports zoomed
+        // (viewport) pixels. Chromium >= 128 does; older engines report unzoomed CSS pixels.
+        let rectsIncludeZoom = null;
+        function viewportRectFactor() {
+            const zoom = parseFloat(document.documentElement.style.zoom) || 1;
+            if (zoom === 1) return 1;
+            if (rectsIncludeZoom === null) {
+                const probe = document.createElement('div');
+                probe.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden;pointer-events:none';
+                document.body.appendChild(probe);
+                const width = probe.getBoundingClientRect().width;
+                probe.remove();
+                rectsIncludeZoom = Math.abs(width - 100 * zoom) < Math.abs(width - 100);
+            }
+            return rectsIncludeZoom ? 1 : zoom;
+        }
+
+        // Posts diagramElementClick for an inspectable element (source 'preview' | 'lightbox').
+        // The anchor is the element's box in viewport CSS pixels (= DIPs).
+        function postDiagramElementClick(element, source) {
+            const rect = element.getBoundingClientRect();
+            // The lightbox cancels the page zoom (zoom: 1 / pageZoom), so its rects are viewport pixels
+            const factor = source === 'lightbox' ? 1 : viewportRectFactor();
+            const round = (value) => Math.round(value * factor * 100) / 100;
+            const line = parseInt(element.getAttribute('data-line'), 10);
+            const index = parseInt(element.getAttribute('data-diagram-index'), 10);
+            postToHost({
+                type: 'diagramElementClick',
+                docId: renderState.currentDocId,
+                renderId: renderState.currentRenderId,
+                diagramIndex: Number.isFinite(index) ? index : 0,
+                elementId: element.getAttribute('data-inspect-id') || '',
+                kind: element.getAttribute('data-inspect-kind') || 'node',
+                label: element.getAttribute('data-inspect-label') || '',
+                line: line > 0 ? line : 0,
+                source: source,
+                anchor: { x: round(rect.left), y: round(rect.top), width: round(rect.width), height: round(rect.height) }
+            });
         }
 
         function normalizeHeadingText(text) {
@@ -1322,7 +1951,7 @@
 
                 const top = window.pageYOffset + element.getBoundingClientRect().top - 16;
                 markProgrammaticScroll(1000);
-                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+                window.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
                 highlightElement(element);
                 return 'success';
             } catch (error) {
@@ -1377,7 +2006,7 @@
             if (distance < 2) return 'unchanged';
             markProgrammaticScroll(700);
             // Short hops glide; long jumps (scrollbar drags, Ctrl+End) land at once
-            window.scrollTo({ top: top, behavior: distance > window.innerHeight * 1.5 ? 'auto' : 'smooth' });
+            window.scrollTo({ top: top, behavior: distance > window.innerHeight * 1.5 ? 'auto' : scrollBehavior() });
             return 'success';
         };
 
@@ -1507,6 +2136,25 @@
                 const selection = window.getSelection ? window.getSelection() : null;
                 if (selection && !selection.isCollapsed && String(selection).length > 0) return;
 
+                const insideLink = !!target.closest('a');
+
+                // Presentation Mode: clicking a slide diagram opens the lightbox (no inspector)
+                if (presentationState.active) {
+                    const slideWrapper = target.closest('#presentation-root .diagram-wrapper');
+                    if (slideWrapper && !insideLink) openDiagramLightbox(slideWrapper);
+                    return;
+                }
+
+                // Click to Inspect: an inspectable diagram element posts diagramElementClick and
+                // skips the lightbox (the host jumps the editor and opens the Inspector)
+                if (clickToInspectEnabled && !insideLink) {
+                    const inspectElement = target.closest('[data-inspect-id]');
+                    if (inspectElement && getContainer().contains(inspectElement)) {
+                        postDiagramElementClick(inspectElement, 'preview');
+                        return;
+                    }
+                }
+
                 // Clicking a rendered diagram (not a link inside it) opens the pan/zoom lightbox
                 const clickedWrapper = target.closest('.diagram-wrapper');
                 if (clickedWrapper && !target.closest('a') && getContainer().contains(clickedWrapper)) {
@@ -1554,11 +2202,11 @@
             const source = wrapper.dataset.mermaidSource;
             if (source && window.mermaid) {
                 try {
-                    const cacheKey = 'clipboard|default|' + source;
+                    const cacheKey = 'clipboard|default|' + presetSignature() + '|' + source;
                     const cached = svgCache.get(cacheKey);
                     svgForClipboard = cached !== undefined ? cached : await enqueueRender(async () => {
                         ensureMermaidConfig('clipboard', 'default');
-                        const svg = await renderMermaidSvg(source);
+                        const svg = applyHandDrawnFallback(await renderMermaidSvg(source));
                         svgCache.set(cacheKey, svg);
                         return svg;
                     });
@@ -1624,8 +2272,19 @@
             y: 0,
             drag: null,
             suppressClick: false,
+            pressTarget: null,      // pointerdown target (the click itself is retargeted to the canvas)
             restoreFocus: null
         };
+
+        // Stage click in the lightbox: an inspectable element posts diagramElementClick
+        // (source 'lightbox') and the lightbox stays open. Returns true when handled.
+        function handleLightboxStageClick(target) {
+            if (!clickToInspectEnabled || presentationState.active || !target || target.closest('a')) return false;
+            const inspectElement = target.closest('.diagram-lightbox-stage [data-inspect-id]');
+            if (!inspectElement) return false;
+            postDiagramElementClick(inspectElement, 'lightbox');
+            return true;
+        }
 
         function getLightbox() {
             return document.getElementById('diagram-lightbox');
@@ -1700,8 +2359,18 @@
             lightbox.addEventListener('click', (e) => {
                 // Keep lightbox clicks away from the preview's click-to-navigate handler
                 e.stopPropagation();
-                const target = e.target instanceof Element ? e.target : null;
+                let target = e.target instanceof Element ? e.target : null;
                 if (!target) return;
+                // The canvas holds pointer capture from pointerdown, so Chromium retargets the click
+                // to the canvas: use the element that was pressed instead.
+                const pressTarget = lightboxState.pressTarget;
+                lightboxState.pressTarget = null;
+                if (target === canvas && pressTarget && pressTarget.isConnected && canvas.contains(pressTarget)) {
+                    target = pressTarget;
+                }
+
+                // Click to Inspect inside the lightbox (stage clicks only, never after a pan drag)
+                if (!lightboxState.suppressClick && handleLightboxStageClick(target)) return;
 
                 const button = target.closest('button[data-lightbox-action]');
                 if (button) {
@@ -1729,6 +2398,7 @@
                     originY: lightboxState.y,
                     moved: false
                 };
+                lightboxState.pressTarget = e.target instanceof Element ? e.target : null;
                 lightboxState.suppressClick = false;
                 try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
                 canvas.classList.add('panning');
@@ -2455,12 +3125,12 @@
 
                 // Pre-process to escape special characters in node labels
                 const processedContent = window.preprocessMermaidCode(content);
-                const cacheKey = 'preview|' + themeName + '|' + processedContent;
+                const cacheKey = 'preview|' + themeName + '|' + presetSignature() + '|' + processedContent;
                 let svg = svgCache.get(cacheKey);
                 const fromCache = svg !== undefined;
                 if (!fromCache) {
                     ensureMermaidConfig('preview', themeName);
-                    svg = await renderMermaidSvg(processedContent);
+                    svg = applyHandDrawnFallback(await renderMermaidSvg(processedContent));
                     svgCache.set(cacheKey, svg);
                     if (isStale(request.renderId)) return reportSuperseded(request);
                 }
@@ -2471,6 +3141,8 @@
                 if (svgElement) {
                     window.wrapDiagramWithToolbar(svgElement, processedContent);
                     applyDiagramLineMap(svgElement, request.lineMap);
+                    // A .mmd document is diagram 0
+                    applyDiagramInspectMap(svgElement, request.inspectMap.filter(item => item && (item.d === 0 || item.d === undefined)));
                 }
                 swapContent(root, 'mermaid-mode', request);
 
@@ -2635,7 +3307,7 @@
                 const line = parseInt(block.getAttribute('data-line'), 10) || 0;
                 const lineEnd = parseInt(block.getAttribute('data-line-end'), 10) || 0;
                 const processedCode = window.preprocessMermaidCode(block.textContent);
-                const cacheKey = 'embedded|' + themeName + '|' + processedCode;
+                const cacheKey = 'embedded|' + themeName + '|' + presetSignature() + '|' + processedCode;
 
                 const placeholder = document.createElement('div');
                 placeholder.className = 'mermaid-pending';
@@ -2654,6 +3326,7 @@
                     theme: themeName,
                     line: line,
                     lineItems: request.lineMap.filter(item => item && item.line > line && (lineEnd === 0 || item.line < lineEnd)),
+                    inspectItems: request.inspectMap.filter(item => item && item.d === i),
                     generation: -1,
                     done: false
                 };
@@ -2680,6 +3353,7 @@
             if (embeddedSvg) {
                 window.wrapDiagramWithToolbar(embeddedSvg, job.processedCode);
                 applyDiagramLineMap(embeddedSvg, job.lineItems);
+                applyDiagramInspectMap(embeddedSvg, job.inspectItems);
             }
             if (div.isConnected) {
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
@@ -2713,7 +3387,7 @@
                     ensureMermaidConfig('embedded', job.theme);
                     const rawSvg = await renderMermaidSvg(job.processedCode);
                     // Fix z-order to ensure text labels appear above lines
-                    svg = window.fixSvgZOrder(rawSvg, job.theme);
+                    svg = applyHandDrawnFallback(window.fixSvgZOrder(rawSvg, job.theme, presetBackground()));
                     svgCache.set(job.cacheKey, svg);
                 }
                 fillDiagram(job, svg);
@@ -2924,7 +3598,8 @@
         };
 
         // Fix SVG z-order to ensure text labels appear above lines
-        window.fixSvgZOrder = function(svgString, theme = 'dark') {
+        // background (optional): edge-label fill, e.g. the preset background; else by theme.
+        window.fixSvgZOrder = function(svgString, theme = 'dark', background = null) {
             try {
                 // Parse the SVG string into a DOM
                 const parser = new DOMParser();
@@ -2937,7 +3612,9 @@
                 }
 
                 // Determine background color based on theme
-                const bgColor = theme === 'light' ? '#ffffff' : '#222222';
+                const bgColor = typeof background === 'string' && HEX_COLOR_PATTERN.test(background)
+                    ? background
+                    : theme === 'light' ? '#ffffff' : '#222222';
 
                 // Step 1: Fix edge label backgrounds
                 svg.querySelectorAll('g.edgeLabel').forEach((edgeLabelGroup) => {
@@ -3097,11 +3774,14 @@
 
         // Render Mermaid for export without affecting the current preview. Runs through the
         // render queue (so it never interleaves with a preview render) and leaves the DOM alone.
-        window.renderMermaidForExport = function (content, theme = 'light') {
+        // cfg (optional): preset config ({theme, themeVariables, look, ...}) for this render only,
+        // e.g. MermaidThemeConfigBuilder.ForExport; omitted/null = no preset (the v1.4 output).
+        window.renderMermaidForExport = function (content, theme = 'light', cfg = null) {
             log('Rendering Mermaid diagram for export...');
             const themeName = (theme || 'light').toLowerCase();
+            const exportPreset = normalizePresetConfig(cfg);
 
-            return enqueueRender(async () => {
+            return enqueueRender(() => withRenderPreset(exportPreset, async () => {
                 try {
                     if (typeof mermaid === 'undefined') {
                         throw new Error('Mermaid library is not available');
@@ -3109,11 +3789,11 @@
                     ensureMermaidConfig('embedded', themeName);
 
                     const processedContent = window.preprocessMermaidCode(content);
-                    const svg = await renderMermaidSvg(processedContent);
+                    const svg = applyHandDrawnFallback(await renderMermaidSvg(processedContent));
 
                     // Fix z-order to ensure text labels appear above lines, and store the
                     // fixed SVG for retrieval
-                    window._exportSvg = window.fixSvgZOrder(svg, themeName);
+                    window._exportSvg = window.fixSvgZOrder(svg, themeName, presetBackground());
 
                     log('Mermaid diagram rendered for export successfully');
                     return svg;
@@ -3122,8 +3802,320 @@
                     window._exportSvg = '';
                     throw error;
                 }
-            });
+            }));
         };
+
+        // ------------------------------------------------------------------
+        // Presentation Mode (F5)
+        // ------------------------------------------------------------------
+        // The host sends the deck from SlideSplitter (PresentationModeController.BuildEnterPayloadJson):
+        // {slides:[{markdown, startLine, title}], startIndex, title, theme, baseFilePath, preset}.
+        // Slides render lazily (current ± 1) through markdown-it and the Mermaid render queue with the
+        // preset config. Inactive slides stay laid out (visibility hidden) so Mermaid can measure.
+        const PRESENTATION_IDLE_MS = 2500;
+        const presentationState = {
+            active: false,
+            token: 0,               // bumped on every enter/exit; stale lazy renders drop out
+            slides: [],             // [{markdown, startLine, title, el, status}]
+            index: 0,
+            title: '',
+            theme: 'dark',
+            baseFilePath: '',
+            preset: undefined,      // undefined = the page's preset (setDiagramThemePreset)
+            idleTimer: 0,
+            savedScroll: null
+        };
+
+        function getPresentationRoot() {
+            return document.getElementById('presentation-root');
+        }
+
+        function installPresentationChrome() {
+            const root = getPresentationRoot();
+            if (!root || root.dataset.installed) return;
+            root.dataset.installed = '1';
+            root.querySelectorAll('button[data-presentation-action]').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    window.presentationStep(button.getAttribute('data-presentation-action') === 'prev' ? -1 : 1);
+                    wakePresentationChrome();
+                });
+            });
+            root.addEventListener('pointermove', wakePresentationChrome, { passive: true });
+            root.addEventListener('pointerdown', wakePresentationChrome, { passive: true });
+            window.addEventListener('resize', () => {
+                if (!presentationState.active) return;
+                presentationState.slides.forEach(slide => { if (slide.status === 'done') fitSlideDiagrams(slide); });
+            });
+        }
+
+        // Chrome (counter, progress) fades to 0.25 after 2.5 s without pointer or key input;
+        // never auto-hidden under prefers-reduced-motion.
+        function wakePresentationChrome() {
+            const root = getPresentationRoot();
+            if (!root) return;
+            root.classList.remove('presentation-idle');
+            if (presentationState.idleTimer) clearTimeout(presentationState.idleTimer);
+            presentationState.idleTimer = 0;
+            if (!presentationState.active || prefersReducedMotion()) return;
+            presentationState.idleTimer = setTimeout(() => {
+                presentationState.idleTimer = 0;
+                if (presentationState.active) root.classList.add('presentation-idle');
+            }, PRESENTATION_IDLE_MS);
+        }
+
+        function postPresentationState() {
+            const slide = presentationState.slides[presentationState.index];
+            postToHost({
+                type: 'presentationState',
+                active: presentationState.active,
+                index: presentationState.index,
+                total: presentationState.slides.length,
+                startLine: slide && slide.startLine > 0 ? slide.startLine : 0
+            });
+        }
+
+        function presetFromPayload(payload) {
+            if (payload.preset && typeof payload.preset === 'object') return normalizePresetConfig(payload.preset);
+            const style = payload.styleSettings;
+            // The spec's styleSettings may carry the preset config; otherwise it is Markdown styling
+            if (style && typeof style === 'object' && (style.themeVariables || style.signature)) return normalizePresetConfig(style);
+            return undefined;
+        }
+
+        // Host entry point. Re-entering while active (external reload) rebuilds and keeps the
+        // requested index, clamped.
+        window.enterPresentation = function (payload) {
+            const p = payload && typeof payload === 'object' ? payload : {};
+            const slides = Array.isArray(p.slides) ? p.slides : [];
+            const root = getPresentationRoot();
+            if (!root) return false;
+            installPresentationChrome();
+            if (isLightboxOpen()) closeDiagramLightbox();
+
+            const wasActive = presentationState.active;
+            if (!wasActive) presentationState.savedScroll = { x: window.scrollX, y: window.scrollY };
+            presentationState.token++;
+            presentationState.active = true;
+            presentationState.title = typeof p.title === 'string' ? p.title : '';
+            presentationState.theme = String(p.theme || currentAppTheme).toLowerCase() === 'light' ? 'light' : 'dark';
+            presentationState.baseFilePath = typeof p.baseFilePath === 'string' ? p.baseFilePath : '';
+            presentationState.preset = presetFromPayload(p);
+            if (p.styleSettings && typeof p.styleSettings === 'object' && !p.styleSettings.themeVariables && !p.styleSettings.signature) {
+                window.updateStyleSettings(p.styleSettings);
+            }
+            applyBodyTheme(presentationState.theme);
+
+            // Slide colours follow the payload preset when it differs from the page preset
+            const preset = presentationState.preset;
+            if (preset && !preset.isDefaultLike) {
+                if (preset.background) root.style.setProperty('--mdd-slide-bg', preset.background);
+                if (preset.foreground) root.style.setProperty('--mdd-slide-fg', preset.foreground);
+            } else {
+                root.style.removeProperty('--mdd-slide-bg');
+                root.style.removeProperty('--mdd-slide-fg');
+            }
+
+            const container = root.querySelector('.presentation-slides');
+            const list = slides.length > 0 ? slides : [{ markdown: '', startLine: 1, title: presentationState.title }];
+            presentationState.slides = list.map((slide, i) => {
+                const section = document.createElement('section');
+                section.className = 'slide';
+                section.setAttribute('aria-roledescription', 'slide');
+                const title = slide && typeof slide.title === 'string' && slide.title ? slide.title : `Slide ${i + 1}`;
+                section.setAttribute('aria-label', `${title} (${i + 1} of ${list.length})`);
+                const body = document.createElement('div');
+                body.className = 'slide-body markdown-body';
+                section.appendChild(body);
+                return {
+                    markdown: slide && typeof slide.markdown === 'string' ? slide.markdown : '',
+                    startLine: slide && Number.isFinite(slide.startLine) ? slide.startLine : 0,
+                    title: title,
+                    el: section,
+                    status: 'pending'
+                };
+            });
+            container.replaceChildren(...presentationState.slides.map(slide => slide.el));
+
+            const start = Number.isFinite(p.startIndex) ? p.startIndex : (wasActive ? presentationState.index : 0);
+            presentationState.index = -1;
+            root.hidden = false;
+            root.setAttribute('aria-hidden', 'false');
+            document.documentElement.classList.add('presentation-active');
+            showPresentationSlide(start, true);
+            wakePresentationChrome();
+            try { root.focus({ preventScroll: true }); } catch (_) { /* not focusable */ }
+            return true;
+        };
+
+        // Host entry point: tears down, restores the preview and its scroll position.
+        window.exitPresentation = function () {
+            const root = getPresentationRoot();
+            if (!presentationState.active || !root) return false;
+            if (isLightboxOpen()) closeDiagramLightbox();
+            const lastIndex = presentationState.index;
+            const lastSlide = presentationState.slides[lastIndex];
+            const total = presentationState.slides.length;
+            presentationState.active = false;
+            presentationState.token++;
+            if (presentationState.idleTimer) clearTimeout(presentationState.idleTimer);
+            presentationState.idleTimer = 0;
+            root.hidden = true;
+            root.setAttribute('aria-hidden', 'true');
+            root.classList.remove('presentation-idle');
+            root.querySelector('.presentation-slides').replaceChildren();
+            document.documentElement.classList.remove('presentation-active');
+            presentationState.slides = [];
+            presentationState.preset = undefined;
+
+            const scroll = presentationState.savedScroll;
+            presentationState.savedScroll = null;
+            if (scroll) {
+                markProgrammaticScroll(400);
+                window.scrollTo(scroll.x, scroll.y);
+            }
+            postToHost({
+                type: 'presentationState',
+                active: false,
+                index: Math.max(0, lastIndex),
+                total: total,
+                startLine: lastSlide && lastSlide.startLine > 0 ? lastSlide.startLine : 0
+            });
+            return true;
+        };
+
+        window.presentationGoTo = function (index) {
+            if (!presentationState.active) return -1;
+            return showPresentationSlide(Number(index) | 0, false);
+        };
+
+        window.presentationStep = function (delta) {
+            if (!presentationState.active) return -1;
+            return showPresentationSlide(presentationState.index + (Number(delta) | 0), false);
+        };
+
+        function showPresentationSlide(index, force) {
+            const total = presentationState.slides.length;
+            if (total === 0) return -1;
+            const next = Math.min(total - 1, Math.max(0, index));
+            if (next === presentationState.index && !force) return next;
+            presentationState.index = next;
+            presentationState.slides.forEach((slide, i) => {
+                const active = i === next;
+                slide.el.classList.toggle('active', active);
+                slide.el.setAttribute('aria-hidden', active ? 'false' : 'true');
+                if (active) slide.el.scrollTop = 0;
+            });
+
+            const root = getPresentationRoot();
+            const counter = root.querySelector('.presentation-counter-text');
+            if (counter) counter.textContent = `${next + 1} / ${total}`;
+            const progress = document.getElementById('presentation-progress');
+            if (progress) {
+                progress.style.width = ((next + 1) / total * 100) + '%';
+                progress.setAttribute('aria-valuemax', String(total));
+                progress.setAttribute('aria-valuenow', String(next + 1));
+            }
+            const prev = root.querySelector('button[data-presentation-action="prev"]');
+            const following = root.querySelector('button[data-presentation-action="next"]');
+            if (prev) prev.disabled = next === 0;
+            if (following) following.disabled = next === total - 1;
+
+            // Current first, then its neighbours
+            [next, next + 1, next - 1].forEach(i => {
+                if (i >= 0 && i < total) schedulePresentationSlide(i);
+            });
+            postPresentationState();
+            return next;
+        }
+
+        function schedulePresentationSlide(index) {
+            const slide = presentationState.slides[index];
+            if (!slide || slide.status !== 'pending') return;
+            slide.status = 'queued';
+            const token = presentationState.token;
+            enqueueRender(() => renderPresentationSlide(slide, token)).catch(error => {
+                logWarn('Slide render failed:', error.message || error);
+            });
+        }
+
+        async function renderPresentationSlide(slide, token) {
+            if (!presentationState.active || presentationState.token !== token) return;
+            slide.status = 'rendering';
+            const body = slide.el.querySelector('.slide-body');
+            const root = document.createElement('div');
+            if (window.md) {
+                root.innerHTML = window.md.render(preprocessMarkdownMath(slide.markdown));
+            } else {
+                const pre = document.createElement('pre');
+                pre.textContent = slide.markdown;
+                root.appendChild(pre);
+            }
+            if (presentationState.baseFilePath) {
+                root.querySelectorAll('img').forEach(img => {
+                    const src = img.getAttribute('src');
+                    const resolved = window.resolveImagePath(src, presentationState.baseFilePath);
+                    if (resolved !== src) img.setAttribute('src', resolved);
+                });
+            }
+
+            const blocks = Array.from(root.querySelectorAll('code.language-mermaid'));
+            if (blocks.length > 0 && typeof mermaid !== 'undefined') {
+                const preset = presentationState.preset;
+                const render = async () => {
+                    for (const block of blocks) {
+                        if (!presentationState.active || presentationState.token !== token) return;
+                        const pre = block.parentElement && block.parentElement.tagName === 'PRE' ? block.parentElement : block;
+                        const holder = document.createElement('div');
+                        holder.className = 'slide-diagram';
+                        const processed = window.preprocessMermaidCode(block.textContent);
+                        const cacheKey = 'embedded|' + presentationState.theme + '|' + presetSignature() + '|' + processed;
+                        try {
+                            let svg = svgCache.get(cacheKey);
+                            if (svg === undefined) {
+                                ensureMermaidConfig('embedded', presentationState.theme);
+                                const rawSvg = await renderMermaidSvg(processed);
+                                svg = applyHandDrawnFallback(window.fixSvgZOrder(rawSvg, presentationState.theme, presetBackground()));
+                                svgCache.set(cacheKey, svg);
+                            }
+                            holder.innerHTML = svg;
+                            const svgElement = holder.querySelector('svg');
+                            if (svgElement) window.wrapDiagramWithToolbar(svgElement, processed);
+                        } catch (error) {
+                            const errorDiv = document.createElement('div');
+                            errorDiv.className = 'error';
+                            errorDiv.textContent = `Mermaid diagram error: ${error.message || error}`;
+                            holder.appendChild(errorDiv);
+                        }
+                        pre.replaceWith(holder);
+                    }
+                };
+                if (preset !== undefined) await withRenderPreset(preset, render);
+                else await render();
+            }
+
+            if (!presentationState.active || presentationState.token !== token) return;
+            body.replaceChildren(...Array.from(root.childNodes));
+            slide.status = 'done';
+            fitSlideDiagrams(slide);
+        }
+
+        // Diagrams take the height left by the slide's other content (headings, text).
+        function fitSlideDiagrams(slide) {
+            const body = slide.el.querySelector('.slide-body');
+            const diagrams = Array.from(body.querySelectorAll('.slide-diagram'));
+            if (diagrams.length === 0) return;
+            let diagramHeight = 0;
+            diagrams.forEach(d => { diagramHeight += d.offsetHeight; });
+            const other = Math.max(0, body.offsetHeight - diagramHeight);
+            slide.el.style.setProperty('--slide-heading-block', Math.round(other / Math.max(1, diagrams.length)) + 'px');
+            body.querySelectorAll('.diagram-wrapper > svg').forEach(svg => {
+                const viewBox = svg.viewBox && svg.viewBox.baseVal;
+                // Small diagrams may grow up to 1.6x their natural width on a slide
+                if (viewBox && viewBox.width > 0) svg.style.maxWidth = Math.round(viewBox.width * 1.6) + 'px';
+            });
+        }
 
         // Start initialization
         init();

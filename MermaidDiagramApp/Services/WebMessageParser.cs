@@ -35,11 +35,28 @@ public static class WebMessageTypes
     public const string PreviewScrollAnchors = "previewScrollAnchors";
 
     /// <summary>
+    /// The user clicked an inspectable diagram element: docId, renderId, diagramIndex, elementId,
+    /// kind, label, line (1-based, may be stale), source ("preview" | "lightbox"), anchor {x,y,width,height}.
+    /// </summary>
+    public const string DiagramElementClick = "diagramElementClick";
+
+    /// <summary>Presentation Mode state: active, index (0-based), total, startLine.</summary>
+    public const string PresentationState = "presentationState";
+
+    /// <summary>Esc in the page while presenting (and the lightbox is closed): index.</summary>
+    public const string PresentationExit = "presentationExit";
+
+    /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.
     /// </summary>
     public const string Legacy = "legacy";
 }
+
+/// <summary>
+/// Where a clicked diagram element sits in the preview, in viewport CSS pixels (= DIPs).
+/// </summary>
+public sealed record InspectAnchor(double X, double Y, double Width, double Height);
 
 /// <summary>
 /// A parsed WebView2 web message. Wraps the JSON object sent by JavaScript and offers
@@ -79,6 +96,43 @@ public sealed class WebMessage
             JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
             _ => null
         };
+    }
+
+    /// <summary>
+    /// <see cref="GetString(string)"/> cut to at most <paramref name="maxLength"/> characters
+    /// (page-supplied ids and labels are capped before they are used or logged).
+    /// </summary>
+    public string? GetString(string name, int maxLength)
+    {
+        var value = GetString(name);
+        if (value == null || maxLength < 0 || value.Length <= maxLength) return value;
+        // Don't split a surrogate pair
+        var length = maxLength > 0 && char.IsHighSurrogate(value[maxLength - 1]) ? maxLength - 1 : maxLength;
+        return value.Substring(0, length);
+    }
+
+    /// <summary>
+    /// Reads <c>{x, y, width, height}</c>. Null unless all four are finite numbers and width /
+    /// height are not negative.
+    /// </summary>
+    public InspectAnchor? GetRect(string name)
+    {
+        if (!TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Object) return null;
+
+        static double? Read(JsonElement obj, string property) =>
+            obj.TryGetProperty(property, out var element)
+            && element.ValueKind == JsonValueKind.Number
+            && element.TryGetDouble(out var number)
+            && double.IsFinite(number)
+                ? number
+                : null;
+
+        var x = Read(value, "x");
+        var y = Read(value, "y");
+        var width = Read(value, "width");
+        var height = Read(value, "height");
+        if (x == null || y == null || width == null || height == null || width < 0 || height < 0) return null;
+        return new InspectAnchor(x.Value, y.Value, width.Value, height.Value);
     }
 
     public bool GetBoolean(string name, bool defaultValue = false)

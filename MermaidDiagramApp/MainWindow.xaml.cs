@@ -27,7 +27,14 @@
 //   MainWindow.AppUpdate.cs     — GitHub release update check (Help > Check for App Updates…)
 //   MainWindow.Snippets.cs      — Mermaid template / custom snippet picker (Ctrl+K), Save Selection as Snippet
 //   MainWindow.GitDiff.cs       — Git status badges in the Files sidebar, Compare with HEAD / Saved File
-//   MainWindow.BatchExport.cs   — File > Batch Export Workspace… (HTML / SVG / PNG / PDF)
+//   MainWindow.BatchExport.cs   — File > Batch Export Workspace… (HTML / SVG / PNG / PDF / slide deck)
+//   MainWindow.TabCommands.cs   — Tab context menu, middle-click close, Reopen Closed Tab (Ctrl+Shift+T)
+//   MainWindow.SplitCompare.cs  — Split Compare (Ctrl+\): another tab or a reference file beside the document
+//   MainWindow.ThemeStudio.cs   — Theme Studio dialog, diagram theme presets, export theme config
+//   MainWindow.Inspector.cs     — Click-to-jump Diagram Inspector popover (rename, click links)
+//   MainWindow.DiagramIndex.cs  — Diagrams sidebar view: every Mermaid diagram in the workspace
+//   MainWindow.Presentation.cs  — Presentation Mode (F5 / Shift+F5): slides on top of Focus Mode
+//   MainWindow.SlideDeckExport.cs — File > Export Slide Deck (HTML)…
 
 using System;
 using System.IO;
@@ -209,6 +216,13 @@ namespace MermaidDiagramApp
             InitializeSession();
             InitializeExportUi();
 
+            // v1.5: diagram theme presets (before the first render), tab commands / Reopen Closed Tab,
+            // Split Compare and the Diagram Inspector toggle
+            InitializeThemeStudio();
+            InitializeTabCommands();
+            InitializeSplitCompare();
+            InitializeInspector();
+
             // Create an initial Untitled tab if none exist
             if (_tabService.Tabs.Count == 0)
             {
@@ -314,6 +328,9 @@ namespace MermaidDiagramApp
             CleanupWorkspace();
             CleanupSynchronizedScrolling();
             CleanupBatchExport();
+            CleanupThemeStudio();
+            CleanupTabCommands();
+            CleanupSplitCompare();
 
             // File watcher and pending reloads
             ShutdownFileWatching();
@@ -352,6 +369,19 @@ namespace MermaidDiagramApp
 
             // Unblock anything still waiting for the window content
             _contentLoadedTcs.TrySetResult();
+        }
+
+        /// <summary>A service from the app's DI container (App.ConfigureServices), or null outside the app.</summary>
+        private static T? ResolveAppService<T>() where T : class
+        {
+            try
+            {
+                return App.Services?.GetService(typeof(T)) as T;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private void CheckForSyntaxIssues(string code)

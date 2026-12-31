@@ -12,6 +12,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using MermaidDiagramApp.Models;
@@ -84,8 +85,9 @@ namespace MermaidDiagramApp
                 var tab = tabs[index];
                 if (!_tabStripItems.TryGetValue(tab.Id, out var item))
                 {
-                    item = new TabStripItem(tab.Id, TabBarGrid.Resources, OnTabStripItemSelected, OnTabStripItemCloseRequested);
+                    item = new TabStripItem(tab.Id, TabBarGrid.Resources, OnTabStripItemSelected, OnTabStripItemCloseRequested, TabContextFlyout);
                     AttachTabDragDrop(item);
+                    AttachTabCommands(item);
                     _tabStripItems[tab.Id] = item;
                     children.Insert(System.Math.Min(index, children.Count), item.Root);
                 }
@@ -583,7 +585,7 @@ namespace MermaidDiagramApp
             private bool? _isActive;
             private ExternalChangeState? _externalChange;
 
-            public TabStripItem(Guid tabId, ResourceDictionary resources, Action<Guid> select, Action<Guid> close)
+            public TabStripItem(Guid tabId, ResourceDictionary resources, Action<Guid> select, Action<Guid> close, FlyoutBase? contextFlyout = null)
             {
                 TabId = tabId;
                 _resources = resources;
@@ -641,11 +643,14 @@ namespace MermaidDiagramApp
                 layout.Children.Add(_dropIndicatorBefore);
                 layout.Children.Add(_dropIndicatorAfter);
 
+                // The shared tab context menu (MainWindow.TabCommands.cs) finds the tab through Tag
                 Root = new Border
                 {
                     Child = layout,
                     MinWidth = TabStripNavigation.MinTabWidth,
-                    MaxWidth = TabStripNavigation.MaxTabWidth
+                    MaxWidth = TabStripNavigation.MaxTabWidth,
+                    Tag = tabId,
+                    ContextFlyout = contextFlyout
                 };
             }
 

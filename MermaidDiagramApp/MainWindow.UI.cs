@@ -189,9 +189,10 @@ namespace MermaidDiagramApp
         }
 
         /// <summary>
-        /// F5 (and the forwarded preview key): same as F11, Focus / Presentation Mode.
+        /// View > Presentation Mode (F5): presents the active document as slides from slide 1
+        /// (MainWindow.Presentation.cs). F11 / View > Focus Mode stays Focus Mode.
         /// </summary>
-        private void PresentationMode_Click(object sender, RoutedEventArgs e) => ToggleFocusMode();
+        private void PresentationMode_Click(object sender, RoutedEventArgs e) => TogglePresentationMode(false);
 
         /// <summary>
         /// Gives the whole editor area to the preview: editor, builder, toolbox and properties
@@ -213,6 +214,9 @@ namespace MermaidDiagramApp
             PropertiesColumn.Width = new GridLength(0);
             PropertiesPanel.Visibility = Visibility.Collapsed;
             PropertiesSplitter.Visibility = Visibility.Collapsed;
+
+            // Split Compare is hidden too; ApplyPanelLayout / UpdateSplitCompareLayout put it back
+            HideSplitCompareColumns();
         }
 
         private void MainWindow_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -222,6 +226,10 @@ namespace MermaidDiagramApp
                 if (_isFullScreen)
                 {
                     ToggleFullScreen_Click(this, new RoutedEventArgs());
+                    e.Handled = true;
+                }
+                else if (TryExitPresentationOnEscape())
+                {
                     e.Handled = true;
                 }
                 else if (TryExitFocusModeOnEscape())
@@ -426,7 +434,14 @@ namespace MermaidDiagramApp
                 return;
             }
 
-            // F11 / F5: Focus / Presentation Mode (handled here so they work while the menu bar is hidden)
+            // F5 / Shift+F5 and slide navigation keys while presenting (MainWindow.Presentation.cs)
+            if (TryHandlePresentationKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // F11: Focus Mode (handled here so it works while the menu bar is hidden)
             if (TryHandleFocusModeKey(e))
             {
                 e.Handled = true;
@@ -447,8 +462,22 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // Ctrl+Shift+T: Reopen Closed Tab (MainWindow.TabCommands.cs)
+            if (TryHandleTabCommandKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Ctrl+\: Split Compare (MainWindow.SplitCompare.cs)
+            if (TryHandleSplitCompareKey(e))
             {
                 e.Handled = true;
                 return;

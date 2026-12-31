@@ -236,6 +236,10 @@ namespace MermaidDiagramApp
 
             // The save may have changed the file's Git status badge (MainWindow.GitDiff.cs)
             RefreshGitStatusSoon(immediate: false);
+
+            // Search and Diagrams sidebar views follow saved files (MainWindow.QuickOpen.cs / DiagramIndex.cs)
+            RerunWorkspaceSearchIfActive();
+            RefreshDiagramIndex();
             await _fileOperationsService.AddRecentFileAsync(filePath);
             PopulateRecentFilesMenu();
             return true;

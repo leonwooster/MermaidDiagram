@@ -61,11 +61,20 @@ namespace MermaidDiagramApp
                 return true;
             }
 
-            _ = RunCliExportAsync(parsed);
+            // --theme: a preset id, short name or display name; omitted = the built-in default (v1.4 output)
+            if (!CliExportOptionsParser.TryResolveTheme(parsed.ThemePreset, Services.GetService<ThemePresetService>() ?? new ThemePresetService(), out var themePreset, out var themeError))
+            {
+                Console.Error.WriteLine(themeError);
+                _logger.Log(LogLevel.Warning, $"Invalid --theme: {themeError}");
+                ExitCli(CliExportOptionsParser.ExitUsageError);
+                return true;
+            }
+
+            _ = RunCliExportAsync(parsed, MermaidThemeConfigBuilder.ForExport(themePreset));
             return true;
         }
 
-        private async Task RunCliExportAsync(CliExportParseResult parsed)
+        private async Task RunCliExportAsync(CliExportParseResult parsed, MermaidThemeConfig theme)
         {
             var exitCode = CliExportOptionsParser.ExitExportFailed;
             Window? hostWindow = null;
@@ -78,11 +87,12 @@ namespace MermaidDiagramApp
 
                 var mermaidScriptPath = BatchExportHost.ResolveMermaidScriptPath(
                     Services.GetService<IMermaidUpdateService>()?.ResolveMermaidScript().ScriptPath);
-                var mermaidScript = request.Format is BatchExportFormat.Html or BatchExportFormat.Pdf
+                var mermaidScript = request.Format is BatchExportFormat.Html or BatchExportFormat.Pdf or BatchExportFormat.Deck
                     ? BatchExportHost.LoadMermaidScript(mermaidScriptPath)
                     : null;
 
-                if (request.Format != BatchExportFormat.Html)
+                // HTML and slide decks are built headlessly (diagrams render on load from the inlined script)
+                if (request.Format is not (BatchExportFormat.Html or BatchExportFormat.Deck))
                 {
                     try
                     {
@@ -104,10 +114,11 @@ namespace MermaidDiagramApp
                 var exporter = BatchExportHost.CreateExporter(sourceFolder => new BatchExportRenderers
                 {
                     MermaidScript = mermaidScript,
+                    Theme = theme,
                     RenderMermaidSvgAsync = renderer == null ? null : renderer.RenderMermaidSvgAsync,
                     RasterizeSvgToPngAsync = renderer == null
                         ? null
-                        : (svg, ct) => diagramExport.RasterizeSvgToPngAsync(svg, DocumentExportService.DefaultPngScale, AppThemeService.LightPreviewBackground),
+                        : (svg, ct) => diagramExport.RasterizeSvgToPngAsync(svg, DocumentExportService.DefaultPngScale, theme.Background),
                     PrintHtmlToPdfAsync = renderer == null
                         ? null
                         : (html, outputPath, ct) => renderer.PrintHtmlToPdfAsync(html, outputPath, sourceFolder, ct)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using MermaidDiagramApp.Models;
 
 namespace MermaidDiagramApp.Services
 {
@@ -19,7 +20,8 @@ namespace MermaidDiagramApp.Services
         string? OutputPath,
         bool DiagramsOnly,
         string? ErrorMessage,
-        int ExitCode)
+        int ExitCode,
+        string? ThemePreset = null)
     {
         public static CliExportParseResult NotExportMode { get; } =
             new(false, false, null, BatchExportFormat.Html, null, false, null, CliExportOptionsParser.ExitSuccess);
@@ -27,14 +29,14 @@ namespace MermaidDiagramApp.Services
         /// <summary>The batch export to run; null unless this is a valid export command.</summary>
         public BatchExportRequest? ToRequest() =>
             IsExportMode && IsValid && InputPath != null
-                ? new BatchExportRequest(InputPath, Format, OutputPath, DiagramsOnly)
+                ? new BatchExportRequest(InputPath, Format, OutputPath, DiagramsOnly, ThemePreset)
                 : null;
     }
 
     /// <summary>
     /// Pure parsing of the headless export switches:
-    /// <c>--export &lt;input.md|input.mmd|folder&gt; --format &lt;html|svg|png|pdf&gt; [--output &lt;path&gt;] [--diagrams-only]</c>,
-    /// with <c>-e</c>/<c>-f</c>/<c>-o</c> aliases and <c>--name=value</c> forms. Paths are resolved
+    /// <c>--export &lt;input.md|input.mmd|folder&gt; --format &lt;html|svg|png|pdf|deck&gt; [--output &lt;path&gt;] [--diagrams-only] [--theme &lt;preset&gt;]</c>,
+    /// with <c>-e</c>/<c>-f</c>/<c>-o</c>/<c>-t</c> aliases and <c>--name=value</c> forms. Paths are resolved
     /// against the given current directory; the file system checks are injectable for tests.
     /// </summary>
     public static class CliExportOptionsParser
@@ -48,16 +50,19 @@ namespace MermaidDiagramApp.Services
         public const int ExitUsageError = 2;
 
         public const string UsageText =
-            "Usage: MermaidDiagramApp.exe --export <input.md|input.mmd|folder> --format <html|svg|png|pdf> [--output <path>] [--diagrams-only]\n" +
+            "Usage: MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck>\n" +
+            "                             [--output <path>] [--diagrams-only] [--theme <preset>]\n" +
             "  -e, --export <path>     Markdown/Mermaid file or workspace folder to export\n" +
-            "  -f, --format <format>   html, svg, png or pdf\n" +
+            "  -f, --format <format>   html, svg, png, pdf or deck (offline HTML slide deck)\n" +
             "  -o, --output <path>     Output folder (or file, for a single document)\n" +
-            "      --diagrams-only     Export only the Mermaid diagrams of Markdown files";
+            "      --diagrams-only     Export only the Mermaid diagrams of Markdown files\n" +
+            "  -t, --theme <preset>    Diagram theme preset: id, short name or display name (default: default)";
 
         private static readonly string[] ExportNames = { "--export", "-e" };
         private static readonly string[] FormatNames = { "--format", "-f" };
         private static readonly string[] OutputNames = { "--output", "-o" };
         private static readonly string[] DiagramsOnlyNames = { "--diagrams-only" };
+        private static readonly string[] ThemeNames = { "--theme", "-t" };
 
         /// <summary>True when the arguments ask for headless export (contain <c>--export</c>/<c>-e</c>).</summary>
         public static bool IsExportInvocation(IReadOnlyList<string>? args, bool skipFirstArgument = false)
@@ -87,6 +92,7 @@ namespace MermaidDiagramApp.Services
             string? input = null;
             string? formatText = null;
             string? output = null;
+            string? theme = null;
             var diagramsOnly = false;
 
             for (var i = skipFirstArgument ? 1 : 0; i < args!.Count; i++)
@@ -116,6 +122,11 @@ namespace MermaidDiagramApp.Services
                 {
                     optionName = "--output";
                     target = ref output;
+                }
+                else if (Matches(arg, ThemeNames, out inline))
+                {
+                    optionName = "--theme";
+                    target = ref theme;
                 }
                 else if (arg.StartsWith('-'))
                 {
@@ -171,15 +182,35 @@ namespace MermaidDiagramApp.Services
             {
                 if (!BatchExportService.TryParseFormat(formatText, out format))
                 {
-                    return Invalid($"Unsupported format '{formatText}'. Use html, svg, png or pdf.");
+                    return Invalid($"Unsupported format '{formatText}'. Use html, svg, png, pdf or deck.");
                 }
             }
             else if (outputPath == null || !BatchExportService.TryParseFormat(Path.GetExtension(outputPath), out format))
             {
-                return Invalid("--format is required (html, svg, png or pdf).");
+                return Invalid("--format is required (html, svg, png, pdf or deck).");
             }
 
-            return new CliExportParseResult(true, true, inputPath, format, outputPath, diagramsOnly, null, ExitSuccess);
+            return new CliExportParseResult(true, true, inputPath, format, outputPath, diagramsOnly, null, ExitSuccess, theme);
+        }
+
+        /// <summary>
+        /// Resolves <c>--theme</c> against the presets (built-in slugs, ids, display names and custom
+        /// presets from <c>themes.json</c>). No value → the built-in default (CLI output stays
+        /// identical to v1.4 and never follows the GUI's active preset). An unknown value gives
+        /// false and the "Unknown theme" message listing what is available (exit code 2).
+        /// </summary>
+        public static bool TryResolveTheme(string? themeValue, ThemePresetService presets, out ThemePreset preset, out string? errorMessage)
+        {
+            if (presets == null) throw new ArgumentNullException(nameof(presets));
+
+            errorMessage = null;
+            preset = ThemePresetService.DefaultPreset;
+            if (string.IsNullOrWhiteSpace(themeValue)) return true;
+            if (presets.TryResolve(themeValue, out preset)) return true;
+
+            preset = ThemePresetService.DefaultPreset;
+            errorMessage = presets.DescribeUnknownTheme(themeValue.Trim());
+            return false;
         }
 
         /// <summary>Exit code for a finished export: 0 when something was exported and nothing failed.</summary>
@@ -226,7 +257,8 @@ namespace MermaidDiagramApp.Services
 
         private static bool IsOptionName(string arg) =>
             Matches(arg, ExportNames, out _) || Matches(arg, FormatNames, out _)
-            || Matches(arg, OutputNames, out _) || Matches(arg, DiagramsOnlyNames, out _);
+            || Matches(arg, OutputNames, out _) || Matches(arg, DiagramsOnlyNames, out _)
+            || Matches(arg, ThemeNames, out _);
 
         private static string? TryResolve(string path, string currentDirectory)
         {

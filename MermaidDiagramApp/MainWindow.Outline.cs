@@ -83,6 +83,9 @@ namespace MermaidDiagramApp
                 // Always rebuild right away when shown; edits made while hidden were not tracked
                 _outlineSnapshot = null;
                 RefreshOutline();
+
+                // The Diagrams view fills itself the first time the sidebar shows it (MainWindow.DiagramIndex.cs)
+                if (_sidebarView == WorkspaceSettingsService.DiagramsView) EnsureDiagramIndexFresh();
             }
             else
             {

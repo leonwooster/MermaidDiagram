@@ -115,7 +115,10 @@ namespace MermaidDiagramApp
         {
             DispatcherQueue.TryEnqueue(() =>
             {
-                if (_isClosed || _themePreference != AppThemePreference.System) return;
+                if (_isClosed) return;
+                // The accent colour (--mdd-accent highlight) follows Windows whatever the theme preference
+                _ = PushHostTokensAsync();
+                if (_themePreference != AppThemePreference.System) return;
                 ApplyTheme(rerenderPreview: true);
             });
         }
@@ -168,7 +171,8 @@ namespace MermaidDiagramApp
             foreach (var dialog in new[]
                      {
                          PngExportDialog, RestartDialog, AboutDialog, ExportProgressDialog,
-                         SnippetPickerDialog, SaveSnippetDialog, GitDiffDialog, BatchExportDialog
+                         SnippetPickerDialog, SaveSnippetDialog, GitDiffDialog, BatchExportDialog,
+                         ThemeStudioDialog
                      })
             {
                 if (dialog != null) dialog.RequestedTheme = elementTheme;
@@ -194,6 +198,7 @@ namespace MermaidDiagramApp
             if (rerenderPreview && wasDark != _isDarkTheme)
             {
                 _ = RerenderPreviewForThemeAsync();
+                ScheduleCompareRender(immediate: true);
             }
         }
 
@@ -246,6 +251,8 @@ namespace MermaidDiagramApp
                 if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
                 var theme = PreviewTheme == ThemeMode.Light ? "light" : "dark";
                 await PreviewBrowser.ExecuteScriptAsync($"window.setAppTheme && window.setAppTheme('{theme}')");
+                // The diagram theme preset's variant follows the app theme (MainWindow.ThemeStudio.cs)
+                await PushDiagramThemePresetAsync(PreviewBrowser, CurrentPreviewThemeConfig);
                 await SaveTabScrollPositionAsync(_tabService.ActiveTab?.Id ?? Guid.Empty);
                 _lastPreviewedCode = null;
                 await UpdatePreview();
@@ -282,6 +289,21 @@ namespace MermaidDiagramApp
             }
         }
 
+        /// <summary>Re-sends the Windows accent colour (--mdd-accent) to the preview after it changed.</summary>
+        private async Task PushHostTokensAsync()
+        {
+            try
+            {
+                if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
+                await PreviewBrowser.ExecuteScriptAsync(
+                    $"window.setHostTokens && window.setHostTokens({System.Text.Json.JsonSerializer.Serialize(new System.Collections.Generic.Dictionary<string, string> { ["accent"] = GetAccentHex() })})");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Accent tokens not applied: {ex.Message}");
+            }
+        }
+
         /// <summary>Called once the renderer page is ready: page palette, zoom and colour scheme.</summary>
         private async Task ApplyPreviewAppearanceAsync()
         {
@@ -291,6 +313,8 @@ namespace MermaidDiagramApp
                 if (PreviewBrowser?.CoreWebView2 == null) return;
                 var theme = PreviewTheme == ThemeMode.Light ? "light" : "dark";
                 await PreviewBrowser.ExecuteScriptAsync($"window.setAppTheme && window.setAppTheme('{theme}')");
+                await PushDiagramThemePresetAsync(PreviewBrowser, CurrentPreviewThemeConfig);
+                await PreviewBrowser.ExecuteScriptAsync($"window.setClickToInspect && window.setClickToInspect({(_isClickToInspectEnabled ? "true" : "false")})");
                 await ApplyPreviewZoomAsync();
             }
             catch (Exception ex)

@@ -260,21 +260,34 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+O` | Open file | Opens the file picker to load a diagram or document |
 | `Ctrl+N` | New file | Creates a new blank diagram |
 | `Ctrl+P` | Quick Open | Fuzzy-find a file in the open folder or an open tab |
-| `Ctrl+Shift+F` | Search in Workspace | Full-text search across the open folder (and open files) |
+| `Ctrl+Shift+F` | Search in Workspace | Opens the sidebar **Search** view and focuses the search box (see section 15) |
+| `Alt+C` / `Alt+W` / `Alt+R` | Match case / Whole word / Regex | Toggle the search options while the sidebar search box has focus |
 | `Ctrl+K` | Insert Mermaid Template / Snippet | Opens the template and snippet picker (see section 14) |
-| `F11` or `F5` | Focus / Presentation Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
-| `Escape` | Exit Focus Mode / full-screen preview | Leaves Focus Mode (when no dialog, Quick Open or Find bar is open) or the full-screen preview |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab | Cycles through the open tabs |
+| `Ctrl+Shift+T` | Reopen Closed Tab | Reopens the most recently closed file at its old position |
+| `Ctrl+\` | Split Compare | Shows or hides the compare pane next to the preview |
+| `F11` | Focus Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
+| `F5` | Presentation Mode | Presents the active document as slides from slide 1; press again or `Escape` to stop (in 1.3.0 and 1.4.0 `F5` was a Focus Mode alias) |
+| `Shift+F5` | Present from Current Slide | Starts the presentation at the slide that contains the cursor line |
+| `→` `↓` `PgDn` `Space` `Enter` | Next slide | While presenting |
+| `←` `↑` `PgUp` `Shift+Space` `Backspace` | Previous slide | While presenting |
+| `Home` / `End` | First / last slide | While presenting |
+| `Escape` | Exit Presentation / Focus Mode / full-screen preview | Closes the lightbox first if it is open, then leaves Presentation Mode, Focus Mode (when no dialog, Quick Open or Find bar is open) or the full-screen preview |
 | `F7` | Check & Fix Mermaid Syntax | Opens the syntax checker dialog (Mermaid files only) |
 | `Ctrl+F11` | Full-screen preview | Preview fills the window (menu bar hidden), without going full screen |
 | `Ctrl+F5` | Refresh preview | Forces the preview panel to re-render |
 
 ### Understanding F11 vs Ctrl+F11
 
-**F11 (Focus / Presentation Mode)** switches the window to full screen and hides the menu bar,
+**F11 (Focus Mode)** switches the window to full screen and hides the menu bar,
 toolbar, tab bar, sidebar and status bar so the rendered document fills the screen. Press `F11`
-(or `F5`) again, or `Escape`, to get back exactly the window size, panels and sidebar you had.
-If Windows intercepts F11 on your keyboard (for example as a media key), use `F5` or
-**View > Focus / Presentation Mode**.
+again, or `Escape`, to get back exactly the window size, panels and sidebar you had.
+If Windows intercepts F11 on your keyboard (for example as a media key), use
+**View > Focus Mode**.
+
+**F5 (Presentation Mode)** is new in 1.5.0: it shows the document as slides instead of one long
+page (see "Presentation Mode and Slide Decks" in section 15). Before 1.5.0, `F5` was a second key
+for Focus Mode.
 
 **Ctrl+F11 (Full-screen preview)** keeps the normal window but gives the whole editor area to the
 preview and hides the menu bar. Press `Ctrl+F11` or `Escape` to return.
@@ -472,7 +485,7 @@ Click **Export** to start. A progress bar shows each file; **Cancel** stops afte
 The same export runs without a window from a terminal or a CI job:
 
 ```powershell
-MermaidDiagramApp.exe --export <file.md | file.mmd | folder> --format <html|svg|png|pdf> [--output <path>] [--diagrams-only]
+MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck> [--output <path>] [--diagrams-only] [--theme <preset>]
 
 # Examples
 MermaidDiagramApp.exe --export .\docs --format html --output .\docs\site
@@ -490,3 +503,213 @@ MermaidDiagramApp.exe -e .\design.md -f pdf -o .\design.pdf
 * The app is a Windows GUI program, so shells don't wait for it by default. Use
   `start /wait MermaidDiagramApp.exe --export …` in `cmd`, or in PowerShell
   `$p = Start-Process MermaidDiagramApp.exe -ArgumentList '--export','docs','--format','html' -Wait -PassThru; $p.ExitCode`.
+
+## 15. New in Version 1.5.0
+
+Version 1.5.0 adds five features: tab commands and Split Compare, Theme Studio with diagram theme
+presets, the Diagram Inspector, the Search and Diagrams sidebar views, and Presentation Mode with
+HTML slide deck export. Everything from earlier versions keeps working; the only changed keys are
+`F5` (now Presentation Mode instead of a Focus Mode alias) and `Ctrl+Shift+F` (now opens the
+sidebar Search view instead of an overlay).
+
+### Tabs
+
+Right-click a tab (or press `Shift+F10` / the Menu key on a focused tab) for its context menu:
+
+| Item | What it does |
+|------|--------------|
+| **Close** | Closes the tab (asks to save unsaved changes) |
+| **Close Others** | Closes every other tab, right to left. If you click **Cancel** on a save prompt, the remaining tabs stay open |
+| **Close Tabs to the Right** | Closes the tabs after this one, same rules |
+| **Reopen Closed Tab** | Same as `Ctrl+Shift+T` |
+| **Compare with Active Tab** | Opens Split Compare with this tab beside the active one (not shown on the active tab) |
+| **Copy Path** | Copies the file's full path (not shown for Untitled tabs) |
+| **Reveal in File Explorer** | Shows the file in File Explorer (not shown for Untitled tabs) |
+
+A **middle-click** on a tab closes it.
+
+**Reopen Closed Tab** (`Ctrl+Shift+T`, or **File > Reopen Closed Tab**) brings back the most recently
+closed file at its old position with its scroll positions. The app remembers the last 20 closed
+files (the newest 10 are kept across launches in `Data\session.json`). Only saved files can be
+reopened, not Untitled tabs. If a file has been deleted or moved since, it is skipped with a note
+in the status bar; if it is already open, its tab is activated.
+
+### Split Compare
+
+**View > Split Compare** (`Ctrl+\`), or **Compare with Active Tab** in a tab's context menu, adds a
+read-only compare pane to the right of the preview:
+
+* The **target** list shows every open tab except the active one, plus **Open reference file…** to
+  pick a file that is not open (reference files are not added as tabs; up to 5 MB).
+* **Preview** shows the target rendered with the current theme and preset; **Source** shows its text.
+  Unsaved edits in the compared tab are shown too.
+* **Swap** makes the compared tab the active tab (and the previous active tab becomes the target).
+* When you switch to the compared tab, the pane swaps to show your previous tab. When the compared
+  tab is closed, the pane shows an empty state; it never closes on its own.
+* Drag the splitter to resize; the width is remembered in the session, and the pane comes back
+  on the next launch if it was open.
+* Close it with `Ctrl+\` again or the **✕** button. It is hidden in Focus Mode and Presentation
+  Mode, and unavailable while the Diagram Builder is open.
+
+The editor and the compare pane do not scroll together.
+
+### Theme Studio and Theme Presets
+
+A **theme preset** sets the colours, font and look of every Mermaid diagram. It is independent of
+the app theme (System / Light / Dark): a *paired* preset has a light and a dark palette and follows
+the app theme, while a *light only* or *dark only* preset always uses one palette.
+
+**View > Theme** lists the presets below the System / Light / Dark items; pick one to apply it
+at once. The built-in presets are:
+
+| Preset | Look |
+|--------|------|
+| **Default (Light / Dark)** | Mermaid's standard look, exactly as in earlier versions |
+| **Slate Editorial** | Muted blue-grey, serif font |
+| **Forest Sketch** | Greens and earth tones, **hand-drawn** sketch look |
+| **Midnight Neon** | Dark only: near-black with cyan and magenta lines |
+| **Warm Paper** | Light only: cream background, sepia lines |
+| **High Contrast** | Pure black and white |
+
+**View > Theme > Theme Studio…** opens the editor:
+
+* The list on the left shows the built-in and your custom presets. **Duplicate** copies a preset so
+  you can change it; **Delete** removes a custom preset.
+* Edit the **Name**, **Mode** (Paired / Light only / Dark only), **Font**, the five palette colours
+  (**Primary**, **Secondary**, **Tertiary**, **Line**, **Background**) and the **Hand-drawn sketch**
+  switch. For a paired preset, the Light / Dark switch selects which palette you edit.
+* The **live preview** renders a sample flowchart, sequence, state or class diagram exactly as it
+  will look.
+* Built-in presets can't be changed directly: editing one creates a draft that you keep with
+  **Save as Custom Preset**. **Reset to Default** goes back to the Default preset.
+* **Apply** uses the selected preset everywhere; **Cancel** discards unsaved edits.
+
+Custom presets are saved in `Data\themes.json` (up to 50); the chosen preset is remembered as
+`Appearance.ThemePreset` in `Data\settings.json`. If `themes.json` is damaged, it is renamed to
+`themes.json.corrupt` and the built-in presets are used.
+
+The active preset applies to the preview, the diagram lightbox, Split Compare and **all exports**
+(PDF, standalone HTML, SVG, PNG, Copy PNG / SVG, Batch Export and slide decks). Exports use the
+light palette unless the preset is dark only, so printed output stays readable.
+
+### Diagram Inspector
+
+Click an element of a rendered diagram — a node, subgraph title, participant or actor, state or
+class — in the preview or in the lightbox:
+
+1. The editor jumps to the element's line and **selects its label**.
+2. The element stays outlined in the preview.
+3. The **Inspect / Quick Edit** popover opens next to the element.
+
+In the popover you can:
+
+* **Rename the label.** Type the new label and press `Enter` or click **Apply**. The source is
+  edited in place (quotes are added when the label needs them) as one undo step. Empty labels and
+  line breaks are not allowed (use `<br/>` for a line break).
+* **Set or remove a click link** (flowchart nodes and class diagrams only). Enter a URL and an
+  optional tooltip; this writes a `click <id> href "URL" "Tooltip"` line in the same diagram.
+  Clearing the URL and clicking **Apply** removes the link. Allowed links are `http`, `https`,
+  `mailto` and relative paths; `javascript:`, `data:`, `vbscript:` and `file:` links are rejected.
+* Click **Line N** or **Go to source** to close the popover and continue in the editor.
+
+If you typed in the editor after the click, the edit is refused with "The source changed. Click
+the element again." Clicking empty diagram space still opens the lightbox, and diagram types the
+inspector doesn't know (Gantt, pie, …) behave as before.
+
+To get the previous click behaviour back, turn off **View > Click to Inspect Diagram Elements**
+(on by default). The inspector is off during a presentation, and clicks in the Split Compare pane
+are ignored.
+
+### Workspace Search and Diagrams Sidebar Views
+
+The sidebar now has four views, switched with the icon tabs in its header or
+**View > Sidebar View**: **Files | Search | Diagrams | Outline**. The last view used is remembered.
+
+**Search** (`Ctrl+Shift+F`, or **Edit > Search in Workspace…**) opens the sidebar if needed, shows
+the Search view and focuses the search box (a single-line editor selection is used as the query).
+
+* Toggle **Match case** (`Aa`, `Alt+C`), **Whole word** (`ab`, `Alt+W`) and **Regex** (`.*`, `Alt+R`)
+  next to the box. The toggles are remembered.
+* Results are **grouped by file**, with a match count per file; collapse or expand a group with its
+  chevron or `Left` / `Right`. Each match row shows the line number and the excerpt with the match
+  highlighted.
+* Click a match or press `Enter` to open the file at that line with the match selected. `Esc`
+  clears the box (or returns to the editor when it is empty).
+* The summary shows e.g. "37 matches in 9 files". Up to 500 results are listed; files over 2 MB are
+  skipped. An invalid regular expression is reported in the summary.
+* Without an open folder, the search covers the open tabs. Unsaved text in open tabs is searched
+  instead of the file on disk.
+
+**Diagrams** lists every Mermaid diagram in the open folder: the ```` ```mermaid ```` (or `~~~mermaid`)
+blocks of Markdown files and every `.mmd` / `.mermaid` file.
+
+* Each row shows a **type badge** (flowchart, sequence, class, state, er, gantt, …), the diagram's
+  **title** (its front-matter or `title` line, else the nearest heading, else "file #n") and
+  `relative/path.md:line`.
+* Narrow the list with the **filter** box (matches title, heading, type and path) and the **type**
+  list ("All types", "flowchart (12)", …).
+* Click a diagram or press `Enter` to open the file at the diagram.
+* The index updates when the folder is refreshed and when files are saved or changed on disk.
+
+### Presentation Mode and Slide Decks
+
+**Presentation Mode** shows the active document as full-screen slides:
+
+* Start it with `F5` or **View > Presentation Mode** (from the first slide), or with `Shift+F5` /
+  **View > Present from Current Slide** (from the slide that contains the cursor line).
+* Navigate with `→` `↓` `PgDn` `Space` `Enter` (next), `←` `↑` `PgUp` `Shift+Space` `Backspace`
+  (previous) and `Home` / `End` (first / last), or the small ‹ › buttons next to the slide counter.
+  A progress bar runs along the bottom.
+* Click a diagram on a slide to open it in the lightbox for panning and zooming; `Esc` closes the
+  lightbox first.
+* `Esc` or `F5` ends the presentation, restores your window layout and moves the editor to the
+  slide you were on.
+
+The slides use the active theme preset. **Focus Mode** (`F11`, **View > Focus Mode**) is still
+available for reading the whole document full screen.
+
+**How a document is split into slides:**
+
+1. **`---` separators.** A line of three or more dashes after a blank line starts a new slide.
+   Dashes inside code fences don't count, and a `---` directly under a line of text is a Markdown
+   heading underline, not a separator. A front-matter block at the top is never a separator (its
+   `title:` becomes the deck title).
+2. Without separators, **one slide per Mermaid diagram**, together with its heading and the text
+   between that heading and the diagram. Text before the first diagram becomes a title slide, and
+   text after the last one a final slide.
+3. Without separators or diagrams, a new slide at each **H1 / H2 heading**.
+4. Otherwise (including a `.mmd` file) the whole document is **one slide**.
+
+**Export Slide Deck (HTML)** writes the slides to a single offline HTML file (`{name}.deck.html`)
+that you can present in any browser:
+
+* **File > Export Slide Deck (HTML)…**, or **Slide Deck (HTML)…** in the toolbar **Export** menu.
+* In **File > Batch Export Workspace…**, choose the **Slide deck** format (one deck per Markdown
+  file) and pick a **Diagram theme** (defaults to the active preset). **Export Mermaid diagrams only**
+  makes one slide per diagram with its heading.
+* From the command line: `--format deck`, optionally with `--theme` (see below).
+
+In the deck, use the same keys as in Presentation Mode, click the left or right edge of the page
+to go back or forward, or open `deck.html#/3` to start at slide 3. Printing the deck prints
+**one slide per page**. The file has no external links or downloads.
+
+### Command-Line Export: Slide Decks and Themes
+
+The `--export` command line from section 14 gains the `deck` format and a `--theme` option:
+
+```powershell
+MermaidDiagramApp.exe --export <file|folder> --format <html|svg|png|pdf|deck> [--output <path>] [--diagrams-only] [--theme <preset>]
+
+# Examples
+MermaidDiagramApp.exe --export docs --format deck --theme forest-sketch --output out
+MermaidDiagramApp.exe -e .\design.md -f pdf -t "High Contrast" -o .\design.pdf
+```
+
+* `-t` / `--theme` accepts a preset id (`builtin-forest-sketch`), its short name (`forest-sketch`)
+  or its display name (`Forest Sketch`), case-insensitive. Built-in short names: `default`,
+  `slate-editorial`, `forest-sketch`, `midnight-neon`, `warm-paper`, `high-contrast`. Custom presets
+  from `Data\themes.json` can be used too.
+* An unknown theme stops with exit code `2` and lists the available themes.
+* Without `--theme`, the Default preset is used and the output is identical to 1.4.0; the command
+  line does not follow the preset chosen in the app.
+* `--format deck` writes `{stem}.deck.html` for each file and, like HTML, does not need WebView2.
