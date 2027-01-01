@@ -197,7 +197,7 @@ namespace MermaidDiagramApp.Services
         public const string NewDocumentExtension = ".mmd";
 
         /// <summary>Host services plugins may call through <c>host.invoke</c> in v1.9.</summary>
-        public static IReadOnlyCollection<string> DefaultServices { get; } = new[] { "drawio" };
+        public static IReadOnlyCollection<string> DefaultServices { get; } = new[] { "drawio", "plantuml" };
 
         private static readonly Regex ContributionIdPattern = new(@"^[a-z0-9][a-z0-9-]{0,39}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         private static readonly Regex IconNamePattern = new(@"^[a-z0-9][a-z0-9-]{0,63}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));

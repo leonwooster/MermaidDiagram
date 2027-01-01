@@ -31,7 +31,8 @@ The app only connects to a service when you use a feature that needs it:
 |---|---|---|
 | App update check (Standalone edition only; not in the Store edition) | `api.github.com` | A request for the latest release information. No personal data |
 | Mermaid.js update check (Standalone edition only) | `registry.npmjs.org`, `cdn.jsdelivr.net` | A request for the latest Mermaid version and, if you accept, its download. No personal data |
-| AI Copilot (only after you configure a provider) | The provider you choose: OpenAI, Anthropic, Google Gemini, or an Ollama server you run (local or on your network) | Your prompt and the diagram or text you ask about, with your API key |
+| AI Copilot (only after you configure a provider) | The provider you choose: OpenAI, Anthropic, Google Gemini, or an Ollama or LM Studio server you run (local or on your network) | Your prompt and the diagram or text you ask about, with your API key (LM Studio and Ollama get no key). The **Offline (built-in rules)** provider sends nothing anywhere |
+| Plugin Marketplace (only when you open or refresh the Marketplace tab, or install/update a plugin) | `raw.githubusercontent.com`, `github.com` and GitHub's release download hosts | A request for the plugin catalog (cached for 24 h in `marketplace-cache.json`) and, when you choose Install or Update in the Standalone edition, the plugin's `.zip`. No personal data. Never at startup |
 | Publish & Sync (only after you configure a target) | Confluence, GitHub or Notion, as configured | The diagram you publish (source and rendered image) with your token |
 | LAN Co-Edit (only while you host or join) | Other computers on your network (or only this computer) | The shared document and cursor positions, to the peers in the session |
 | Open in draw.io (web) | Your browser opens `app.diagrams.net` | The diagram, inside the URL fragment (`#R…`), which browsers don't send to the server; draw.io's own privacy policy applies in the browser |
@@ -47,6 +48,8 @@ Each provider's or service's own privacy policy applies to data you send to it.
   the permissions you grant. Network access, if granted, goes through the app, which blocks local-network and
   loopback addresses.
 - The bundled draw.io plugin converts diagrams locally; it doesn't send anything anywhere.
+- The bundled PlantUML Interop and Cloud Architecture Icons plugins work entirely offline; the PlantUML converter runs
+  inside the app and never reads files or contacts a server.
 
 ## Children
 

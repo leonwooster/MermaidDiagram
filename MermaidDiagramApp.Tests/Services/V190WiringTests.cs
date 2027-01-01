@@ -991,15 +991,8 @@ public class V190WiringTests
     [Fact]
     public void V1_VersionIs190_Everywhere()
     {
-        var project = File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj"));
-        Assert.Contains("<Version>1.9.0</Version>", project);
-        Assert.Contains("<AssemblyVersion>1.9.0.0</AssemblyVersion>", project);
-        Assert.Contains("<FileVersion>1.9.0.0</FileVersion>", project);
-        Assert.Matches(new Regex(@"<Identity\b[^>]*Version=""1\.9\.0\.0"""), File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
-        Assert.Contains("#define MyAppVersion \"1.9.0\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
-        Assert.Equal("1.9.0", AppUpdateService.FallbackCurrentVersion);
-        Assert.Contains("private const string DefaultAppVersion = \"1.9.0\";", Service("CommentableHtmlSnapshotService.cs"));
-
+        // v2.0: the exact-version asserts moved to V200WiringTests.V1 and VersionConsistencyTests;
+        // the 1.9.0 release history must stay documented.
         Assert.Contains("What's new in 1.9.0", File.ReadAllText(FindRepoFile(string.Empty, "readme.md")));
         var guide = File.ReadAllText(FindRepoFile("docs", "USER_GUIDE.md"));
         foreach (var literal in new[]

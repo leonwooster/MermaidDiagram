@@ -35,8 +35,16 @@ internal sealed class DependencyModel
 }
 
 /// <summary>
+/// v2.0: the <c>compilerOptions.paths</c> of one tsconfig/jsconfig. <paramref name="Directory"/> is the
+/// config's root-relative folder; <paramref name="BaseDirectory"/> is where targets are resolved from
+/// (<c>baseUrl</c>, else the config's folder). Patterns are exact or contain a single <c>*</c>.
+/// </summary>
+internal sealed record TsPathConfig(string Directory, string BaseDirectory, IReadOnlyList<(string Pattern, IReadOnlyList<string> Targets)> Paths);
+
+/// <summary>
 /// Import extraction (C# usings, ES/CommonJS imports, Python imports) on blanked text, and
-/// resolution against the scanned files. Only literal specifiers count; tsconfig paths are not resolved.
+/// resolution against the scanned files. Only literal specifiers count; v2.0 resolves tsconfig paths
+/// (exact and single-<c>*</c> patterns) and keeps <see cref="PathAliasWarning"/> when some stay unresolved.
 /// </summary>
 internal static class CodebaseImportParsers
 {
@@ -168,7 +176,12 @@ internal static class CodebaseImportParsers
         if (!IsRelativeSpecifier(specifier)) return null;
         var combined = CombineRelative(DirectoryOf(fromFile), specifier);
         if (combined == null) return null;
+        return ResolveScriptPath(combined, files);
+    }
 
+    /// <summary>A root-relative module path → the scanned script file it names (extensions, .js→.ts swaps, index files).</summary>
+    private static string? ResolveScriptPath(string combined, ISet<string> files)
+    {
         var candidates = new List<string> { combined };
         candidates.AddRange(ScriptExtensions.Select(ext => combined + ext));
         // TS ESM style: import './a.js' resolves to a.ts.
@@ -180,6 +193,129 @@ internal static class CodebaseImportParsers
 
         candidates.AddRange(ScriptExtensions.Select(ext => (combined.Length == 0 ? "index" : combined + "/index") + ext));
         return candidates.FirstOrDefault(c => files.Contains(c) && CodebaseSourceFile.Classify(c) == CodebaseSourceKind.JavaScript);
+    }
+
+    /// <summary>
+    /// v2.0: reads <c>compilerOptions.baseUrl</c> / <c>compilerOptions.paths</c> from a tsconfig (JSON with
+    /// comments and trailing commas). Null when there are no usable paths or the file can't be read.
+    /// </summary>
+    public static TsPathConfig? ParseTsConfigPaths(string? text, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2_000_000) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(text, new System.Text.Json.JsonDocumentOptions
+            {
+                CommentHandling = System.Text.Json.JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+                MaxDepth = 64
+            });
+            if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("compilerOptions", out var compilerOptions)
+                || compilerOptions.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !compilerOptions.TryGetProperty("paths", out var paths)
+                || paths.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var directory = DirectoryOf((relativePath ?? string.Empty).Replace('\\', '/'));
+            var baseDirectory = directory;
+            if (compilerOptions.TryGetProperty("baseUrl", out var baseUrl) && baseUrl.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var resolved = CombineRelative(directory, baseUrl.GetString() ?? ".");
+                if (resolved == null) return null;
+                baseDirectory = resolved;
+            }
+
+            var list = new List<(string, IReadOnlyList<string>)>();
+            foreach (var property in paths.EnumerateObject())
+            {
+                if (list.Count >= 200) break;
+                var pattern = property.Name;
+                if (pattern.Length == 0 || pattern.Count(c => c == '*') > 1 || property.Value.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                var targets = property.Value.EnumerateArray()
+                    .Where(t => t.ValueKind == System.Text.Json.JsonValueKind.String)
+                    .Select(t => (t.GetString() ?? string.Empty).Replace('\\', '/'))
+                    .Where(t => t.Length > 0 && t.Count(c => c == '*') <= 1 && !t.StartsWith("/", StringComparison.Ordinal))
+                    .Take(20)
+                    .ToList();
+                if (targets.Count > 0) list.Add((pattern, targets));
+            }
+
+            return list.Count == 0 ? null : new TsPathConfig(directory, baseDirectory, list);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// v2.0: resolves a bare specifier through <paramref name="config"/>'s paths: an exact pattern
+    /// first, then the single-<c>*</c> pattern with the longest prefix; each target is tried in order.
+    /// <paramref name="matched"/> is true when a pattern matched (even if no file was found).
+    /// </summary>
+    public static string? ResolvePathAlias(string specifier, TsPathConfig? config, ISet<string> files, out bool matched)
+    {
+        matched = false;
+        if (config == null || string.IsNullOrEmpty(specifier) || IsRelativeSpecifier(specifier)) return null;
+
+        (string Pattern, IReadOnlyList<string> Targets, string Capture)? best = null;
+        foreach (var (pattern, targets) in config.Paths)
+        {
+            var star = pattern.IndexOf('*');
+            if (star < 0)
+            {
+                if (pattern == specifier)
+                {
+                    best = (pattern, targets, string.Empty);
+                    break;
+                }
+
+                continue;
+            }
+
+            var prefix = pattern.Substring(0, star);
+            var suffix = pattern.Substring(star + 1);
+            if (specifier.Length < prefix.Length + suffix.Length || !specifier.StartsWith(prefix, StringComparison.Ordinal)
+                || !specifier.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (best == null || (best.Value.Pattern.Contains('*') && prefix.Length > best.Value.Pattern.IndexOf('*')))
+            {
+                best = (pattern, targets, specifier.Substring(prefix.Length, specifier.Length - prefix.Length - suffix.Length));
+            }
+        }
+
+        if (best == null) return null;
+        matched = true;
+        foreach (var target in best.Value.Targets)
+        {
+            var substituted = target.Contains('*') ? target.Replace("*", best.Value.Capture) : target;
+            var combined = CombineRelative(config.BaseDirectory, substituted);
+            if (combined == null) continue;
+            var resolved = ResolveScriptPath(combined, files);
+            if (resolved != null) return resolved;
+        }
+
+        return null;
+    }
+
+    /// <summary>The tsconfig with paths in the nearest folder at or above <paramref name="fromFile"/>'s.</summary>
+    private static TsPathConfig? NearestPathConfig(string fromFile, IReadOnlyList<TsPathConfig> configs)
+    {
+        TsPathConfig? best = null;
+        var directory = DirectoryOf(fromFile);
+        foreach (var config in configs)
+        {
+            var applies = config.Directory.Length == 0 || directory == config.Directory || directory.StartsWith(config.Directory + "/", StringComparison.Ordinal);
+            if (applies && (best == null || config.Directory.Length > best.Directory.Length)) best = config;
+        }
+
+        return best;
     }
 
     public static bool IsRelativeSpecifier(string specifier) =>
@@ -316,6 +452,8 @@ internal static class CodebaseImportParsers
 
         // JS/TS: file → file.
         var sawUnresolvedAlias = false;
+        var pathConfigs = list.Where(s => s.Kind == CodebaseSourceKind.TsConfig && s.PathConfig != null).Select(s => s.PathConfig!).ToList();
+        var resolvedViaPaths = 0;
         foreach (var source in list.Where(s => s.Kind == CodebaseSourceKind.JavaScript && s.Imports != null))
         {
             var from = FileNode(source.RelativePath);
@@ -328,6 +466,19 @@ internal static class CodebaseImportParsers
                     continue;
                 }
 
+                if (pathConfigs.Count > 0)
+                {
+                    var aliased = ResolvePathAlias(specifier, NearestPathConfig(source.RelativePath, pathConfigs), fileSet, out var aliasMatched);
+                    if (aliased != null)
+                    {
+                        resolvedViaPaths++;
+                        AddEdge(from, FileNode(aliased));
+                        continue;
+                    }
+
+                    if (aliasMatched) sawUnresolvedAlias = true;
+                }
+
                 var package = PackageName(specifier);
                 if (package == null) continue;
                 if (package.StartsWith("@/", StringComparison.Ordinal) || package == "@" || package.StartsWith("~", StringComparison.Ordinal) || package.StartsWith("#", StringComparison.Ordinal)) sawUnresolvedAlias = true;
@@ -335,7 +486,8 @@ internal static class CodebaseImportParsers
             }
         }
 
-        if (list.Any(s => s.DeclaresPathAliases) || sawUnresolvedAlias) model.Warnings.Add(PathAliasWarning);
+        // v2.0: the warning stays while any alias import is unresolved, or paths are declared but none resolved.
+        if ((list.Any(s => s.DeclaresPathAliases) && resolvedViaPaths == 0) || sawUnresolvedAlias) model.Warnings.Add(PathAliasWarning);
 
         // Python: file → file.
         var pythonSources = list.Where(s => s.Kind == CodebaseSourceKind.Python && s.Imports != null).ToList();

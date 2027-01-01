@@ -86,7 +86,73 @@ namespace MermaidDiagramApp.Services
                 AiCopilotMode.Refactor => "Task: change the diagram as asked. Keep every node id that still exists, keep comments, keep the diagram type unless asked. After the code block, add at most 5 bullets describing what changed.",
                 _ => "Task: fix the Mermaid syntax error. Fix only what is needed for it to parse. Keep ids, labels and layout. After the code block, add one or two sentences explaining the fix.",
             });
+            builder.Append('\n').Append(ModeMarker(mode));
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// The mode marker line appended to every system prompt (v2.0), e.g. <c>[mdd-mode:generate]</c>.
+        /// The Offline provider reads it to pick its rule set; cloud models ignore it.
+        /// </summary>
+        public static string ModeMarker(AiCopilotMode mode) => mode switch
+        {
+            AiCopilotMode.Generate => "[mdd-mode:generate]",
+            AiCopilotMode.Explain => "[mdd-mode:explain]",
+            AiCopilotMode.Refactor => "[mdd-mode:refactor]",
+            _ => "[mdd-mode:fix]",
+        };
+
+        /// <summary>Reads the mode marker back from a system prompt (the last marker wins); null when there is none.</summary>
+        public static AiCopilotMode? ParseModeMarker(string? systemPrompt)
+        {
+            if (string.IsNullOrEmpty(systemPrompt)) return null;
+            AiCopilotMode? found = null;
+            var best = -1;
+            foreach (var mode in new[] { AiCopilotMode.Generate, AiCopilotMode.Explain, AiCopilotMode.Refactor, AiCopilotMode.FixError })
+            {
+                var index = systemPrompt.LastIndexOf(ModeMarker(mode), StringComparison.Ordinal);
+                if (index > best)
+                {
+                    best = index;
+                    found = mode;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>Instruction for "Clean up layout" (spec §3.6).</summary>
+        public const string CleanLayoutInstruction = "Improve readability: order declarations top-to-bottom by flow, group related nodes into subgraphs, keep every id and label; change nothing semantic.";
+
+        /// <summary>Instruction for the left-to-right preset.</summary>
+        public const string LeftToRightInstruction = "Change the layout direction to left-to-right (LR); keep every id, label and edge.";
+
+        /// <summary>Instruction for the group-into-subgraphs preset.</summary>
+        public const string GroupSubgraphsInstruction = "Group related nodes into subgraphs by their shared label prefix; keep every id, label and edge.";
+
+        /// <summary>Instruction for the readable-ids preset.</summary>
+        public const string ReadableIdsInstruction = "Rename node ids to readable ids derived from their labels; update every reference and keep every label.";
+
+        /// <summary>The preset instruction (null for <see cref="AiRefactorPreset.Free"/> or an undefined value).</summary>
+        public static string? GetRefactorPresetInstruction(AiRefactorPreset preset) => preset switch
+        {
+            AiRefactorPreset.CleanLayout => CleanLayoutInstruction,
+            AiRefactorPreset.LeftToRight => LeftToRightInstruction,
+            AiRefactorPreset.GroupSubgraphs => GroupSubgraphsInstruction,
+            AiRefactorPreset.ReadableIds => ReadableIdsInstruction,
+            _ => null,
+        };
+
+        /// <summary>
+        /// The Refactor instruction for <paramref name="preset"/> plus the user's extra text (either may be
+        /// blank). Free → the user text alone.
+        /// </summary>
+        public static string ComposeRefactorInstruction(AiRefactorPreset preset, string? userInstruction)
+        {
+            var template = GetRefactorPresetInstruction(preset);
+            var extra = userInstruction?.Trim() ?? string.Empty;
+            if (template == null) return extra;
+            if (extra.Length == 0) return template;
+            return template + " Also: " + extra;
         }
 
         /// <summary>Generate: "Create a {type or 'the most suitable'} diagram for: {prompt}". Unknown types are ignored.</summary>

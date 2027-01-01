@@ -119,6 +119,7 @@ namespace MermaidDiagramApp
 
                 // Presentation Mode hides the preview chrome; Split Compare may stay open
                 if (_presentation.IsActive) StopPresentation();
+                if (_walkthrough.IsActive) StopWalkthrough();
 
                 SyncEditorToActiveTab();
                 _isDiagramHistoryOpen = true;

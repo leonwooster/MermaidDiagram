@@ -9,8 +9,8 @@ public class PluginPermissionCatalogTests
     [Fact]
     public void Catalog_HasFifteenUniquePermissions()
     {
-        Assert.Equal(15, PluginPermissionCatalog.All.Count);
-        Assert.Equal(15, PluginPermissionCatalog.Names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(16, PluginPermissionCatalog.All.Count);
+        Assert.Equal(16, PluginPermissionCatalog.Names.Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]
@@ -29,6 +29,7 @@ public class PluginPermissionCatalogTests
     [InlineData("fs.workspace.write", PluginTierMask.Sidecar, PluginPermissionRisk.High, "Write files in the open workspace folder (asks each time)")]
     [InlineData("network.mediated", PluginTierMask.Sidecar, PluginPermissionRisk.High, "Connect to the internet")]
     [InlineData("secrets", PluginTierMask.Sidecar, PluginPermissionRisk.High, "Use secrets you enter for this plugin")]
+    [InlineData("host.plantuml", PluginTierMask.Web, PluginPermissionRisk.Low, "Use the built-in PlantUML converter")]
     public void Row_MatchesSpec(string name, PluginTierMask tiers, PluginPermissionRisk risk, string label)
     {
         Assert.True(PluginPermissionCatalog.TryGet(name, out var info));
@@ -126,7 +127,7 @@ public class PluginPermissionCatalogTests
             PluginPermissionCatalog.DocumentRead, PluginPermissionCatalog.DocumentWrite, PluginPermissionCatalog.FilesImport, PluginPermissionCatalog.FilesExport,
             PluginPermissionCatalog.ClipboardWrite, PluginPermissionCatalog.UiNotify, PluginPermissionCatalog.UiOverlay, PluginPermissionCatalog.UiTheme,
             PluginPermissionCatalog.UiIconPack, PluginPermissionCatalog.Storage, PluginPermissionCatalog.HostDrawio, PluginPermissionCatalog.FsWorkspaceRead,
-            PluginPermissionCatalog.FsWorkspaceWrite, PluginPermissionCatalog.NetworkMediated, PluginPermissionCatalog.Secrets,
+            PluginPermissionCatalog.FsWorkspaceWrite, PluginPermissionCatalog.NetworkMediated, PluginPermissionCatalog.Secrets, PluginPermissionCatalog.HostPlantUml,
         }, PluginPermissionCatalog.Names);
     }
 }

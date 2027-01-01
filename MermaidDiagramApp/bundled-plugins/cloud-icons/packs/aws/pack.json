@@ -1,0 +1,347 @@
+{
+  "schema": 1,
+  "id": "aws-arch",
+  "name": "AWS Architecture",
+  "icons": [
+    {
+      "file": "ec2.svg",
+      "name": "ec2",
+      "title": "Virtual server (EC2)",
+      "keywords": [
+        "compute",
+        "vm",
+        "instance",
+        "virtual machine"
+      ],
+      "category": "Compute",
+      "architecture": "server"
+    },
+    {
+      "file": "lambda.svg",
+      "name": "lambda",
+      "title": "Function (Lambda)",
+      "keywords": [
+        "function",
+        "serverless",
+        "faas"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "ecs.svg",
+      "name": "ecs",
+      "title": "Container service (ECS)",
+      "keywords": [
+        "container",
+        "docker",
+        "service"
+      ],
+      "category": "Container",
+      "architecture": "server"
+    },
+    {
+      "file": "eks.svg",
+      "name": "eks",
+      "title": "Kubernetes service (EKS)",
+      "keywords": [
+        "kubernetes",
+        "k8s",
+        "cluster"
+      ],
+      "category": "Orchestration",
+      "architecture": "server"
+    },
+    {
+      "file": "fargate.svg",
+      "name": "fargate",
+      "title": "Serverless containers (Fargate)",
+      "keywords": [
+        "container",
+        "serverless",
+        "task"
+      ],
+      "category": "Container",
+      "architecture": "server"
+    },
+    {
+      "file": "s3.svg",
+      "name": "s3",
+      "title": "Object storage (S3)",
+      "keywords": [
+        "bucket",
+        "object storage",
+        "blob"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "ebs.svg",
+      "name": "ebs",
+      "title": "Block storage (EBS)",
+      "keywords": [
+        "volume",
+        "block storage",
+        "disk"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "efs.svg",
+      "name": "efs",
+      "title": "File storage (EFS)",
+      "keywords": [
+        "file share",
+        "nfs",
+        "file system"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "rds.svg",
+      "name": "rds",
+      "title": "Relational database (RDS)",
+      "keywords": [
+        "sql",
+        "postgres",
+        "mysql",
+        "relational"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "aurora.svg",
+      "name": "aurora",
+      "title": "Aurora database",
+      "keywords": [
+        "sql",
+        "relational",
+        "cluster"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "dynamodb.svg",
+      "name": "dynamodb",
+      "title": "Key-value database (DynamoDB)",
+      "keywords": [
+        "nosql",
+        "key value",
+        "table"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "elasticache.svg",
+      "name": "elasticache",
+      "title": "In-memory cache (ElastiCache)",
+      "keywords": [
+        "cache",
+        "redis",
+        "memcached"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "sqs.svg",
+      "name": "sqs",
+      "title": "Message queue (SQS)",
+      "keywords": [
+        "queue",
+        "messaging",
+        "buffer"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "sns.svg",
+      "name": "sns",
+      "title": "Notifications (SNS)",
+      "keywords": [
+        "topic",
+        "pubsub",
+        "notification"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "eventbridge.svg",
+      "name": "eventbridge",
+      "title": "Event bus (EventBridge)",
+      "keywords": [
+        "events",
+        "bus",
+        "rules"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "kinesis.svg",
+      "name": "kinesis",
+      "title": "Data streams (Kinesis)",
+      "keywords": [
+        "stream",
+        "realtime",
+        "ingest"
+      ],
+      "category": "Analytics",
+      "architecture": "server"
+    },
+    {
+      "file": "api-gateway.svg",
+      "name": "api-gateway",
+      "title": "API gateway",
+      "keywords": [
+        "api",
+        "rest",
+        "http",
+        "gateway"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "cloudfront.svg",
+      "name": "cloudfront",
+      "title": "CDN (CloudFront)",
+      "keywords": [
+        "cdn",
+        "edge",
+        "cache"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "route53.svg",
+      "name": "route53",
+      "title": "DNS (Route 53)",
+      "keywords": [
+        "dns",
+        "domain",
+        "routing"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "vpc.svg",
+      "name": "vpc",
+      "title": "Virtual network (VPC)",
+      "keywords": [
+        "network",
+        "vpc",
+        "subnet"
+      ],
+      "category": "Networking",
+      "architecture": "cloud"
+    },
+    {
+      "file": "elb.svg",
+      "name": "elb",
+      "title": "Load balancer (ELB)",
+      "keywords": [
+        "load balancer",
+        "alb",
+        "nlb"
+      ],
+      "category": "Networking",
+      "architecture": "server"
+    },
+    {
+      "file": "iam.svg",
+      "name": "iam",
+      "title": "Identity and access (IAM)",
+      "keywords": [
+        "identity",
+        "roles",
+        "policy"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "cognito.svg",
+      "name": "cognito",
+      "title": "User sign-in (Cognito)",
+      "keywords": [
+        "users",
+        "auth",
+        "sign in"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "cloudwatch.svg",
+      "name": "cloudwatch",
+      "title": "Monitoring (CloudWatch)",
+      "keywords": [
+        "metrics",
+        "logs",
+        "alarms"
+      ],
+      "category": "Observability",
+      "architecture": "server"
+    },
+    {
+      "file": "step-functions.svg",
+      "name": "step-functions",
+      "title": "Workflows (Step Functions)",
+      "keywords": [
+        "workflow",
+        "state machine",
+        "orchestration"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "secrets-manager.svg",
+      "name": "secrets-manager",
+      "title": "Secrets store",
+      "keywords": [
+        "secrets",
+        "credentials",
+        "vault"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    }
+  ],
+  "macros": [
+    {
+      "file": "serverless-api.mmd",
+      "name": "serverless-api",
+      "title": "AWS serverless API",
+      "description": "API gateway, function and key-value table.",
+      "kind": "flowchart",
+      "placeholders": [
+        "api",
+        "function",
+        "table"
+      ]
+    },
+    {
+      "file": "static-website.mmd",
+      "name": "static-website",
+      "title": "AWS static website",
+      "description": "DNS, CDN and object storage bucket.",
+      "kind": "flowchart",
+      "placeholders": [
+        "domain",
+        "bucket"
+      ]
+    }
+  ]
+}

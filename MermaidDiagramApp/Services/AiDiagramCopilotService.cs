@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using MermaidDiagramApp.Models;
@@ -35,6 +36,11 @@ namespace MermaidDiagramApp.Services
         public const string NetworkMessage = "Couldn't reach the AI provider.";
         public const string UnexpectedMessage = "The AI request failed unexpectedly.";
 
+        public const string EmptyRequestMessage = "No Copilot request was given.";
+
+        /// <summary>Minimum time between two <see cref="AiStreamProgress"/> reports.</summary>
+        public static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(100);
+
         private static readonly string[] LengthFinishReasons = { "length", "max_tokens", "max_output_tokens" };
 
         private readonly IAiProviderClient _client;
@@ -63,6 +69,78 @@ namespace MermaidDiagramApp.Services
             _clock = clock ?? TimeProvider.System;
             _hasApiKey = hasApiKey;
             _knownSecrets = (knownSecrets ?? Enumerable.Empty<string>()).Where(s => !string.IsNullOrEmpty(s)).ToList();
+        }
+
+        /// <summary>
+        /// The <c>AiCopilot.StreamResponses</c> setting: when true (default) and the client implements
+        /// <see cref="IAiStreamingProviderClient"/>, <see cref="RunAsync(AiCopilotRequest, IProgress{AiStreamProgress}?, CancellationToken)"/>
+        /// streams; otherwise it calls <see cref="IAiProviderClient.CompleteAsync"/>. The older per-mode
+        /// methods always buffer.
+        /// </summary>
+        public bool StreamResponses { get; set; } = true;
+
+        /// <summary>
+        /// v2.0 entry point for every mode (spec §3.2): the same validation and prompt builders as the
+        /// per-mode methods, streaming with throttled (≥ 100 ms) <paramref name="progress"/> when possible,
+        /// and the unchanged extract → unchanged check → diff → safety scan pipeline on the final text.
+        /// A cancel returns <see cref="AiErrorKind.Cancelled"/> and discards the partial text. Refactor
+        /// presets compose their instruction with <see cref="AiCopilotRequest.Prompt"/>; Clean up layout
+        /// sends the <see cref="MermaidLayoutCleanup.Normalize"/>d diagram (the diff is still against the
+        /// current source). Never throws.
+        /// </summary>
+        public Task<AiCopilotResult> RunAsync(AiCopilotRequest request, IProgress<AiStreamProgress>? progress, CancellationToken cancellationToken)
+        {
+            if (request == null) return Task.FromResult(Fail(AiCopilotMode.Generate, string.Empty, AiErrorKind.InvalidConfig, EmptyRequestMessage));
+            var stream = StreamResponses && _client is IAiStreamingProviderClient;
+            var source = request.Source ?? string.Empty;
+            switch (request.Mode)
+            {
+                case AiCopilotMode.Generate:
+                {
+                    var prompt = request.Prompt ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(prompt)) return Task.FromResult(Fail(AiCopilotMode.Generate, string.Empty, AiErrorKind.InvalidConfig, EmptyPromptMessage));
+                    if (prompt.Length > MaxPromptChars) return Task.FromResult(Fail(AiCopilotMode.Generate, string.Empty, AiErrorKind.TooLarge, PromptTooLongMessage));
+                    return RunCoreAsync(AiCopilotMode.Generate, string.Empty, AiPromptBuilder.BuildGenerateUserPrompt(prompt, request.PreferredDiagramType),
+                        prompt.Length, stream, progress, cancellationToken);
+                }
+                case AiCopilotMode.Explain:
+                {
+                    var error = ValidateSource(AiCopilotMode.Explain, source);
+                    if (error != null) return Task.FromResult(error);
+                    var focus = request.Focus ?? request.Prompt;
+                    if (focus != null && focus.Length > MaxPromptChars) return Task.FromResult(Fail(AiCopilotMode.Explain, source, AiErrorKind.TooLarge, PromptTooLongMessage));
+                    return RunCoreAsync(AiCopilotMode.Explain, source, AiPromptBuilder.BuildExplainUserPrompt(source, focus),
+                        source.Length + (focus?.Length ?? 0), stream, progress, cancellationToken);
+                }
+                case AiCopilotMode.Refactor:
+                {
+                    var error = ValidateSource(AiCopilotMode.Refactor, source);
+                    if (error != null) return Task.FromResult(error);
+                    var userText = request.Prompt ?? string.Empty;
+                    if (userText.Length > MaxPromptChars) return Task.FromResult(Fail(AiCopilotMode.Refactor, source, AiErrorKind.TooLarge, PromptTooLongMessage));
+                    var instruction = AiPromptBuilder.ComposeRefactorInstruction(request.Preset, userText);
+                    if (string.IsNullOrWhiteSpace(instruction)) return Task.FromResult(Fail(AiCopilotMode.Refactor, source, AiErrorKind.InvalidConfig, EmptyInstructionMessage));
+                    var sent = request.Preset == AiRefactorPreset.CleanLayout ? MermaidLayoutCleanup.Normalize(source) : source;
+                    return RunCoreAsync(AiCopilotMode.Refactor, source, AiPromptBuilder.BuildRefactorUserPrompt(sent, instruction),
+                        sent.Length + instruction.Length, stream, progress, cancellationToken);
+                }
+                case AiCopilotMode.FixError:
+                {
+                    var error = ValidateSource(AiCopilotMode.FixError, source);
+                    if (error != null) return Task.FromResult(error);
+                    var errorMessage = request.Error;
+                    var hint = request.Hint ?? (string.IsNullOrWhiteSpace(request.Prompt) ? null : request.Prompt);
+                    if (string.IsNullOrWhiteSpace(errorMessage)) return Task.FromResult(Fail(AiCopilotMode.FixError, source, AiErrorKind.InvalidConfig, EmptyErrorMessage));
+                    if (hint != null && hint.Length > MaxPromptChars) return Task.FromResult(Fail(AiCopilotMode.FixError, source, AiErrorKind.TooLarge, PromptTooLongMessage));
+                    var trimmedError = errorMessage.Trim();
+                    if (trimmedError.Length > MaxErrorChars) trimmedError = trimmedError.Substring(0, MaxErrorChars);
+                    var line = request.ErrorLine is int n && n > 0 ? n : (int?)null;
+                    return RunCoreAsync(AiCopilotMode.FixError, source, AiPromptBuilder.BuildFixUserPrompt(source, trimmedError, line, hint),
+                        source.Length + trimmedError.Length, stream, progress, cancellationToken);
+                }
+                default:
+                    return Task.FromResult(Fail(AiCopilotMode.Generate, string.Empty, AiErrorKind.InvalidConfig, "Unknown Copilot mode."));
+            }
         }
 
         public Task<AiCopilotResult> GenerateDiagramAsync(string prompt, string? preferredDiagramType, CancellationToken cancellationToken)
@@ -146,7 +224,11 @@ namespace MermaidDiagramApp.Services
             return source.Length > MaxSourceChars ? Fail(mode, source, AiErrorKind.TooLarge, TooLargeMessage) : null;
         }
 
-        private async Task<AiCopilotResult> RunAsync(AiCopilotMode mode, string original, string userPrompt, int inputChars, CancellationToken cancellationToken)
+        private Task<AiCopilotResult> RunAsync(AiCopilotMode mode, string original, string userPrompt, int inputChars, CancellationToken cancellationToken) =>
+            RunCoreAsync(mode, original, userPrompt, inputChars, stream: false, progress: null, cancellationToken);
+
+        private async Task<AiCopilotResult> RunCoreAsync(AiCopilotMode mode, string original, string userPrompt, int inputChars,
+            bool stream, IProgress<AiStreamProgress>? progress, CancellationToken cancellationToken)
         {
             var started = _clock.GetTimestamp();
             AiCopilotResult result;
@@ -170,7 +252,9 @@ namespace MermaidDiagramApp.Services
                 else
                 {
                     var request = AiPromptBuilder.BuildRequest(AiPromptBuilder.BuildSystemPrompt(mode), userPrompt, _config);
-                    var response = await _client.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
+                    var response = stream && _client is IAiStreamingProviderClient streaming
+                        ? await StreamAsync(streaming, request, progress, started, cancellationToken).ConfigureAwait(false)
+                        : await _client.CompleteAsync(request, cancellationToken).ConfigureAwait(false);
                     outputChars = response?.Text?.Length ?? 0;
                     result = response == null
                         ? Fail(mode, original, AiErrorKind.BadResponse, "The AI provider returned no response.")
@@ -201,6 +285,50 @@ namespace MermaidDiagramApp.Services
             return result;
         }
 
+        /// <summary>
+        /// Streams the reply, reporting the redacted text so far at most every <see cref="ProgressInterval"/>.
+        /// The final response is the client's outcome (or the streamed text when a client leaves it empty);
+        /// a cancel gives a Cancelled response and the partial text is dropped.
+        /// </summary>
+        private async Task<AiCompletionResponse?> StreamAsync(IAiStreamingProviderClient client, AiCompletionRequest request,
+            IProgress<AiStreamProgress>? progress, long started, CancellationToken cancellationToken)
+        {
+            var outcome = new AiStreamOutcome();
+            var text = new StringBuilder();
+            TimeSpan? lastReport = null;
+            await foreach (var chunk in client.StreamAsync(request, outcome, cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                if (chunk == null || string.IsNullOrEmpty(chunk.TextDelta)) continue;
+                text.Append(chunk.TextDelta);
+                if (text.Length > AiHttpProviderClientBase.MaxResponseBytes)
+                {
+                    return new AiCompletionResponse(false, string.Empty, request.Model, AiErrorKind.TooLarge, "The AI response was larger than 2 MB.", null)
+                    {
+                        WasTruncated = true,
+                    };
+                }
+                if (progress == null) continue;
+                var elapsed = _clock.GetElapsedTime(started);
+                if (lastReport is TimeSpan last && elapsed - last < ProgressInterval) continue;
+                lastReport = elapsed;
+                try
+                {
+                    progress.Report(new AiStreamProgress(Redact(text.ToString()), text.Length, elapsed));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    System.Diagnostics.Debug.WriteLine($"AI Copilot progress handler failed ({ex.GetType().Name}).");
+                }
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new AiCompletionResponse(false, string.Empty, request.Model, AiErrorKind.Cancelled, CancelledMessage, null);
+            }
+            return outcome.Response
+                ?? new AiCompletionResponse(true, text.ToString(), request.Model, AiErrorKind.None, null, null) { FinishReason = "stop" };
+        }
+
         private AiCopilotResult Process(AiCopilotMode mode, string original, AiCompletionResponse response, CancellationToken cancellationToken)
         {
             var model = string.IsNullOrWhiteSpace(response.Model) ? _config.Model : response.Model;
@@ -210,7 +338,8 @@ namespace MermaidDiagramApp.Services
                 var kind = response.ErrorKind == AiErrorKind.None ? AiErrorKind.BadResponse : response.ErrorKind;
                 if (kind == AiErrorKind.Cancelled && !cancellationToken.IsCancellationRequested) kind = AiErrorKind.Timeout;
                 var message = string.IsNullOrWhiteSpace(response.ErrorMessage) ? DefaultMessage(kind) : response.ErrorMessage;
-                return Fail(mode, original, kind, message, model);
+                var failed = Fail(mode, original, kind, message, model);
+                return response.WasTruncated ? failed with { WasTruncated = true } : failed;
             }
 
             var lengthStop = response.FinishReason != null

@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon dns aws-arch:route53
+    %% @icon cdn aws-arch:cloudfront
+    %% @icon site aws-arch:s3
+    dns["${domain}"] --> cdn["CloudFront"]
+    cdn --> site["${bucket}"]

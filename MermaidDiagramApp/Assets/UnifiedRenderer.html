@@ -82,6 +82,12 @@
             --mdd-plugin-badge-success-bg: #238636;
             --mdd-plugin-badge-fg: #ffffff;
             --mdd-plugin-outline: #d29922;
+
+            /* v2.0 tokens: walkthrough spotlight focus, dimmed elements and the speaker notes drawer */
+            --mdd-wt-focus: #58a6ff;
+            --mdd-wt-dim-opacity: 0.22;
+            --mdd-wt-notes-bg: rgba(13, 17, 23, 0.94);
+            --mdd-wt-notes-fg: #e6edf3;
         }
 
         body.light-theme {
@@ -136,6 +142,11 @@
             --mdd-plugin-badge-success-bg: #1a7f37;
             --mdd-plugin-badge-fg: #ffffff;
             --mdd-plugin-outline: #9a6700;
+
+            --mdd-wt-focus: #0969da;
+            --mdd-wt-dim-opacity: 0.22;
+            --mdd-wt-notes-bg: rgba(246, 248, 250, 0.97);
+            --mdd-wt-notes-fg: #1f2328;
         }
 
         #content-container {
@@ -1859,6 +1870,211 @@
                 animation: none !important;
             }
         }
+
+        /* v2.0 walkthrough + canvas CSS */
+        html.walkthrough-active,
+        html.walkthrough-active body {
+            overflow: hidden;
+        }
+
+        .walkthrough-root {
+            position: fixed;
+            inset: 0;
+            z-index: 9100;
+            background: var(--mdd-slide-bg);
+            color: var(--mdd-slide-fg);
+            overflow: hidden;
+        }
+
+        .walkthrough-root[hidden],
+        .walkthrough-notes[hidden],
+        .presentation-notes[hidden],
+        .mdd-canvas-inline-editor[hidden],
+        .mdd-canvas-context[hidden] {
+            display: none;
+        }
+
+        .walkthrough-viewport {
+            position: absolute;
+            inset: 6vh 4vw 9vh 4vw;
+            overflow: hidden;
+        }
+
+        .walkthrough-stage {
+            position: absolute;
+            left: 0;
+            top: 0;
+            transform-origin: 0 0;
+            transition: transform 350ms ease;
+            will-change: transform;
+        }
+
+        .walkthrough-root.walkthrough-instant .walkthrough-stage {
+            transition: none;
+        }
+
+        .walkthrough-stage > svg {
+            display: block;
+            max-width: none !important;
+        }
+
+        .walkthrough-stage .mdd-wt-hidden {
+            visibility: hidden;
+            opacity: 0;
+        }
+
+        .walkthrough-stage .mdd-wt-dim,
+        .presentation-root .mdd-wt-dim {
+            opacity: var(--mdd-wt-dim-opacity);
+        }
+
+        .presentation-root .mdd-wt-hidden {
+            visibility: hidden;
+            opacity: 0;
+        }
+
+        .walkthrough-stage .mdd-wt-focus,
+        .presentation-root .mdd-wt-focus {
+            outline: 2px solid var(--mdd-wt-focus);
+            outline-offset: 4px;
+            filter: drop-shadow(0 0 3px var(--mdd-wt-focus));
+        }
+
+        .walkthrough-stage g,
+        .presentation-root .slide-diagram g {
+            transition: opacity 0.25s ease, visibility 0.25s ease;
+        }
+
+        .walkthrough-root.walkthrough-instant .walkthrough-stage g {
+            transition: none;
+        }
+
+        #walkthrough-caption {
+            position: absolute;
+            left: 4vw;
+            right: 4vw;
+            top: 1.5vh;
+            text-align: center;
+            font: 600 clamp(16px, 2vw, 26px) 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+        }
+
+        #walkthrough-counter {
+            position: absolute;
+            right: 16px;
+            bottom: 14px;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: var(--mdd-surface);
+            border: 1px solid var(--mdd-surface-stroke);
+            color: var(--mdd-text-secondary);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            font-variant-numeric: tabular-nums;
+            z-index: 3;
+        }
+
+        #walkthrough-progress {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 3px;
+            width: 0;
+            background: var(--mdd-accent);
+            z-index: 3;
+            transition: width 0.2s ease;
+        }
+
+        .walkthrough-notes,
+        .presentation-notes {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 28vh;
+            box-sizing: border-box;
+            padding: 12px 5vw 24px;
+            overflow: auto;
+            background: var(--mdd-wt-notes-bg);
+            color: var(--mdd-wt-notes-fg);
+            border-top: 1px solid var(--mdd-surface-stroke);
+            font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            white-space: pre-wrap;
+            z-index: 2;
+        }
+
+        .mdd-canvas-inline-editor {
+            position: fixed;
+            z-index: 1270;
+            box-sizing: border-box;
+            min-width: 80px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 4px;
+            border: 1px solid var(--mdd-accent);
+            background: var(--bg-color);
+            color: var(--text-color);
+            box-shadow: 0 6px 18px var(--mdd-canvas-shadow);
+            font: 13px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            text-align: center;
+        }
+
+        .mdd-canvas-inline-editor:focus {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -1px;
+        }
+
+        .mdd-canvas-context button[aria-haspopup="menu"]::after {
+            content: '\25B8';
+            margin-left: auto;
+            padding-left: 12px;
+        }
+
+        .mdd-canvas-context button:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .mdd-canvas-context .mdd-canvas-menu-separator {
+            height: 1px;
+            margin: 4px 6px;
+            background: var(--mdd-surface-stroke);
+        }
+
+        .mdd-canvas-context button:focus-visible,
+        .mdd-canvas-context button:focus {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: -2px;
+        }
+
+        g.mdd-canvas-drop-target > rect,
+        g.mdd-canvas-drop-target > path,
+        g.mdd-canvas-drop-target > polygon {
+            stroke: var(--mdd-accent) !important;
+            stroke-width: 3px !important;
+            stroke-dasharray: 6 3;
+        }
+
+        g.mdd-canvas-ghost {
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
+        html.mdd-canvas-dragging,
+        html.mdd-canvas-dragging * {
+            cursor: grabbing !important;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .walkthrough-stage,
+            .walkthrough-stage g,
+            .presentation-root .slide-diagram g,
+            #walkthrough-progress {
+                transition: none !important;
+            }
+        }
+
+        @media print {
+            .walkthrough-root { display: none !important; }
+        }
     </style>
 </head>
 <body>
@@ -1882,6 +2098,16 @@
             <button type="button" data-presentation-action="next" aria-label="Next slide" title="Next slide">&#x203A;</button>
         </div>
         <div id="presentation-progress" class="presentation-chrome" role="progressbar" aria-label="Presentation progress" aria-valuemin="1"></div>
+        <!-- v2.0 speaker notes drawer (N): the current slide's notes comments -->
+        <div id="presentation-notes" class="presentation-notes" role="note" aria-label="Speaker notes" hidden></div>
+    </div>
+    <!-- v2.0 walkthrough (window.enterWalkthrough): spotlight stage, caption, counter, progress, speaker notes -->
+    <div id="walkthrough-root" class="walkthrough-root" role="region" aria-label="Walkthrough" tabindex="-1" hidden>
+        <div class="walkthrough-viewport"><div class="walkthrough-stage"></div></div>
+        <div id="walkthrough-caption" class="walkthrough-caption" aria-live="polite"></div>
+        <div id="walkthrough-counter" class="walkthrough-counter">1 / 1</div>
+        <div id="walkthrough-progress" class="walkthrough-progress" role="progressbar" aria-label="Walkthrough progress" aria-valuemin="1"></div>
+        <div id="walkthrough-notes" class="walkthrough-notes" role="note" aria-label="Speaker notes" hidden></div>
     </div>
     <!-- v1.6 Canvas Edit (window.setCanvasEdit): pill bar, shape / edge-style menu, label prompt -->
     <div id="mdd-canvas-bar" class="mdd-canvas-bar" role="toolbar" aria-label="Canvas edit" data-family="flowchart" hidden>
@@ -1898,6 +2124,8 @@
         <button type="button" data-tool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
         <!-- v1.8: Create & Link Sub-Diagram (one node selected, saved file) and the Smart Layout pill -->
         <button type="button" data-tool="subdiagram" title="Create &amp; link sub-diagram" aria-label="Create and link sub-diagram" disabled><span class="glyph">&#xE71B;</span>Sub-diagram</button>
+        <!-- v2.0: Add connected node (one node selected) -->
+        <button type="button" data-tool="add-connected" title="Add connected node" aria-label="Add connected node" disabled><span class="glyph">&#xE8E5;</span>Add Connected</button>
         <div id="mdd-layout-pill" class="mdd-layout-pill" hidden>
             <button type="button" class="mdd-layout-pill-button" aria-haspopup="menu" aria-expanded="false" aria-label="Smart Layout" title="Smart Layout"><span class="glyph">&#xE8A1;</span>Layout: <span class="mdd-layout-pill-label">Custom</span>&#x25BE;</button>
         </div>
@@ -1941,11 +2169,23 @@
             <span class="mdd-canvas-separator" aria-hidden="true"></span>
             <button type="button" data-xtool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
         </div>
+        <!-- v2.0 state diagram tool set (only with a host canvasMap state entry) -->
+        <div class="mdd-canvas-tools" data-tools="state" hidden>
+            <button type="button" data-xtool="state-select" aria-pressed="true" title="Select (V)"><span class="glyph">&#xE8B0;</span>Select</button>
+            <button type="button" data-xtool="state-add" title="Add state (N)"><span class="glyph">&#xE710;</span>State</button>
+            <button type="button" data-xtool="state-connect" aria-pressed="false" title="Add transition (C)"><span class="glyph">&#xE8E5;</span>Transition</button>
+            <span class="mdd-canvas-separator" aria-hidden="true"></span>
+            <button type="button" data-xtool="state-rename" title="Rename (F2)" disabled><span class="glyph">&#xE70F;</span>Rename</button>
+            <button type="button" data-xtool="state-delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        </div>
         <span class="mdd-canvas-hint" aria-live="polite"></span>
         <button type="button" data-tool="close" aria-label="Close Canvas Edit" title="Close (Ctrl+Shift+M)"><span class="glyph">&#xE711;</span></button>
     </div>
     <div id="mdd-canvas-status" class="mdd-canvas-status" role="status" aria-live="polite" hidden></div>
     <div id="mdd-canvas-menu" class="mdd-canvas-menu" role="menu" hidden></div>
+    <!-- v2.0 hybrid canvas: inline label editor (double-click / F2) and the right-click context menu -->
+    <input id="mdd-canvas-inline-editor" class="mdd-canvas-inline-editor" type="text" maxlength="500" spellcheck="false" aria-label="Edit label" hidden>
+    <div id="mdd-canvas-context" class="mdd-canvas-menu mdd-canvas-context" role="menu" aria-label="Canvas actions" hidden></div>
     <!-- v1.8 Smart Layout preset menu (canvas pill / hover toolbar) and the drill bar's more menu -->
     <div id="mdd-layout-menu" class="mdd-canvas-menu" role="menu" aria-label="Smart Layout" hidden></div>
     <div id="mdd-drill-menu" class="mdd-canvas-menu" role="menu" aria-label="Sub-diagram trail actions" hidden></div>
@@ -2096,11 +2336,19 @@
                 case 'Home': action = 'first'; break;
                 case 'End': action = 'last'; break;
                 case 'Escape': action = 'exit'; break;
+                case 'n': case 'N': action = 'notes'; break;     // v2.0 speaker notes drawer
+                case 'f': case 'F': action = 'fit'; break;       // v2.0 re-fit the slide's diagrams
             }
             if (!action) return;
             e.preventDefault();
             e.stopPropagation();
             wakePresentationChrome();
+            if (action === 'notes') { togglePresentationNotes(); return; }
+            if (action === 'fit') {
+                const current = presentationState.slides[presentationState.index];
+                if (current && current.status === 'done') fitSlideDiagrams(current);
+                return;
+            }
             if (action === 'exit') {
                 postToHost({ type: 'presentationExit', index: presentationState.index });
                 return;
@@ -5337,7 +5585,8 @@
             baseFilePath: '',
             preset: undefined,      // undefined = the page's preset (setDiagramThemePreset)
             idleTimer: 0,
-            savedScroll: null
+            savedScroll: null,
+            notesVisible: false     // v2.0 speaker notes drawer (N)
         };
 
         function getPresentationRoot() {
@@ -5381,13 +5630,19 @@
 
         function postPresentationState() {
             const slide = presentationState.slides[presentationState.index];
-            postToHost({
+            const message = {
                 type: 'presentationState',
                 active: presentationState.active,
                 index: presentationState.index,
                 total: presentationState.slides.length,
                 startLine: slide && slide.startLine > 0 ? slide.startLine : 0
-            });
+            };
+            // v2.0 fragments: step / stepTotal only when the slide has walkthrough steps
+            if (slide && slide.fragments && slide.fragments.length > 0) {
+                message.step = Math.max(0, Math.min(slide.fragments.length - 1, slide.fragmentIndex | 0));
+                message.stepTotal = slide.fragments.length;
+            }
+            postToHost(message);
         }
 
         function presetFromPayload(payload) {
@@ -5442,14 +5697,23 @@
                 const body = document.createElement('div');
                 body.className = 'slide-body markdown-body';
                 section.appendChild(body);
-                return {
+                const entry = {
                     markdown: slide && typeof slide.markdown === 'string' ? slide.markdown : '',
                     startLine: slide && Number.isFinite(slide.startLine) ? slide.startLine : 0,
                     title: title,
                     el: section,
                     status: 'pending'
                 };
+                // v2.0 (C14): optional speaker notes and walkthrough fragments
+                if (slide && typeof slide.notes === 'string') entry.notes = slide.notes.slice(0, 20000);
+                if (slide && Array.isArray(slide.walkthroughs) && slide.walkthroughs.length > 0) {
+                    entry.walkthroughs = slide.walkthroughs.slice(0, 32);
+                    entry.fragments = buildSlideFragments(entry);
+                    entry.fragmentIndex = 0;
+                }
+                return entry;
             });
+            if (typeof p.notesVisible === 'boolean') presentationState.notesVisible = p.notesVisible;
             container.replaceChildren(...presentationState.slides.map(slide => slide.el));
 
             const start = Number.isFinite(p.startIndex) ? p.startIndex : (wasActive ? presentationState.index : 0);
@@ -5479,6 +5743,8 @@
             root.setAttribute('aria-hidden', 'true');
             root.classList.remove('presentation-idle');
             root.querySelector('.presentation-slides').replaceChildren();
+            const notesDrawer = document.getElementById('presentation-notes');
+            if (notesDrawer) { notesDrawer.hidden = true; notesDrawer.textContent = ''; }
             document.documentElement.classList.remove('presentation-active');
             presentationState.slides = [];
             presentationState.preset = undefined;
@@ -5506,15 +5772,24 @@
 
         window.presentationStep = function (delta) {
             if (!presentationState.active) return -1;
-            return showPresentationSlide(presentationState.index + (Number(delta) | 0), false);
+            const d = Number(delta) | 0;
+            // v2.0 fragments: the current slide's walkthrough steps advance before the slide changes
+            if ((d === 1 || d === -1) && stepPresentationFragment(d)) return presentationState.index;
+            return showPresentationSlide(presentationState.index + d, false, d < 0);
         };
 
-        function showPresentationSlide(index, force) {
+        function showPresentationSlide(index, force, fromEnd) {
             const total = presentationState.slides.length;
             if (total === 0) return -1;
             const next = Math.min(total - 1, Math.max(0, index));
             if (next === presentationState.index && !force) return next;
             presentationState.index = next;
+            const entered = presentationState.slides[next];
+            if (entered && entered.fragments && entered.fragments.length > 0) {
+                entered.fragmentIndex = fromEnd ? entered.fragments.length - 1 : 0;
+                applySlideFragment(entered);
+            }
+            updatePresentationNotes();
             presentationState.slides.forEach((slide, i) => {
                 const active = i === next;
                 slide.el.classList.toggle('active', active);
@@ -5613,6 +5888,7 @@
             body.replaceChildren(...Array.from(root.childNodes));
             slide.status = 'done';
             fitSlideDiagrams(slide);
+            applySlideFragment(slide);
         }
 
         // Diagrams take the height left by the slide's other content (headings, text).
@@ -5630,6 +5906,654 @@
                 if (viewBox && viewBox.width > 0) svg.style.maxWidth = Math.round(viewBox.width * 1.6) + 'px';
             });
         }
+
+        // v2.0 walkthrough: BEGIN
+        // ------------------------------------------------------------------
+        // v2.0 Animated Walkthrough (Alt+F5; spec §5.4) and presentation "fragments"
+        // ------------------------------------------------------------------
+        // Host → page: window.enterWalkthrough(payload) with WalkthroughController.BuildEnterPayloadJson
+        // {diagramIndex, source, theme, preset, title, introNotes, steps:[{title, notes, visible:[target], focus:[target],
+        // zoom}], startIndex, notesVisible}; window.exitWalkthrough / walkthroughGoTo / walkthroughStep /
+        // setWalkthroughNotesVisible / getWalkthroughFrameSvg(index). Targets are {kind: node|cluster|edge|participant|
+        // message|all, id, from?, to?, occurrence} (edges 1-based like data-ast "e:from>to#k", messages 1-based source
+        // order). `visible` is cumulative (precomputed by the host), so the page only resolves ids and toggles classes:
+        // .mdd-wt-hidden / .mdd-wt-dim / .mdd-wt-focus. The spotlight is a CSS transform on .walkthrough-stage
+        // (350 ms, instant under prefers-reduced-motion). Page → host: walkthroughState {active, index, total,
+        // diagramIndex, missing}, walkthroughExit {index}, walkthroughNotesVisibility {visible}. Text goes in with
+        // textContent only.
+        const WALKTHROUGH_MAX_STEPS = 200;
+        const WALKTHROUGH_MAX_TARGETS = 2000;
+        const WALKTHROUGH_MAX_NOTES = 2000;
+        const WALKTHROUGH_PADDING = 1.3;          // 15% padding on each side of the focus box
+        const WALKTHROUGH_ITEM_SELECTOR = 'g.node, g.cluster, [data-ast^="s:"], g.edgePaths > g, g.edge, g.transition, g.edgeLabel, g.participant, [data-ast^="p:"], g.message';
+        const walkthroughState = {
+            active: false,
+            token: 0,
+            ready: false,
+            diagramIndex: 0,
+            title: '',
+            introNotes: '',
+            steps: [],
+            index: 0,
+            missing: 0,
+            notesVisible: false,
+            theme: 'dark',
+            preset: undefined,
+            svg: null,
+            layout: null,            // {b, ox, oy, vpW, vpH, vb}
+            transform: { s: 1, tx: 0, ty: 0 },
+            fitOverride: false,      // F: fit the whole diagram until the next step change
+            error: null
+        };
+
+        function getWalkthroughRoot() { return document.getElementById('walkthrough-root'); }
+
+        function wtText(value, max) {
+            return typeof value === 'string' ? value.slice(0, max) : '';
+        }
+
+        function normalizeWalkthroughTarget(t) {
+            if (!t || typeof t !== 'object') return null;
+            const kind = String(t.kind || '').toLowerCase();
+            if (!['node', 'cluster', 'edge', 'participant', 'message', 'all'].includes(kind)) return null;
+            const occurrence = Number.isInteger(t.occurrence) ? t.occurrence : 0;
+            return {
+                kind: kind,
+                id: wtText(t.id, 200),
+                from: typeof t.from === 'string' ? t.from.slice(0, 200) : null,
+                to: typeof t.to === 'string' ? t.to.slice(0, 200) : null,
+                occurrence: occurrence
+            };
+        }
+
+        function normalizeWalkthroughSteps(list) {
+            return (Array.isArray(list) ? list : []).slice(0, WALKTHROUGH_MAX_STEPS).filter(s => s && typeof s === 'object').map((s, i) => ({
+                title: wtText(s.title, 200) || `Step ${i + 1}`,
+                notes: typeof s.notes === 'string' ? s.notes.slice(0, WALKTHROUGH_MAX_NOTES) : '',
+                visible: (Array.isArray(s.visible) ? s.visible : []).slice(0, WALKTHROUGH_MAX_TARGETS).map(normalizeWalkthroughTarget).filter(Boolean),
+                focus: (Array.isArray(s.focus) ? s.focus : []).slice(0, WALKTHROUGH_MAX_TARGETS).map(normalizeWalkthroughTarget).filter(Boolean),
+                zoom: typeof s.zoom === 'string' ? s.zoom : (Number.isFinite(s.zoom) ? String(s.zoom) : 'auto')
+            }));
+        }
+
+        function walkthroughItems(svg) {
+            return svg ? uniqueElements(Array.from(svg.querySelectorAll(WALKTHROUGH_ITEM_SELECTOR))).filter(el => !el.closest('defs, marker')) : [];
+        }
+
+        function isSequenceSvg(svg) {
+            return (svg.getAttribute('aria-roledescription') || '').toLowerCase() === 'sequence';
+        }
+
+        // The label group of an edge (Mermaid 13 SVG labels carry the edge's data-id)
+        function edgeLabelOf(svg, edge) {
+            const id = edge.getAttribute('data-id') || edge.id;
+            if (!id) return null;
+            return Array.from(svg.querySelectorAll('g.edgeLabel')).find(l => l.getAttribute('data-id') === id) || null;
+        }
+
+        function findWalkthroughEdge(svg, from, to, occurrence) {
+            const k = Math.max(1, occurrence | 0);
+            const wanted = k > 1 ? [`e:${from}>${to}#${k}`] : [`e:${from}>${to}`, `e:${from}>${to}#1`];
+            const byAst = Array.from(svg.querySelectorAll('[data-ast^="e:"]')).find(g => wanted.includes(g.getAttribute('data-ast')));
+            return byAst || findEdgeElement(svg, from, to, k - 1);
+        }
+
+        // Elements of one target (empty = unresolved). Edges bring their label; participants every p: group.
+        function resolveWalkthroughTarget(svg, t) {
+            if (!svg || !t) return [];
+            switch (t.kind) {
+                case 'node': {
+                    const node = findDiagramNode(svg, t.id);
+                    if (node) return [node];
+                    if (isSequenceSvg(svg)) return Array.from(svg.querySelectorAll('[data-ast^="p:"]')).filter(el => el.getAttribute('data-ast').slice(2) === t.id);
+                    const cluster = Array.from(svg.querySelectorAll('[data-ast^="s:"]')).find(el => el.getAttribute('data-ast').slice(2) === t.id);
+                    return cluster ? [cluster] : [];
+                }
+                case 'cluster': {
+                    const byAst = Array.from(svg.querySelectorAll('[data-ast^="s:"]')).find(el => el.getAttribute('data-ast').slice(2) === t.id);
+                    const cluster = byAst || findCluster(svg, t.id);
+                    return cluster ? [cluster] : [];
+                }
+                case 'edge': {
+                    if (!t.from || !t.to) return [];
+                    const edge = findWalkthroughEdge(svg, t.from, t.to, t.occurrence);
+                    if (!edge) return [];
+                    const label = edgeLabelOf(svg, edge);
+                    return label ? [edge, label] : [edge];
+                }
+                case 'participant':
+                    return Array.from(svg.querySelectorAll('[data-ast^="p:"]')).filter(el => el.getAttribute('data-ast').slice(2) === t.id);
+                case 'message': {
+                    const n = t.occurrence > 0 ? t.occurrence : parseInt(t.id, 10);
+                    const messages = uniqueElements(Array.from(svg.querySelectorAll('g.message')));
+                    return Number.isInteger(n) && n >= 1 && messages[n - 1] ? [messages[n - 1]] : [];
+                }
+            }
+            return [];
+        }
+
+        // Resolves one step on an SVG: {all, visible:Set, focus:Set, missing}
+        function resolveWalkthroughStep(svg, step) {
+            const all = step.visible.some(t => t.kind === 'all');
+            const visible = new Set();
+            const focus = new Set();
+            let missing = 0;
+            step.visible.forEach(t => {
+                if (t.kind === 'all') return;
+                const els = resolveWalkthroughTarget(svg, t);
+                if (els.length === 0) missing++;
+                els.forEach(el => visible.add(el));
+            });
+            const focusAll = step.focus.some(t => t.kind === 'all');
+            if (!focusAll) {
+                step.focus.forEach(t => {
+                    const els = resolveWalkthroughTarget(svg, t);
+                    if (els.length === 0 && !step.visible.some(v => v.kind === t.kind && v.id === t.id && v.occurrence === t.occurrence)) missing++;
+                    els.forEach(el => focus.add(el));
+                });
+            }
+            return { all: all, visible: visible, focus: focus, missing: missing };
+        }
+
+        // Toggles the .mdd-wt-* classes of every item; returns the resolution.
+        function applyWalkthroughClasses(svg, step) {
+            const r = resolveWalkthroughStep(svg, step);
+            walkthroughItems(svg).forEach(el => {
+                const hidden = !r.all && !r.visible.has(el);
+                el.classList.toggle('mdd-wt-hidden', hidden);
+                el.classList.toggle('mdd-wt-focus', !hidden && r.focus.has(el));
+                el.classList.toggle('mdd-wt-dim', !hidden && r.focus.size > 0 && !r.focus.has(el));
+            });
+            return r;
+        }
+
+        function clearWalkthroughClasses(svg) {
+            if (!svg) return;
+            svg.querySelectorAll('.mdd-wt-hidden, .mdd-wt-dim, .mdd-wt-focus').forEach(el => el.classList.remove('mdd-wt-hidden', 'mdd-wt-dim', 'mdd-wt-focus'));
+        }
+
+        function unionBox(svg, elements) {
+            let box = null;
+            elements.forEach(el => {
+                const b = boxInSvg(svg, el);
+                if (!b) return;
+                if (!box) { box = { x: b.x, y: b.y, w: b.w, h: b.h }; return; }
+                const x2 = Math.max(box.x + box.w, b.x + b.w), y2 = Math.max(box.y + box.h, b.y + b.h);
+                box.x = Math.min(box.x, b.x); box.y = Math.min(box.y, b.y);
+                box.w = x2 - box.x; box.h = y2 - box.y;
+            });
+            return box;
+        }
+
+        function svgViewBox(svg) {
+            const vb = svg.viewBox && svg.viewBox.baseVal;
+            if (vb && vb.width > 0 && vb.height > 0) return { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
+            const w = parseFloat(svg.getAttribute('width')) || 400, h = parseFloat(svg.getAttribute('height')) || 300;
+            return { x: 0, y: 0, w: w, h: h };
+        }
+
+        // Fits the SVG into the viewport at scale 1 (the "fit" view) and remembers the layout.
+        function layoutWalkthroughStage() {
+            const root = getWalkthroughRoot();
+            const svg = walkthroughState.svg;
+            if (!root || !svg) return null;
+            const viewport = root.querySelector('.walkthrough-viewport');
+            const stage = root.querySelector('.walkthrough-stage');
+            const vpW = Math.max(1, viewport.clientWidth), vpH = Math.max(1, viewport.clientHeight);
+            const vb = svgViewBox(svg);
+            const b = Math.min(vpW / vb.w, vpH / vb.h);
+            const w = vb.w * b, h = vb.h * b;
+            svg.setAttribute('width', String(Math.round(w * 100) / 100));
+            svg.setAttribute('height', String(Math.round(h * 100) / 100));
+            svg.style.width = w + 'px';
+            svg.style.height = h + 'px';
+            svg.style.maxWidth = 'none';
+            const ox = (vpW - w) / 2, oy = (vpH - h) / 2;
+            svg.style.marginLeft = ox + 'px';
+            svg.style.marginTop = oy + 'px';
+            stage.style.width = vpW + 'px';
+            stage.style.height = vpH + 'px';
+            walkthroughState.layout = { b: b, ox: ox, oy: oy, vpW: vpW, vpH: vpH, vb: vb };
+            return walkthroughState.layout;
+        }
+
+        // Spotlight for a step: {s, tx, ty, box} (box = the visible region in SVG user units)
+        function computeWalkthroughSpotlight(svg, step, r, layout, forceFit) {
+            const L = layout;
+            const full = { s: 1, tx: 0, ty: 0, box: { x: L.vb.x, y: L.vb.y, w: L.vb.w, h: L.vb.h } };
+            const zoom = String(step.zoom || 'auto').toLowerCase();
+            if (forceFit || zoom === 'fit') return full;
+            const focusEls = r.focus.size > 0 ? Array.from(r.focus) : [];
+            const box = focusEls.length > 0 ? unionBox(svg, focusEls) : null;
+            let s;
+            if (zoom === 'auto') {
+                if (!box) return full;
+                s = Math.min(L.vpW / (Math.max(1, box.w) * L.b * WALKTHROUGH_PADDING), L.vpH / (Math.max(1, box.h) * L.b * WALKTHROUGH_PADDING));
+                s = Math.min(3, Math.max(1, s));
+            } else {
+                const z = parseFloat(zoom);
+                s = Number.isFinite(z) ? Math.min(4, Math.max(1, z)) : 1;
+            }
+            const cx = box ? box.x + box.w / 2 : L.vb.x + L.vb.w / 2;
+            const cy = box ? box.y + box.h / 2 : L.vb.y + L.vb.h / 2;
+            const px = L.ox + (cx - L.vb.x) * L.b, py = L.oy + (cy - L.vb.y) * L.b;
+            const tx = L.vpW / 2 - s * px, ty = L.vpH / 2 - s * py;
+            const vw = L.vpW / (s * L.b), vh = L.vpH / (s * L.b);
+            return { s: s, tx: tx, ty: ty, box: { x: cx - vw / 2, y: cy - vh / 2, w: vw, h: vh } };
+        }
+
+        function applyWalkthroughTransform(t) {
+            const root = getWalkthroughRoot();
+            const stage = root && root.querySelector('.walkthrough-stage');
+            if (!stage) return;
+            root.classList.toggle('walkthrough-instant', prefersReducedMotion());
+            const round = v => Math.round(v * 100) / 100;
+            walkthroughState.transform = { s: round(t.s), tx: round(t.tx), ty: round(t.ty) };
+            stage.style.transform = `translate(${round(t.tx)}px, ${round(t.ty)}px) scale(${round(t.s)})`;
+        }
+
+        function walkthroughNotesText(index) {
+            const step = walkthroughState.steps[index];
+            const parts = [];
+            if (index === 0 && walkthroughState.introNotes) parts.push(walkthroughState.introNotes);
+            if (step && step.notes) parts.push(step.notes);
+            return parts.join('\n\n');
+        }
+
+        function updateWalkthroughNotes() {
+            const notes = document.getElementById('walkthrough-notes');
+            if (!notes) return;
+            const text = walkthroughNotesText(walkthroughState.index);
+            notes.textContent = text;
+            notes.setAttribute('data-empty', text ? 'false' : 'true');
+            notes.hidden = !walkthroughState.notesVisible;
+        }
+
+        function postWalkthroughState() {
+            postToHost({
+                type: 'walkthroughState',
+                active: walkthroughState.active,
+                index: walkthroughState.index,
+                total: walkthroughState.steps.length,
+                diagramIndex: walkthroughState.diagramIndex,
+                missing: Math.min(WALKTHROUGH_MAX_TARGETS, walkthroughState.missing)
+            });
+        }
+
+        function showWalkthroughStep(index, force) {
+            const total = walkthroughState.steps.length;
+            if (!walkthroughState.active || total === 0) return -1;
+            const next = Math.min(total - 1, Math.max(0, Number(index) | 0));
+            if (next === walkthroughState.index && !force) return next;
+            walkthroughState.index = next;
+            walkthroughState.fitOverride = false;
+            const step = walkthroughState.steps[next];
+            const root = getWalkthroughRoot();
+            const caption = document.getElementById('walkthrough-caption');
+            if (caption) caption.textContent = step.title;
+            const counter = document.getElementById('walkthrough-counter');
+            if (counter) counter.textContent = `${next + 1} / ${total}`;
+            const progress = document.getElementById('walkthrough-progress');
+            if (progress) {
+                progress.style.width = ((next + 1) / total * 100) + '%';
+                progress.setAttribute('aria-valuemax', String(total));
+                progress.setAttribute('aria-valuenow', String(next + 1));
+                progress.setAttribute('aria-valuetext', `Step ${next + 1} of ${total}: ${step.title}`);
+            }
+            updateWalkthroughNotes();
+            if (walkthroughState.svg && walkthroughState.layout) {
+                const r = applyWalkthroughClasses(walkthroughState.svg, step);
+                walkthroughState.missing = r.missing;
+                applyWalkthroughTransform(computeWalkthroughSpotlight(walkthroughState.svg, step, r, walkthroughState.layout, false));
+            }
+            if (root) root.setAttribute('data-step', String(next));
+            if (walkthroughState.ready) postWalkthroughState();
+            return next;
+        }
+
+        function fitWalkthrough() {
+            if (!walkthroughState.active || !walkthroughState.layout) return false;
+            walkthroughState.fitOverride = true;
+            applyWalkthroughTransform({ s: 1, tx: 0, ty: 0 });
+            return true;
+        }
+
+        function setWalkthroughNotes(visible, post) {
+            walkthroughState.notesVisible = !!visible;
+            updateWalkthroughNotes();
+            if (post) postToHost({ type: 'walkthroughNotesVisibility', visible: walkthroughState.notesVisible });
+        }
+
+        function renderWalkthroughSvg(source, theme, token) {
+            const work = async () => {
+                if (!walkthroughState.active || walkthroughState.token !== token) return null;
+                if (typeof mermaid === 'undefined') throw new Error('Mermaid library is not available');
+                const processed = window.preprocessMermaidCode(source);
+                const run = async () => {
+                    ensureMermaidConfig('embedded', theme);
+                    const raw = await renderMermaidSvg(processed);
+                    return applyHandDrawnFallback(window.fixSvgZOrder(raw, theme, presetBackground()));
+                };
+                return walkthroughState.preset !== undefined ? await withRenderPreset(walkthroughState.preset, run) : await run();
+            };
+            return enqueueRender(work);
+        }
+
+        window.enterWalkthrough = function (payload) {
+            const p = readHostJson(payload);
+            if (!p || typeof p !== 'object') return false;
+            const steps = normalizeWalkthroughSteps(p.steps);
+            const source = typeof p.source === 'string' ? p.source : '';
+            const root = getWalkthroughRoot();
+            if (!root || steps.length === 0 || !source.trim()) return false;
+            if (isLightboxOpen()) closeDiagramLightbox();
+            if (typeof closeCanvasContextMenu === 'function') { closeCanvasContextMenu(); closeCanvasInlineEditor(false); }
+
+            if (!walkthroughState.active) walkthroughState.pageTheme = currentAppTheme;
+            walkthroughState.token++;
+            const token = walkthroughState.token;
+            Object.assign(walkthroughState, {
+                active: true, ready: false, error: null, svg: null, layout: null, missing: 0, fitOverride: false,
+                diagramIndex: nonNegativeInt(p.diagramIndex, 0),
+                title: wtText(p.title, 200),
+                introNotes: typeof p.introNotes === 'string' ? p.introNotes.slice(0, WALKTHROUGH_MAX_NOTES) : '',
+                steps: steps,
+                index: Math.min(steps.length - 1, nonNegativeInt(p.startIndex, 0)),
+                notesVisible: p.notesVisible === true,
+                theme: String(p.theme || currentAppTheme).toLowerCase() === 'light' ? 'light' : 'dark',
+                preset: presetFromPayload(p)
+            });
+            applyBodyTheme(walkthroughState.theme);
+            const stage = root.querySelector('.walkthrough-stage');
+            stage.replaceChildren();
+            stage.style.transform = '';
+            root.hidden = false;
+            root.setAttribute('aria-hidden', 'false');
+            document.documentElement.classList.add('walkthrough-active');
+            const caption = document.getElementById('walkthrough-caption');
+            if (caption) caption.textContent = walkthroughState.title || 'Walkthrough';
+            updateWalkthroughNotes();
+            try { root.focus({ preventScroll: true }); } catch (_) { /* not focusable */ }
+
+            renderWalkthroughSvg(source, walkthroughState.theme, token).then(svgMarkup => {
+                if (!walkthroughState.active || walkthroughState.token !== token || !svgMarkup) return;
+                // Mermaid's own SVG output, parsed as HTML like every preview render (Range fragment, no markup sinks)
+                const fragment = document.createRange().createContextualFragment(svgMarkup);
+                const svg = fragment.querySelector('svg');
+                if (!svg) throw new Error('Mermaid returned no SVG');
+                svg.setAttribute('data-walkthrough', 'true');
+                svg.removeAttribute('style');
+                stage.replaceChildren(svg);
+                walkthroughState.svg = svg;
+                layoutWalkthroughStage();
+                walkthroughState.ready = true;
+                showWalkthroughStep(walkthroughState.index, true);
+            }).catch(error => {
+                if (walkthroughState.token !== token) return;
+                walkthroughState.error = String((error && error.message) || error);
+                walkthroughState.ready = true;
+                const message = document.createElement('div');
+                message.className = 'error';
+                message.textContent = `Walkthrough diagram error: ${walkthroughState.error}`;
+                stage.replaceChildren(message);
+                logWarn('Walkthrough render failed:', walkthroughState.error);
+                postWalkthroughState();
+            });
+            return true;
+        };
+
+        window.exitWalkthrough = function () {
+            const root = getWalkthroughRoot();
+            if (!walkthroughState.active || !root) return false;
+            const last = walkthroughState.index;
+            const total = walkthroughState.steps.length;
+            walkthroughState.active = false;
+            walkthroughState.ready = false;
+            walkthroughState.token++;
+            root.hidden = true;
+            root.setAttribute('aria-hidden', 'true');
+            root.querySelector('.walkthrough-stage').replaceChildren();
+            document.getElementById('walkthrough-notes').hidden = true;
+            document.documentElement.classList.remove('walkthrough-active');
+            walkthroughState.svg = null;
+            walkthroughState.layout = null;
+            walkthroughState.preset = undefined;
+            applyBodyTheme(walkthroughState.pageTheme || currentAppTheme);
+            postToHost({ type: 'walkthroughState', active: false, index: Math.max(0, last), total: total, diagramIndex: walkthroughState.diagramIndex, missing: 0 });
+            return true;
+        };
+
+        window.walkthroughGoTo = function (index) {
+            if (!walkthroughState.active) return -1;
+            return showWalkthroughStep(Number(index) | 0, false);
+        };
+
+        window.walkthroughStep = function (delta) {
+            if (!walkthroughState.active) return -1;
+            return showWalkthroughStep(walkthroughState.index + (Number(delta) | 0), false);
+        };
+
+        window.setWalkthroughNotesVisible = function (visible) {
+            setWalkthroughNotes(!!visible, false);
+            return walkthroughState.notesVisible;
+        };
+
+        // One step as a standalone SVG for the PNG sequence export: visibility / opacity inlined per element,
+        // viewBox = the step's spotlight box, canvas decorations stripped → JSON {svg, width, height}.
+        function buildWalkthroughFrame(svg, steps, i, layout, theme) {
+            const step = steps[i];
+            const r = resolveWalkthroughStep(svg, step);
+            const spot = computeWalkthroughSpotlight(svg, step, r, layout, false);
+            const liveItems = walkthroughItems(svg);
+            const clone = svg.cloneNode(true);
+            const cloneItems = walkthroughItems(clone);
+            const dim = getComputedStyle(document.body).getPropertyValue('--mdd-wt-dim-opacity').trim() || '0.22';
+            cloneItems.forEach((el, k) => {
+                const live = liveItems[k];
+                el.classList.remove('mdd-wt-hidden', 'mdd-wt-dim', 'mdd-wt-focus');
+                if (!live) return;
+                const hidden = !r.all && !r.visible.has(live);
+                if (hidden) { el.style.visibility = 'hidden'; el.style.opacity = '0'; }
+                else if (r.focus.size > 0 && !r.focus.has(live)) { el.style.visibility = 'visible'; el.style.opacity = dim; }
+                else { el.style.visibility = 'visible'; el.style.opacity = '1'; }
+            });
+            clearWalkthroughClasses(clone);
+            stripCanvasDecorations(clone);
+            const round = v => Math.round(v * 100) / 100;
+            const b = spot.box;
+            clone.setAttribute('viewBox', `${round(b.x)} ${round(b.y)} ${round(b.w)} ${round(b.h)}`);
+            clone.setAttribute('width', String(round(b.w)));
+            clone.setAttribute('height', String(round(b.h)));
+            ['width', 'height', 'max-width', 'margin-left', 'margin-top', 'visibility'].forEach(prop => clone.style.removeProperty(prop));
+            clone.removeAttribute('data-walkthrough');
+            const xml = serializeSvg(clone);
+            return JSON.stringify({ svg: window.fixSvgZOrder ? window.fixSvgZOrder(xml, theme) : xml, width: round(b.w), height: round(b.h) });
+        }
+
+        // Offscreen frames (no walkthrough on screen): getWalkthroughFrameSvg(i, payload) renders the payload's
+        // diagram once into a hidden, laid-out holder (a 1600×900 virtual viewport) and caches it by source + theme.
+        const walkthroughFrameCache = { key: null, svg: null, steps: null, layout: null, theme: 'dark', pending: null };
+
+        function walkthroughFrameHolder() {
+            let holder = document.getElementById('mdd-walkthrough-frames');
+            if (!holder) {
+                holder = document.createElement('div');
+                holder.id = 'mdd-walkthrough-frames';
+                holder.setAttribute('aria-hidden', 'true');
+                holder.style.cssText = 'position:fixed;left:-20000px;top:0;width:1600px;height:900px;overflow:hidden;visibility:hidden;pointer-events:none;';
+                document.body.appendChild(holder);
+            }
+            return holder;
+        }
+
+        function prepareOffscreenFrames(p) {
+            const steps = normalizeWalkthroughSteps(p.steps);
+            const source = typeof p.source === 'string' ? p.source : '';
+            const theme = String(p.theme || currentAppTheme).toLowerCase() === 'light' ? 'light' : 'dark';
+            if (steps.length === 0 || !source.trim()) return null;
+            const key = theme + '\u001f' + source;
+            const cache = walkthroughFrameCache;
+            if (cache.key === key && cache.svg) { cache.steps = steps; return cache; }
+            if (cache.key === key && cache.pending) return cache;
+            cache.key = key; cache.svg = null; cache.steps = steps; cache.theme = theme; cache.layout = null;
+            const preset = presetFromPayload(p);
+            const run = async () => {
+                ensureMermaidConfig('embedded', theme);
+                const raw = await renderMermaidSvg(window.preprocessMermaidCode(source));
+                return applyHandDrawnFallback(window.fixSvgZOrder(raw, theme, presetBackground()));
+            };
+            cache.pending = enqueueRender(() => preset !== undefined ? withRenderPreset(preset, run) : run()).then(markup => {
+                if (cache.key !== key) return cache;
+                const svg = document.createRange().createContextualFragment(markup).querySelector('svg');
+                if (!svg) throw new Error('Mermaid returned no SVG');
+                const holder = walkthroughFrameHolder();
+                holder.replaceChildren(svg);
+                const vb = svgViewBox(svg);
+                const vpW = 1600, vpH = 900;
+                const b = Math.min(vpW / vb.w, vpH / vb.h);
+                svg.style.width = (vb.w * b) + 'px';
+                svg.style.height = (vb.h * b) + 'px';
+                svg.style.maxWidth = 'none';
+                cache.layout = { b: b, ox: (vpW - vb.w * b) / 2, oy: (vpH - vb.h * b) / 2, vpW: vpW, vpH: vpH, vb: vb };
+                cache.svg = svg;
+                cache.pending = null;
+                return cache;
+            }).catch(error => {
+                cache.pending = null;
+                cache.key = null;
+                logWarn('Walkthrough frame render failed:', (error && error.message) || error);
+                return null;
+            });
+            return cache;
+        }
+
+        // '' when the index is out of range or nothing can be rendered. With a walkthrough on screen the live stage is
+        // used; otherwise the optional payload (the enterWalkthrough object) renders offscreen: the first call returns a
+        // Promise of the JSON (and later synchronous calls for the same payload return the JSON string directly).
+        window.getWalkthroughFrameSvg = function (index, payload) {
+            const i = Number(index);
+            if (!Number.isInteger(i) || i < 0) return '';
+            if (walkthroughState.active && walkthroughState.svg && walkthroughState.layout) {
+                return i < walkthroughState.steps.length ? buildWalkthroughFrame(walkthroughState.svg, walkthroughState.steps, i, walkthroughState.layout, walkthroughState.theme) : '';
+            }
+            const p = readHostJson(payload);
+            if (!p || typeof p !== 'object') return '';
+            const cache = prepareOffscreenFrames(p);
+            if (!cache) return '';
+            const frame = c => (c && c.svg && i < c.steps.length ? buildWalkthroughFrame(c.svg, c.steps, i, c.layout, c.theme) : '');
+            if (cache.svg) return frame(cache);
+            return cache.pending ? cache.pending.then(frame) : '';
+        };
+
+        // QA / host diagnostics (read-only snapshot)
+        window.getWalkthroughState = function () {
+            return JSON.parse(JSON.stringify({
+                active: walkthroughState.active, ready: walkthroughState.ready, index: walkthroughState.index,
+                total: walkthroughState.steps.length, diagramIndex: walkthroughState.diagramIndex, missing: walkthroughState.missing,
+                notesVisible: walkthroughState.notesVisible, transform: walkthroughState.transform, fit: walkthroughState.fitOverride,
+                error: walkthroughState.error
+            }));
+        };
+
+        // Walkthrough keys (window capture, before the presentation / canvas handlers and the host forwarder).
+        // Ctrl / Alt / Meta combinations pass through (Alt+F5, Ctrl+F5 … reach the forwarder).
+        window.addEventListener('keydown', (e) => {
+            if (!walkthroughState.active || isLightboxOpen()) return;
+            if (e.ctrlKey || e.altKey || e.metaKey) return;
+            let action = null;
+            switch (e.key) {
+                case 'ArrowRight': case 'ArrowDown': case 'PageDown': case 'Enter': action = 'next'; break;
+                case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': action = 'prev'; break;
+                case ' ': case 'Spacebar': action = e.shiftKey ? 'prev' : 'next'; break;
+                case 'Home': action = 'first'; break;
+                case 'End': action = 'last'; break;
+                case 'n': case 'N': action = 'notes'; break;
+                case 'f': case 'F': action = 'fit'; break;
+                case 'Escape': action = 'exit'; break;
+            }
+            if (!action) return;
+            e.preventDefault();
+            e.stopPropagation();
+            switch (action) {
+                case 'next': window.walkthroughStep(1); break;
+                case 'prev': window.walkthroughStep(-1); break;
+                case 'first': window.walkthroughGoTo(0); break;
+                case 'last': window.walkthroughGoTo(walkthroughState.steps.length - 1); break;
+                case 'notes': setWalkthroughNotes(!walkthroughState.notesVisible, true); break;
+                case 'fit': fitWalkthrough(); break;
+                case 'exit': postToHost({ type: 'walkthroughExit', index: walkthroughState.index }); break;
+            }
+        }, true);
+
+        window.addEventListener('resize', () => {
+            if (!walkthroughState.active || !walkthroughState.svg) return;
+            layoutWalkthroughStage();
+            if (walkthroughState.fitOverride) fitWalkthrough();
+            else showWalkthroughStep(walkthroughState.index, true);
+        });
+
+        // ---- presentation fragments: %% @step walkthroughs inside slides (slide.fragments) ----
+        // A slide's fragments are its walkthroughs' steps in diagram order; Next / Prev walk them before
+        // changing slide. Diagrams before the current fragment's diagram show their last step, later ones step 1.
+        function buildSlideFragments(slide) {
+            const list = Array.isArray(slide.walkthroughs) ? slide.walkthroughs : [];
+            const fragments = [];
+            list.filter(w => w && Number.isInteger(w.diagramOrdinal) && w.diagramOrdinal >= 0)
+                .sort((a, b) => a.diagramOrdinal - b.diagramOrdinal)
+                .forEach(w => {
+                    const steps = normalizeWalkthroughSteps(w.steps);
+                    w.normalizedSteps = steps;
+                    steps.forEach((step, k) => fragments.push({ ordinal: w.diagramOrdinal, step: k }));
+                });
+            return fragments;
+        }
+
+        function applySlideFragment(slide) {
+            if (!slide || !slide.fragments || slide.fragments.length === 0 || slide.status !== 'done') return;
+            const current = slide.fragments[Math.max(0, Math.min(slide.fragments.length - 1, slide.fragmentIndex | 0))];
+            const holders = Array.from(slide.el.querySelectorAll('.slide-diagram'));
+            (slide.walkthroughs || []).forEach(w => {
+                const holder = holders[w.diagramOrdinal];
+                const svg = holder && holder.querySelector('svg');
+                const steps = w.normalizedSteps || [];
+                if (!svg || steps.length === 0) return;
+                const k = w.diagramOrdinal < current.ordinal ? steps.length - 1 : w.diagramOrdinal > current.ordinal ? 0 : current.step;
+                applyWalkthroughClasses(svg, steps[k]);
+            });
+        }
+
+        function presentationNotesOf(slide) {
+            return slide && typeof slide.notes === 'string' ? slide.notes : '';
+        }
+
+        function updatePresentationNotes() {
+            const drawer = document.getElementById('presentation-notes');
+            if (!drawer) return;
+            const slide = presentationState.slides[presentationState.index];
+            const text = presentationNotesOf(slide);
+            drawer.textContent = text;
+            drawer.setAttribute('data-empty', text ? 'false' : 'true');
+            drawer.hidden = !(presentationState.active && presentationState.notesVisible);
+        }
+
+        function togglePresentationNotes() {
+            presentationState.notesVisible = !presentationState.notesVisible;
+            updatePresentationNotes();
+            postToHost({ type: 'presentationNotesVisibility', visible: !!presentationState.notesVisible });
+        }
+
+        // Next / Prev inside the current slide's fragments; true when the step changed (no slide change).
+        function stepPresentationFragment(delta) {
+            const slide = presentationState.slides[presentationState.index];
+            if (!slide || !slide.fragments || slide.fragments.length === 0) return false;
+            const next = (slide.fragmentIndex | 0) + delta;
+            if (next < 0 || next >= slide.fragments.length) return false;
+            slide.fragmentIndex = next;
+            applySlideFragment(slide);
+            postPresentationState();
+            return true;
+        }
+        // v2.0 walkthrough: END
 
         // ------------------------------------------------------------------
         // v1.6 Canvas Edit (window.setCanvasEdit / canvasEditResult / canvasBeginConnect)
@@ -5689,7 +6613,7 @@
 
         // The bar is hidden (and its keys inert) while presenting, in the lightbox and in Diagram History
         function isCanvasSuppressed() {
-            return !canvasState.enabled || presentationState.active || isLightboxOpen() || diffState.open;
+            return !canvasState.enabled || presentationState.active || isLightboxOpen() || diffState.open || walkthroughState.active;
         }
 
         // Removes canvas-only decorations from a cloned SVG (copy / export / lightbox).
@@ -5705,6 +6629,10 @@
             svg.querySelectorAll('.mdd-drill-linked').forEach(el => el.classList.remove('mdd-drill-linked'));
             // v1.9: plugin overlay layers (badges / outlines drawn by the page for plugins)
             svg.querySelectorAll('.mdd-plugin-overlay').forEach(el => el.remove());
+            // v2.0: hybrid canvas inline editor / context menu (page chrome, never inside an SVG normally),
+            // drag ghost and drop-target highlight
+            svg.querySelectorAll('#mdd-canvas-inline-editor, #mdd-canvas-context, .mdd-canvas-ghost').forEach(el => el.remove());
+            svg.querySelectorAll('.mdd-canvas-drop-target').forEach(el => el.classList.remove('mdd-canvas-drop-target'));
             // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships);
             // v1.8: data-drill-* and data-peer tags
             [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(el => {
@@ -5877,8 +6805,13 @@
             bar.setAttribute('data-family', family);
             bar.querySelectorAll('.mdd-canvas-tools').forEach(group => {
                 const tools = group.getAttribute('data-tools');
-                group.hidden = tools === 'flowchart' ? CANVAS_EXTENDED_FAMILIES.includes(family) : tools !== family;
+                group.hidden = tools === 'flowchart' ? (CANVAS_EXTENDED_FAMILIES.includes(family) || family === 'state') : tools !== family;
             });
+            // v2.0: state diagrams (host canvasMap {family:"state"})
+            if (family === 'state') {
+                updateStateCanvasBar(bar);
+                return;
+            }
             if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
                 updateExtendedCanvasBar(bar, family);
                 return;
@@ -5893,6 +6826,8 @@
             const selection = canvasState.selection;
             bar.querySelector('button[data-tool="shape"]').disabled = !flow || !selection || selection.kind !== 'node';
             bar.querySelector('button[data-tool="delete"]').disabled = !flow || !selection;
+            const addConnectedButton = bar.querySelector('button[data-tool="add-connected"]');
+            if (addConnectedButton) addConnectedButton.disabled = !flow || !selection || selection.kind !== 'node';
             const subdiagramButton = bar.querySelector('button[data-tool="subdiagram"]');
             if (subdiagramButton) {
                 subdiagramButton.disabled = !flow || !canvasState.subdiagram || !selection || selection.kind !== 'node';
@@ -6056,7 +6991,9 @@
         function deleteCanvasSelection() {
             const selection = canvasState.selection;
             if (!selection) return false;
-            if (isExtendedSelection(selection)) {
+            if (selection.kind === 'state' || selection.kind === 'transition') {
+                deleteStateSelection(selection);
+            } else if (isExtendedSelection(selection)) {
                 postExtendedDelete(selection);
             } else if (selection.kind === 'node') {
                 postToHost(Object.assign({ type: 'canvasDeleteNode' }, canvasMessageBase(selection.d), { nodeId: selection.id }));
@@ -6086,6 +7023,7 @@
             const target = e.target instanceof Element ? e.target : null;
             if (!target) return;
             if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt, #mdd-canvas-form, #mdd-layout-menu, #mdd-drill-menu, #mdd-drill-bar, .mdd-drill-layer')) return;
+            if (target.closest('#mdd-canvas-context, #mdd-canvas-inline-editor')) return;   // v2.0 hybrid canvas chrome
             closeCanvasMenu();
             closeLayoutMenu();
             if (target.closest('.diagram-hover-toolbar, .diagram-error-banner, a')) return;
@@ -6110,6 +7048,10 @@
                 const family = svgCanvasFamily(svg);
                 if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
                     handleExtendedCanvasClick(e, target, d, family);
+                    return;
+                }
+                if (family === 'state') {
+                    handleStateCanvasClick(e, target, d);
                     return;
                 }
                 if (family !== 'flowchart') {
@@ -6200,6 +7142,10 @@
             if (e.ctrlKey || e.altKey || e.metaKey) return;
             // v1.7: letters act only in the matching family (sequence / ER / class tool sets)
             const family = currentCanvasDiagram().family;
+            if (family === 'state') {
+                if (handleStateCanvasKey(e.key)) consume();
+                return;
+            }
             if (CANVAS_EXTENDED_FAMILIES.includes(family)) {
                 if (handleExtendedCanvasKey(e.key, family)) consume();
                 return;
@@ -6244,6 +7190,11 @@
                     case 'shape': openCanvasMenu('node-shape', button); break;
                     case 'delete': deleteCanvasSelection(); break;
                     case 'subdiagram': requestCreateSubDiagram(); break;
+                    case 'add-connected': {
+                        const selection = canvasState.selection;
+                        if (selection && selection.kind === 'node') openAddConnectedEditor(selection.d, selection.id, findCanvasNode(selection.d, selection.id) || button);
+                        break;
+                    }
                     case 'close':
                         window.setCanvasEdit(false);
                         postToHost({ type: 'canvasExit' });
@@ -6272,8 +7223,9 @@
                 setCanvasSelection({ kind: 'node', d: pending.d, id: pending.id });
                 return;
             }
+            if (applyHybridPendingSelect()) return;   // v2.0 canvasEditResult.select
             const selection = canvasState.selection;
-            if (selection && (selection.kind === 'node' || isExtendedSelection(selection)) && findCanvasSelectionElement(selection)) {
+            if (selection && (selection.kind === 'node' || selection.kind === 'state' || selection.kind === 'transition' || isExtendedSelection(selection)) && findCanvasSelectionElement(selection)) {
                 setCanvasSelection(selection);
             } else {
                 setCanvasSelection(null);
@@ -6304,6 +7256,7 @@
                     canvasState.familyPinned = false;
                 }
                 addCanvasHitPaths(getContainer());
+                addStateHitPaths(getContainer());
                 updateCanvasBar();
                 if (o.firstUse) showCanvasStatus(CANVAS_FIRST_USE_HINT, false);
             } else {
@@ -6311,6 +7264,9 @@
                 closeLayoutMenu();
                 closeCanvasPrompt();
                 closeCanvasForm();
+                closeCanvasContextMenu();
+                closeCanvasInlineEditor();
+                if (hybridState.drag) endHybridDrag(false, 0, 0);
                 clearCanvasSelectionMarks();
                 clearCanvasSourceMark();
                 removeCanvasHitPaths();
@@ -6330,6 +7286,10 @@
             }
             if (typeof r.nodeId === 'string' && r.nodeId) {
                 canvasState.pendingSelect = { d: canvasState.lastDiagramIndex, id: r.nodeId };
+            }
+            // v2.0: optional select {kind, id | from, to, occ} survives the re-render (edge selections included)
+            if (r.select && typeof r.select === 'object') {
+                hybridState.pendingSelect = { d: nonNegativeInt(r.select.diagramIndex, canvasState.lastDiagramIndex), select: r.select };
             }
             return true;
         };
@@ -6360,7 +7320,7 @@
         // swaps its tool set by family, and inline forms (openCanvasForm) post typed canvasSeq* /
         // canvasEr* / canvasClass* messages. The host re-validates every value against the editor text.
         // Without canvasMap (a v1.6 payload) none of this runs and the canvas is the v1.6 flowchart bar.
-        const CANVAS_FAMILIES = ['flowchart', 'sequence', 'er', 'class'];
+        const CANVAS_FAMILIES = ['flowchart', 'sequence', 'er', 'class', 'state'];   // v2.0: 'state' only with a host state map
         const CANVAS_EXTENDED_FAMILIES = ['sequence', 'er', 'class'];
         const CANVAS_UNSUPPORTED_MESSAGE = 'Canvas editing supports flowchart, sequence, ER and class diagrams';
         const SEQ_ARROWS = ['->>', '-->>', '->', '-->', '-x', '--x'];
@@ -6426,6 +7386,7 @@
         function applyExtendedCanvasMap(svg, item, d) {
             if (!svg) return 0;
             const index = Number.isInteger(d) ? d : 0;
+            if (item && typeof item === 'object' && item.family === 'state') return applyStateCanvasMap(svg, item, index);   // v2.0
             const mapped = item && typeof item === 'object' && CANVAS_EXTENDED_FAMILIES.includes(item.family) ? item : null;
             const family = mapped ? mapped.family : canvasFamilyFromRole(svg);
             svg.setAttribute('data-canvas-diagram', String(index));
@@ -6565,6 +7526,8 @@
         function findCanvasSelectionElement(selection) {
             if (selection.kind === 'node') return findCanvasNode(selection.d, selection.id);
             if (selection.kind === 'edge') return findCanvasEdge(selection);
+            if (selection.kind === 'state') return findStateElement(selection.d, selection.id);
+            if (selection.kind === 'transition') return findTransitionElement(selection);
             const svg = findCanvasSvg(selection.d);
             switch (selection.kind) {
                 case 'participant': return findTagged(svg, 'data-canvas-participant', selection.id);
@@ -6718,6 +7681,7 @@
                 case 'class': openClassForm(); break;
                 case 'member': openMemberForm(); break;
                 case 'delete': deleteCanvasSelection(); break;
+                default: if (String(tool).startsWith('state-')) runStateCanvasTool(tool); break;
             }
         }
 
@@ -7270,6 +8234,942 @@
                 after: values => { canvasState.memberIsMethod = !!values.isMethod; }
             });
         }
+
+        // v2.0 hybrid canvas: BEGIN
+        // ------------------------------------------------------------------
+        // v2.0 Hybrid Visual Canvas Editing (spec §6.1 / §6.2), only while Canvas Edit is on
+        // ------------------------------------------------------------------
+        // Double-click / F2 on a label opens #mdd-canvas-inline-editor over its box (Enter commits
+        // canvasRenameLabel, Esc / blur-without-change cancels; capture phase, so a canvas dblclick never drills, C11).
+        // Right-click (or Shift+F10 / ContextMenu) opens #mdd-canvas-context[role=menu] for the node / edge /
+        // subgraph / background under the pointer. Dragging a flowchart or state node (6 px) shows a ghost; dropping
+        // it on a cluster (innermost wins) posts canvasMoveToSubgraph, on the background the top level (null).
+        // State diagrams get a tool set only when the host's canvasMap carries a {family:"state"} entry (v1.7 payloads
+        // keep the "other" bar). Every message carries docId / diagramIndex / family and is re-validated by the host
+        // (HybridCanvasWebMessages); the page never edits source or positions anything (Mermaid owns layout).
+        const HYBRID_DRAG_THRESHOLD = 6;
+        const HYBRID_MAX_LABEL = 500;
+        const hybridState = {
+            editor: null,        // {mode: 'rename'|'add-connected'|'add-subgraph'|'state-add', d, family, target?, initial, extra?}
+            context: null,       // {levels: [[items]], x, y}
+            drag: null,          // {svg, d, family, node, id, x0, y0, started, ghost, matrix, over}
+            swallowClick: false,
+            pendingSelect: null  // {d, select}: canvasEditResult.select, applied after the next content swap
+        };
+
+        function getInlineEditor() { return document.getElementById('mdd-canvas-inline-editor'); }
+        function getCanvasContextMenu() { return document.getElementById('mdd-canvas-context'); }
+
+        function hybridFamilyOf(svg) {
+            if (!svg) return 'other';
+            const family = svg.getAttribute('data-canvas-family');
+            if (family) return family;
+            return svg.getAttribute('data-canvas-flowchart') === 'true' ? 'flowchart' : 'other';
+        }
+
+        function hybridSvgOf(element) {
+            const svg = element && element.closest ? element.closest('svg[data-canvas-diagram]') : null;
+            return svg && getContainer().contains(svg) ? svg : null;
+        }
+
+        function hybridBase(d, family) {
+            return Object.assign(canvasMessageBase(d), { family: family });
+        }
+
+        function firstText(element) {
+            if (!element) return '';
+            const text = element.querySelector('text, .nodeLabel, .label');
+            return ((text || element).textContent || '').replace(/\s+/g, ' ').trim();
+        }
+
+        // The edge group an edge label belongs to (Mermaid 13 labels share the edge's data-id)
+        function edgeOfLabel(svg, label, attribute) {
+            const id = label.getAttribute('data-id');
+            if (!id) return null;
+            return Array.from(svg.querySelectorAll('[' + attribute + ']')).find(g => (g.getAttribute('data-id') || g.id) === id) || null;
+        }
+
+        function labelOfEdge(svg, edge) {
+            const id = edge.getAttribute('data-id') || edge.id;
+            return id ? Array.from(svg.querySelectorAll('g.edgeLabel')).find(l => l.getAttribute('data-id') === id) || null : null;
+        }
+
+        function edgeTargetOf(svg, edge, family) {
+            if (family === 'flowchart') return { kind: 'edge', from: edge.getAttribute('data-edge-from'), to: edge.getAttribute('data-edge-to'), occ: parseInt(edge.getAttribute('data-edge-occ'), 10) | 0 };
+            if (family === 'state') return { kind: 'edge', from: edge.getAttribute('data-canvas-trans-from'), to: edge.getAttribute('data-canvas-trans-to'), occ: parseInt(edge.getAttribute('data-canvas-trans-occ'), 10) | 0 };
+            return { kind: 'edge', from: edge.getAttribute('data-canvas-rel-left'), to: edge.getAttribute('data-canvas-rel-right'), occ: parseInt(edge.getAttribute('data-canvas-rel-occ'), 10) | 0 };
+        }
+
+        function edgeAttributeFor(family) {
+            return family === 'flowchart' ? 'data-edge-from' : family === 'state' ? 'data-canvas-trans-from' : 'data-canvas-rel-left';
+        }
+
+        // What a pointer target stands for: {svg, d, family, kind, target?, element, anchor, text}. kind is
+        // node | edge | subgraph | state | entity | class | message | participant | background.
+        function hybridHit(element) {
+            const svg = hybridSvgOf(element);
+            if (!svg) return null;
+            const d = parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0;
+            const family = hybridFamilyOf(svg);
+            const hit = (kind, el, target, anchor, text) => ({ svg: svg, d: d, family: family, kind: kind, element: el, target: target, anchor: anchor || el, text: text || '' });
+            if (family === 'flowchart' && svg.getAttribute('data-canvas-flowchart') === 'true') {
+                const node = element.closest('g.node');
+                if (node) {
+                    const id = canvasNodeId(node) || astValue(node, 'n:') || '';
+                    return hit('node', node, { kind: 'node', id: id }, node.querySelector('g.label, text') || node, firstText(node));
+                }
+                const label = element.closest('g.edgeLabel');
+                const edge = element.closest('g[data-edge-from]') || (label ? edgeOfLabel(svg, label, 'data-edge-from') : null);
+                if (edge) {
+                    const l = label || labelOfEdge(svg, edge);
+                    return hit('edge', edge, edgeTargetOf(svg, edge, family), l && (l.getBBox ? l : null) || edge, l ? firstText(l) : '');
+                }
+                const cluster = element.closest('g.cluster');
+                if (cluster) {
+                    const labelEl = cluster.querySelector('.cluster-label, g.label, text');
+                    return hit('subgraph', cluster, { kind: 'subgraph', id: clusterIdOf(cluster) }, labelEl || cluster, firstText(labelEl || cluster));
+                }
+                return hit('background', svg, null, svg, '');
+            }
+            if (family === 'state') {
+                const state = element.closest('[data-canvas-state]');
+                if (state) {
+                    const id = state.getAttribute('data-canvas-state');
+                    const kind = id === '[*]' ? 'pseudo' : 'state';
+                    return hit(kind, state, kind === 'state' ? { kind: 'state', id: id } : null, state, firstText(state));
+                }
+                const label = element.closest('g.edgeLabel');
+                const edge = element.closest('[data-canvas-trans-from]') || (label ? edgeOfLabel(svg, label, 'data-canvas-trans-from') : null);
+                if (edge) {
+                    const l = label || labelOfEdge(svg, edge);
+                    return hit('edge', edge, edgeTargetOf(svg, edge, family), l || edge, l ? firstText(l) : '');
+                }
+                return hit('background', svg, null, svg, '');
+            }
+            if (family === 'er' || family === 'class') {
+                const attribute = family === 'er' ? 'data-canvas-entity' : 'data-canvas-class';
+                const box = element.closest('[' + attribute + ']');
+                if (box) {
+                    const id = box.getAttribute(attribute);
+                    return hit(family === 'er' ? 'entity' : 'class', box, { kind: family === 'er' ? 'entity' : 'class', id: id }, box.querySelector('text') || box, firstText(box) || id);
+                }
+                const label = element.closest('g.edgeLabel');
+                const rel = element.closest('[data-canvas-rel-left]') || (label ? edgeOfLabel(svg, label, 'data-canvas-rel-left') : null);
+                if (rel) {
+                    const l = label || labelOfEdge(svg, rel);
+                    return hit('edge', rel, edgeTargetOf(svg, rel, family), l || rel, l ? firstText(l) : '');
+                }
+                return hit('background', svg, null, svg, '');
+            }
+            if (family === 'sequence') {
+                const message = element.closest('[data-canvas-message-index]');
+                if (message) {
+                    const i = parseInt(message.getAttribute('data-canvas-message-index'), 10) | 0;
+                    const text = message.querySelector('.messageText, text');
+                    return hit('message', message, { kind: 'message', index: i }, text || message, text ? text.textContent.trim() : '');
+                }
+                const participant = element.closest('[data-canvas-participant]');
+                if (participant) return hit('participant', participant, null, participant, participant.getAttribute('data-canvas-participant'));
+                return hit('background', svg, null, svg, '');
+            }
+            return null;
+        }
+
+        // The hit for the current canvas selection (F2 / Shift+F10)
+        function hybridHitForSelection() {
+            const selection = canvasState.selection;
+            if (!selection) return null;
+            const element = findCanvasSelectionElement(selection);
+            if (!element) return null;
+            if (selection.kind === 'edge' || selection.kind === 'relationship' || selection.kind === 'transition') {
+                const svg = hybridSvgOf(element);
+                const l = svg ? labelOfEdge(svg, element) : null;
+                const base = hybridHit(element.querySelector('path') || element);
+                if (base && l) { base.anchor = l; base.text = firstText(l); }
+                return base;
+            }
+            return hybridHit(element);
+        }
+
+        // ---- inline editor ----
+        function placeInlineEditor(input, anchor, initial) {
+            const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 100, top: 100, width: 120, height: 24 };
+            const width = Math.round(Math.max(120, Math.min(420, rect.width + 32, (initial || '').length * 8 + 40)));
+            const left = Math.max(4, Math.min(window.innerWidth - width - 4, rect.left + rect.width / 2 - width / 2));
+            const top = Math.max(4, Math.min(window.innerHeight - 32, rect.top + rect.height / 2 - 14));
+            input.style.width = width + 'px';
+            input.style.left = Math.round(left) + 'px';
+            input.style.top = Math.round(top) + 'px';
+        }
+
+        function openCanvasInlineEditor(editor, anchor) {
+            const input = getInlineEditor();
+            if (!input) return false;
+            closeCanvasContextMenu();
+            closeCanvasMenu();
+            hybridState.editor = editor;
+            input.value = editor.initial || '';
+            input.placeholder = editor.placeholder || '';
+            input.setAttribute('aria-label', editor.ariaLabel || 'Edit label');
+            input.setAttribute('data-mode', editor.mode);
+            input.hidden = false;
+            placeInlineEditor(input, anchor, editor.initial);
+            input.focus({ preventScroll: true });
+            input.select();
+            return true;
+        }
+
+        function closeCanvasInlineEditor() {
+            const input = getInlineEditor();
+            hybridState.editor = null;
+            if (input && !input.hidden) {
+                input.hidden = true;
+                input.value = '';
+                input.removeAttribute('data-mode');
+            }
+        }
+
+        function openRenameEditor(hit) {
+            if (!hit || !hit.target) return false;
+            canvasState.lastDiagramIndex = hit.d;
+            const ariaLabel = hit.kind === 'edge' ? 'Edge label' : hit.kind === 'message' ? 'Message label' : hit.kind === 'subgraph' ? 'Subgraph title' : 'Label';
+            return openCanvasInlineEditor({ mode: 'rename', d: hit.d, family: hit.family, target: hit.target, initial: hit.text, kind: hit.kind, ariaLabel: ariaLabel }, hit.anchor);
+        }
+
+        function commitCanvasInlineEditor() {
+            const editor = hybridState.editor;
+            const input = getInlineEditor();
+            if (!editor || !input) return false;
+            const raw = input.value.replace(/[\r\n]+/g, ' ');
+            const label = raw.trim().slice(0, HYBRID_MAX_LABEL);
+            if (editor.mode === 'rename') {
+                if (label === (editor.initial || '').trim()) { closeCanvasInlineEditor(); return false; }
+                const allowEmpty = editor.target.kind === 'edge' || editor.target.kind === 'message';
+                if (!label && !allowEmpty) { showCanvasStatus('Enter a label', true); return false; }
+                postToHost(Object.assign({ type: 'canvasRenameLabel' }, hybridBase(editor.d, editor.family), { target: editor.target, label: label }));
+                if (editor.target.kind === 'edge' || editor.target.kind === 'message') {
+                    hybridState.pendingSelect = null;
+                }
+            } else {
+                if (!label) { showCanvasStatus(editor.mode === 'add-subgraph' ? 'Enter a title' : 'Enter a label', true); return false; }
+                if (editor.mode === 'add-connected') {
+                    postToHost(Object.assign({ type: 'canvasAddConnectedNode' }, hybridBase(editor.d, 'flowchart'),
+                        { fromId: editor.fromId, label: label, shape: canvasState.addShape, edgeStyle: canvasState.edgeStyle }));
+                } else if (editor.mode === 'add-subgraph') {
+                    postToHost(Object.assign({ type: 'canvasAddSubgraph' }, hybridBase(editor.d, 'flowchart'), { title: label.slice(0, 200), nodeIds: editor.nodeIds.slice(0, 200) }));
+                } else if (editor.mode === 'state-add') {
+                    const message = Object.assign({ type: 'canvasStateAdd' }, hybridBase(editor.d, 'state'), { label: label });
+                    message.parentId = editor.parentId || null;
+                    postToHost(message);
+                }
+            }
+            closeCanvasInlineEditor();
+            return true;
+        }
+
+        function openAddConnectedEditor(d, fromId, anchor) {
+            canvasState.lastDiagramIndex = d;
+            return openCanvasInlineEditor({ mode: 'add-connected', d: d, family: 'flowchart', fromId: fromId, initial: '', placeholder: `New node linked from ${fromId}`, ariaLabel: 'New node label' }, anchor);
+        }
+
+        function openAddSubgraphEditor(d, nodeIds, anchor) {
+            return openCanvasInlineEditor({ mode: 'add-subgraph', d: d, family: 'flowchart', nodeIds: nodeIds, initial: '', placeholder: 'Subgraph title', ariaLabel: 'Subgraph title' }, anchor);
+        }
+
+        function openStateAddEditor(d, parentId, anchor) {
+            canvasState.lastDiagramIndex = d;
+            return openCanvasInlineEditor({ mode: 'state-add', d: d, family: 'state', parentId: parentId || null, initial: '', placeholder: parentId ? `New state in ${parentId}` : 'New state label', ariaLabel: 'New state label' }, anchor);
+        }
+
+        // ---- context menu ----
+        function closeCanvasContextMenu() {
+            const menu = getCanvasContextMenu();
+            hybridState.context = null;
+            if (menu && !menu.hidden) { menu.hidden = true; menu.replaceChildren(); }
+        }
+
+        function contextMenuButtons() {
+            const menu = getCanvasContextMenu();
+            return menu ? Array.from(menu.querySelectorAll('button[role="menuitem"], button[role="menuitemradio"]')).filter(b => !b.disabled) : [];
+        }
+
+        function renderCanvasContextLevel() {
+            const menu = getCanvasContextMenu();
+            const ctx = hybridState.context;
+            if (!menu || !ctx) return;
+            menu.replaceChildren();
+            const level = ctx.levels[ctx.levels.length - 1];
+            menu.setAttribute('data-level', String(ctx.levels.length - 1));
+            if (ctx.levels.length > 1) {
+                const back = document.createElement('button');
+                back.type = 'button';
+                back.setAttribute('role', 'menuitem');
+                back.setAttribute('data-action', 'back');
+                back.textContent = '‹ Back';
+                back.addEventListener('click', (e) => { e.stopPropagation(); contextMenuBack(); });
+                menu.appendChild(back);
+            }
+            level.items.forEach(item => {
+                if (item.separator) {
+                    const sep = document.createElement('div');
+                    sep.className = 'mdd-canvas-menu-separator';
+                    sep.setAttribute('role', 'separator');
+                    menu.appendChild(sep);
+                    return;
+                }
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('role', item.checked !== undefined ? 'menuitemradio' : 'menuitem');
+                if (item.checked !== undefined) button.setAttribute('aria-checked', String(!!item.checked));
+                if (item.action) button.setAttribute('data-action', item.action);
+                if (item.submenu) { button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false'); }
+                button.disabled = !!item.disabled;
+                button.textContent = item.label;
+                button.addEventListener('click', (e) => { e.stopPropagation(); activateContextItem(item); });
+                menu.appendChild(button);
+            });
+            const first = contextMenuButtons().find(b => b.getAttribute('data-action') !== 'back') || contextMenuButtons()[0];
+            if (first) first.focus({ preventScroll: true });
+        }
+
+        function activateContextItem(item) {
+            if (!item || item.disabled) return;
+            if (item.submenu) {
+                hybridState.context.levels.push({ label: item.label, items: item.submenu() });
+                renderCanvasContextLevel();
+                return;
+            }
+            closeCanvasContextMenu();
+            if (item.run) item.run();
+        }
+
+        function contextMenuBack() {
+            const ctx = hybridState.context;
+            if (!ctx || ctx.levels.length <= 1) return false;
+            ctx.levels.pop();
+            renderCanvasContextLevel();
+            return true;
+        }
+
+        function openCanvasContextMenu(items, x, y, kind) {
+            const menu = getCanvasContextMenu();
+            if (!menu || !items || items.length === 0) return false;
+            closeCanvasMenu();
+            closeCanvasInlineEditor();
+            hybridState.context = { levels: [{ label: '', items: items }], x: x, y: y };
+            menu.setAttribute('data-kind', kind || '');
+            menu.hidden = false;
+            renderCanvasContextLevel();
+            const width = menu.offsetWidth || 200, height = menu.offsetHeight || 200;
+            menu.style.left = Math.round(Math.max(4, Math.min(x, window.innerWidth - width - 4))) + 'px';
+            menu.style.top = Math.round(Math.max(4, Math.min(y, window.innerHeight - height - 4))) + 'px';
+            return true;
+        }
+
+        function flowchartSubgraphs(svg, d) {
+            const item = canvasMapItem(d);
+            if (item && Array.isArray(item.subgraphs)) {
+                return item.subgraphs.filter(s => s && typeof s.id === 'string').map(s => ({ id: s.id, title: typeof s.title === 'string' && s.title ? s.title : s.id, parent: s.parent || null }));
+            }
+            return Array.from(svg.querySelectorAll('g.cluster')).map(c => ({ id: clusterIdOf(c), title: firstText(c.querySelector('.cluster-label, g.label, text') || c) || clusterIdOf(c), parent: null }));
+        }
+
+        function stateComposites(svg, d) {
+            const item = canvasMapItem(d);
+            if (item && item.family === 'state' && Array.isArray(item.states)) {
+                return item.states.filter(s => s && s.composite && typeof s.id === 'string').map(s => ({ id: s.id, title: s.id, parent: s.parent || null }));
+            }
+            return Array.from(svg.querySelectorAll('[data-canvas-composite]')).map(c => ({ id: c.getAttribute('data-canvas-state'), title: c.getAttribute('data-canvas-state'), parent: null }));
+        }
+
+        function innermostContainer(svg, element, selector, idOf) {
+            const box = boxInSvg(svg, element);
+            if (!box) return null;
+            let best = null, bestArea = Infinity;
+            svg.querySelectorAll(selector).forEach(c => {
+                if (c === element || c.contains(element) && c === element) return;
+                const b = boxInSvg(svg, c);
+                if (!b || !containsBox(b, box)) return;
+                const area = b.w * b.h;
+                if (area < bestArea) { best = c; bestArea = area; }
+            });
+            return best ? idOf(best) : null;
+        }
+
+        // The node's current container: host membership (makeUniq, source-accurate) else the DOM geometry
+        function currentContainerOf(svg, d, family, id, element) {
+            const item = canvasMapItem(d);
+            if (family === 'flowchart') {
+                if (item && item.membership && typeof item.membership === 'object') {
+                    return Object.prototype.hasOwnProperty.call(item.membership, id) ? (item.membership[id] || null) : null;
+                }
+                return element ? innermostContainer(svg, element, 'g.cluster', clusterIdOf) : null;
+            }
+            if (item && item.family === 'state' && Array.isArray(item.states)) {
+                const state = item.states.find(s => s && s.id === id);
+                return state ? (state.parent || null) : null;
+            }
+            return null;
+        }
+
+        function postMoveToContainer(d, family, nodeId, containerId) {
+            postToHost(Object.assign({ type: 'canvasMoveToSubgraph' }, hybridBase(d, family), { nodeId: nodeId, subgraphId: containerId || null }));
+        }
+
+        function moveItems(hit, list) {
+            const current = currentContainerOf(hit.svg, hit.d, hit.family, hit.target.id, hit.element);
+            const items = list.filter(s => s.id !== hit.target.id).map(s => ({
+                label: s.title && s.title !== s.id ? `${s.title} (${s.id})` : s.id,
+                checked: current === s.id, disabled: current === s.id, action: 'move:' + s.id,
+                run: () => postMoveToContainer(hit.d, hit.family, hit.target.id, s.id)
+            }));
+            items.push({ separator: true });
+            items.push({ label: 'Top level', checked: !current, disabled: !current, action: 'move:', run: () => postMoveToContainer(hit.d, hit.family, hit.target.id, null) });
+            return items;
+        }
+
+        function selectHit(hit) {
+            if (!hit) return;
+            if (hit.kind === 'node') setCanvasSelection({ kind: 'node', d: hit.d, id: hit.target.id });
+            else if (hit.kind === 'edge' && hit.family === 'flowchart') setCanvasSelection({ kind: 'edge', d: hit.d, from: hit.target.from, to: hit.target.to, occ: hit.target.occ });
+            else if (hit.kind === 'state') setCanvasSelection({ kind: 'state', d: hit.d, id: hit.target.id });
+            else if (hit.kind === 'edge' && hit.family === 'state') setCanvasSelection({ kind: 'transition', d: hit.d, from: hit.target.from, to: hit.target.to, occ: hit.target.occ });
+            else if (hit.kind === 'entity' || hit.kind === 'class') setCanvasSelection({ kind: hit.kind, d: hit.d, id: hit.target.id });
+            else if (hit.kind === 'edge') setCanvasSelection({ kind: 'relationship', d: hit.d, left: hit.target.from, right: hit.target.to, occ: hit.target.occ });
+            else if (hit.kind === 'message') setCanvasSelection({ kind: 'message', d: hit.d, i: hit.target.index });
+        }
+
+        function contextItemsFor(hit, clientX, clientY) {
+            const d = hit.d;
+            const base = hybridBase(d, hit.family);
+            const anchor = hit.anchor;
+            if (hit.family === 'flowchart') {
+                if (hit.kind === 'node') {
+                    const id = hit.target.id;
+                    const drillNode = typeof findDrillNodeFromTarget === 'function' ? findDrillNodeFromTarget(hit.element) : null;
+                    const drill = drillNode ? drillTargetOfNode(drillNode) : null;
+                    const items = [
+                        { label: 'Rename', action: 'rename', run: () => openRenameEditor(hit) },
+                        { label: 'Add connected node', action: 'add-connected', run: () => openAddConnectedEditor(d, id, anchor) },
+                        { label: 'Connect to…', action: 'connect', run: () => beginCanvasConnectFrom(d, id) },
+                        { label: 'Change shape', action: 'shape', submenu: () => CANVAS_SHAPES.map(shape => ({
+                            label: CANVAS_SHAPE_LABELS[shape], action: 'shape:' + shape, checked: inferCanvasShape(hit.element) === shape,
+                            run: () => postToHost(Object.assign({ type: 'canvasChangeNodeShape' }, canvasMessageBase(d), { nodeId: id, shape: shape }))
+                        })) },
+                        { label: 'Move to subgraph', action: 'move', submenu: () => moveItems(hit, flowchartSubgraphs(hit.svg, d)) },
+                        { separator: true },
+                        { label: 'Delete', action: 'delete', run: () => { postToHost(Object.assign({ type: 'canvasDeleteNode' }, canvasMessageBase(d), { nodeId: id })); setCanvasSelection(null); } }
+                    ];
+                    if (drill) items.push({ label: 'Open sub-diagram', action: 'open-subdiagram', disabled: drill.entry.state !== 'ok', run: () => startDrill(drill.d, drill.entry.id, drillNode) });
+                    return items;
+                }
+                if (hit.kind === 'edge') {
+                    const t = hit.target;
+                    return [
+                        { label: 'Edit label', action: 'edit-label', run: () => openRenameEditor(hit) },
+                        { label: 'Style', action: 'style', submenu: () => CANVAS_EDGE_STYLES.map(style => ({
+                            label: CANVAS_EDGE_LABELS[style], action: 'style:' + style,
+                            run: () => postToHost(Object.assign({ type: 'canvasSetEdgeStyle' }, base, { from: t.from, to: t.to, occ: t.occ, edgeStyle: style }))
+                        })) },
+                        { separator: true },
+                        { label: 'Delete', action: 'delete', run: () => { postToHost(Object.assign({ type: 'canvasDeleteEdge' }, canvasMessageBase(d), { fromId: t.from, toId: t.to, occurrence: t.occ })); setCanvasSelection(null); } }
+                    ];
+                }
+                if (hit.kind === 'subgraph') {
+                    return [
+                        { label: 'Rename', action: 'rename', run: () => openRenameEditor(hit) },
+                        { label: 'Add node', action: 'add-node', run: () => openCanvasPrompt({ kind: 'add', d: d }, clientX, clientY) }
+                    ];
+                }
+                const selected = canvasState.selection && canvasState.selection.kind === 'node' && canvasState.selection.d === d ? [canvasState.selection.id] : [];
+                return [
+                    { label: 'Add node', action: 'add-node', run: () => { canvasState.lastDiagramIndex = d; openCanvasPrompt({ kind: 'add', d: d }, clientX, clientY); } },
+                    { label: selected.length ? `Add subgraph around ${selected[0]}` : 'Add subgraph (select a node first)', action: 'add-subgraph', disabled: selected.length === 0,
+                      run: () => openAddSubgraphEditor(d, selected, findCanvasNode(d, selected[0]) || anchor) }
+                ];
+            }
+            if (hit.family === 'state') {
+                if (hit.kind === 'state') {
+                    const id = hit.target.id;
+                    const composite = hit.element.hasAttribute('data-canvas-composite');
+                    const items = [
+                        { label: 'Rename', action: 'rename', run: () => openRenameEditor(hit) },
+                        { label: 'Connect to…', action: 'connect', run: () => beginStateConnect(d, id) },
+                        { label: 'Move to composite', action: 'move', submenu: () => moveItems(hit, stateComposites(hit.svg, d)) }
+                    ];
+                    if (composite) items.push({ label: 'Add state inside', action: 'add-state-inside', run: () => openStateAddEditor(d, id, anchor) });
+                    items.push({ separator: true });
+                    items.push({ label: 'Delete', action: 'delete', run: () => { postToHost(Object.assign({ type: 'canvasStateDelete' }, base, { stateId: id })); setCanvasSelection(null); } });
+                    return items;
+                }
+                if (hit.kind === 'pseudo') {
+                    return [{ label: 'Connect to…', action: 'connect', run: () => beginStateConnect(d, '[*]') }];
+                }
+                if (hit.kind === 'edge') {
+                    const t = hit.target;
+                    return [
+                        { label: 'Edit label', action: 'edit-label', run: () => openRenameEditor(hit) },
+                        { separator: true },
+                        { label: 'Delete', action: 'delete', run: () => { postToHost(Object.assign({ type: 'canvasStateDeleteTransition' }, base, { from: t.from, to: t.to, occ: t.occ })); setCanvasSelection(null); } }
+                    ];
+                }
+                return [{ label: 'Add state', action: 'add-state', run: () => openStateAddEditor(d, null, { getBoundingClientRect: () => ({ left: clientX - 60, top: clientY - 12, width: 120, height: 24 }) }) }];
+            }
+            // sequence / ER / class: rename + the v1.7 delete
+            if (hit.kind === 'background' || hit.kind === 'participant' || !hit.target) return [];
+            const items = [{ label: hit.kind === 'edge' || hit.kind === 'message' ? 'Edit label' : 'Rename', action: hit.kind === 'edge' || hit.kind === 'message' ? 'edit-label' : 'rename', run: () => openRenameEditor(hit) }];
+            items.push({ separator: true });
+            items.push({ label: 'Delete', action: 'delete', run: () => { selectHit(hit); if (canvasState.selection) deleteCanvasSelection(); } });
+            return items;
+        }
+
+        function openContextMenuForHit(hit, x, y) {
+            if (!hit) return false;
+            if (hit.kind !== 'background') selectHit(hit);
+            canvasState.lastDiagramIndex = hit.d;
+            return openCanvasContextMenu(contextItemsFor(hit, x, y), x, y, hit.kind);
+        }
+
+        // ---- state family (canvasMap {family:"state"}) ----
+        function applyStateCanvasMap(svg, item, d) {
+            svg.setAttribute('data-canvas-diagram', String(d));
+            svg.setAttribute('data-canvas-family', 'state');
+            svg.setAttribute('data-canvas-mapped', 'true');
+            let tagged = 0;
+            uniqueElements(Array.from(svg.querySelectorAll('g.node[data-ast^="n:"]'))).forEach(node => {
+                const id = astValue(node, 'n:');
+                if (!id) return;
+                if (id.includes('[*]')) {
+                    node.setAttribute('data-canvas-state', '[*]');
+                    node.setAttribute('data-canvas-pseudo', /end$/.test(id) ? 'end' : 'start');
+                } else {
+                    node.setAttribute('data-canvas-state', id);
+                }
+                node.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            svg.querySelectorAll('[data-ast^="s:"]').forEach(group => {
+                const id = astValue(group, 's:');
+                if (!id) return;
+                group.setAttribute('data-canvas-state', id);
+                group.setAttribute('data-canvas-composite', 'true');
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            const transitions = (Array.isArray(item.transitions) ? item.transitions : []).filter(t => t && typeof t.from === 'string' && typeof t.to === 'string');
+            const groups = uniqueElements(Array.from(svg.querySelectorAll('g.transition, g.edgePaths > g'))).filter(g => g.querySelector('path') || g.tagName.toLowerCase() === 'path');
+            const seen = new Map();
+            groups.forEach((group, ordinal) => {
+                let entry = groups.length === transitions.length ? transitions[ordinal] : null;
+                if (!entry) {
+                    const match = DATA_AST_EDGE_PATTERN.exec(group.getAttribute('data-ast') || '');
+                    if (!match) return;
+                    const norm = v => (v.includes('[*]') ? '[*]' : v);
+                    const key = norm(match[1]) + '\u001f' + norm(match[2]);
+                    const k = seen.get(key) || 0;
+                    seen.set(key, k + 1);
+                    entry = { from: norm(match[1]), to: norm(match[2]), occ: k };
+                }
+                group.setAttribute('data-canvas-trans-from', entry.from);
+                group.setAttribute('data-canvas-trans-to', entry.to);
+                group.setAttribute('data-canvas-trans-occ', String(entry.occ | 0));
+                group.setAttribute('data-diagram-index', String(d));
+                tagged++;
+            });
+            if (canvasState.enabled) {
+                addStateHitPaths(svg);
+                updateCanvasBar();
+            }
+            return tagged;
+        }
+
+        function addStateHitPaths(root) {
+            root.querySelectorAll('g[data-canvas-trans-from]').forEach(group => {
+                if (group.querySelector(':scope > .mdd-canvas-hit')) return;
+                const path = group.querySelector(':scope > path') || group.querySelector('path');
+                if (!path) return;
+                const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                hit.setAttribute('d', path.getAttribute('d') || '');
+                hit.setAttribute('class', 'mdd-canvas-hit');
+                hit.setAttribute('aria-hidden', 'true');
+                group.appendChild(hit);
+            });
+        }
+
+        function findStateElement(d, id) {
+            return findTagged(findCanvasSvg(d), 'data-canvas-state', id);
+        }
+
+        function findTransitionElement(selection) {
+            const svg = findCanvasSvg(selection.d);
+            return svg ? Array.from(svg.querySelectorAll('[data-canvas-trans-from]')).find(g =>
+                g.getAttribute('data-canvas-trans-from') === selection.from && g.getAttribute('data-canvas-trans-to') === selection.to &&
+                g.getAttribute('data-canvas-trans-occ') === String(selection.occ | 0)) || null : null;
+        }
+
+        function beginStateConnect(d, id) {
+            const element = findStateElement(d, id);
+            if (!element) return false;
+            canvasState.tool = 'connect';
+            canvasState.connectFrom = { d: d, id: String(id) };
+            canvasState.lastDiagramIndex = d;
+            clearCanvasSourceMark();
+            element.classList.add('mdd-canvas-source');
+            updateCanvasBar();
+            return true;
+        }
+
+        function handleStateCanvasClick(e, target, d) {
+            const state = target.closest('[data-canvas-state]');
+            const id = state ? state.getAttribute('data-canvas-state') : null;
+            if (canvasState.tool === 'connect') {
+                if (!id) return;
+                if (!canvasState.connectFrom) { beginStateConnect(d, id); return; }
+                if (canvasState.connectFrom.d !== d) { showCanvasStatus('Connect states within one diagram', true); return; }
+                postToHost(Object.assign({ type: 'canvasStateConnect' }, hybridBase(d, 'state'), { fromId: canvasState.connectFrom.id, toId: id }));
+                canvasState.connectFrom = null;
+                clearCanvasSourceMark();
+                updateCanvasBar();
+                return;
+            }
+            if (canvasState.tool !== 'select') setCanvasTool('select');
+            if (state) { setCanvasSelection({ kind: 'state', d: d, id: id }); return; }
+            const svg = findCanvasSvg(d);
+            const label = target.closest('g.edgeLabel');
+            const edge = target.closest('[data-canvas-trans-from]') || (label && svg ? edgeOfLabel(svg, label, 'data-canvas-trans-from') : null);
+            if (edge) {
+                setCanvasSelection({ kind: 'transition', d: d, from: edge.getAttribute('data-canvas-trans-from'), to: edge.getAttribute('data-canvas-trans-to'), occ: parseInt(edge.getAttribute('data-canvas-trans-occ'), 10) | 0 });
+                return;
+            }
+            setCanvasSelection(null);
+        }
+
+        function stateCanvasHint() {
+            const selection = canvasState.selection;
+            if (canvasState.tool === 'connect') return canvasState.connectFrom ? `Click the target state (from ${canvasState.connectFrom.id})` : 'Click the source state';
+            if (selection && selection.kind === 'state') return `State ${selection.id} selected (F2 renames)`;
+            if (selection && selection.kind === 'transition') return `Transition ${selection.from} → ${selection.to} selected`;
+            return 'Click a state or a transition';
+        }
+
+        function updateStateCanvasBar(bar) {
+            const group = bar.querySelector('.mdd-canvas-tools[data-tools="state"]');
+            if (!group) return;
+            const selection = canvasState.selection;
+            group.querySelector('button[data-xtool="state-select"]').setAttribute('aria-pressed', String(canvasState.tool === 'select'));
+            group.querySelector('button[data-xtool="state-connect"]').setAttribute('aria-pressed', String(canvasState.tool === 'connect'));
+            const stateSelected = !!selection && ((selection.kind === 'state' && selection.id !== '[*]') || selection.kind === 'transition');
+            group.querySelector('button[data-xtool="state-delete"]').disabled = !stateSelected;
+            group.querySelector('button[data-xtool="state-rename"]').disabled = !stateSelected;
+            setCanvasHint(stateCanvasHint());
+        }
+
+        function runStateCanvasTool(tool) {
+            const current = currentCanvasDiagram();
+            switch (tool) {
+                case 'state-select': setCanvasTool('select'); break;
+                case 'state-connect': setCanvasTool('connect'); break;
+                case 'state-add': {
+                    const bar = getCanvasBar().querySelector('button[data-xtool="state-add"]');
+                    openStateAddEditor(current.d, null, bar);
+                    break;
+                }
+                case 'state-rename': openRenameEditor(hybridHitForSelection()); break;
+                case 'state-delete': deleteCanvasSelection(); break;
+            }
+        }
+
+        // V / N / C / Del in the state family; true when handled
+        function handleStateCanvasKey(key) {
+            const k = key.length === 1 ? key.toLowerCase() : key;
+            if (k === 'v') { setCanvasTool('select'); return true; }
+            if (k === 'c') { setCanvasTool('connect'); return true; }
+            if (k === 'n') { runStateCanvasTool('state-add'); return true; }
+            if (k === 'Delete' || k === 'Backspace') return deleteCanvasSelection();
+            return false;
+        }
+
+        // Deletes a state / transition selection; false for other kinds
+        function deleteStateSelection(selection) {
+            if (!selection || (selection.kind !== 'state' && selection.kind !== 'transition')) return false;
+            const base = hybridBase(selection.d, 'state');
+            if (selection.kind === 'state') {
+                if (selection.id === '[*]') return true;
+                postToHost(Object.assign({ type: 'canvasStateDelete' }, base, { stateId: selection.id }));
+            } else {
+                postToHost(Object.assign({ type: 'canvasStateDeleteTransition' }, base, { from: selection.from, to: selection.to, occ: selection.occ | 0 }));
+            }
+            return true;
+        }
+
+        // canvasEditResult.select after the re-render: {kind: node|edge|subgraph|state|transition, id | from,to,occ}
+        function applyHybridPendingSelect() {
+            const pending = hybridState.pendingSelect;
+            if (!pending) return false;
+            const svg = findCanvasSvg(pending.d);
+            if (!svg) return false;
+            const s = pending.select;
+            const family = hybridFamilyOf(svg);
+            let selection = null;
+            if ((s.kind === 'node' || s.kind === 'state') && typeof s.id === 'string') {
+                selection = family === 'state' ? { kind: 'state', d: pending.d, id: s.id } : { kind: 'node', d: pending.d, id: s.id };
+            } else if ((s.kind === 'edge' || s.kind === 'transition') && typeof s.from === 'string' && typeof s.to === 'string') {
+                const occ = nonNegativeInt(s.occ, 0);
+                selection = family === 'state' ? { kind: 'transition', d: pending.d, from: s.from, to: s.to, occ: occ }
+                    : family === 'flowchart' ? { kind: 'edge', d: pending.d, from: s.from, to: s.to, occ: occ }
+                    : { kind: 'relationship', d: pending.d, left: s.from, right: s.to, occ: occ };
+            }
+            hybridState.pendingSelect = null;
+            if (!selection || !findCanvasSelectionElement(selection)) return false;
+            setCanvasSelection(selection);
+            return !!canvasState.selection;
+        }
+
+        // ---- drag a node onto a subgraph / composite ----
+        function svgPoint(svg, clientX, clientY) {
+            const m = svg.getScreenCTM();
+            if (!m) return null;
+            return new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
+        }
+
+        function dropContainers(drag) {
+            const selector = drag.family === 'state' ? '[data-canvas-composite]' : 'g.cluster';
+            return Array.from(drag.svg.querySelectorAll(selector)).filter(c => c !== drag.node && !drag.node.contains(c));
+        }
+
+        function containerAt(drag, clientX, clientY) {
+            const p = svgPoint(drag.svg, clientX, clientY);
+            if (!p) return null;
+            let best = null, bestArea = Infinity;
+            dropContainers(drag).forEach(c => {
+                const b = boxInSvg(drag.svg, c);
+                if (!b || p.x < b.x || p.y < b.y || p.x > b.x + b.w || p.y > b.y + b.h) return;
+                if (b.w * b.h < bestArea) { best = c; bestArea = b.w * b.h; }
+            });
+            return best;
+        }
+
+        function containerIdOf(drag, container) {
+            return drag.family === 'state' ? container.getAttribute('data-canvas-state') : clusterIdOf(container);
+        }
+
+        function startHybridDrag(drag) {
+            drag.started = true;
+            const selection = window.getSelection && window.getSelection();
+            if (selection && selection.rangeCount > 0) selection.removeAllRanges();
+            const matrix = toSvgMatrix(drag.svg, drag.node);
+            const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            ghost.setAttribute('class', 'mdd-canvas-ghost');
+            ghost.setAttribute('aria-hidden', 'true');
+            const inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            if (matrix) inner.setAttribute('transform', `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`);
+            const clone = drag.node.cloneNode(true);
+            clone.removeAttribute('transform');
+            clone.querySelectorAll('.mdd-canvas-hit').forEach(el => el.remove());
+            clone.classList.remove('mdd-canvas-selected');
+            inner.appendChild(clone);
+            ghost.appendChild(inner);
+            drag.svg.appendChild(ghost);
+            drag.ghost = ghost;
+            drag.p0 = svgPoint(drag.svg, drag.x0, drag.y0);
+            document.documentElement.classList.add('mdd-canvas-dragging');
+        }
+
+        function updateHybridDrag(drag, clientX, clientY) {
+            const p = svgPoint(drag.svg, clientX, clientY);
+            if (p && drag.p0) drag.ghost.setAttribute('transform', `translate(${Math.round((p.x - drag.p0.x) * 100) / 100} ${Math.round((p.y - drag.p0.y) * 100) / 100})`);
+            const over = containerAt(drag, clientX, clientY);
+            if (over !== drag.over) {
+                if (drag.over) drag.over.classList.remove('mdd-canvas-drop-target');
+                if (over) over.classList.add('mdd-canvas-drop-target');
+                drag.over = over;
+            }
+        }
+
+        function endHybridDrag(commit, clientX, clientY) {
+            const drag = hybridState.drag;
+            hybridState.drag = null;
+            if (!drag) return;
+            if (drag.over) drag.over.classList.remove('mdd-canvas-drop-target');
+            if (drag.ghost) drag.ghost.remove();
+            document.documentElement.classList.remove('mdd-canvas-dragging');
+            if (!drag.started) return;
+            hybridState.swallowClick = true;
+            setTimeout(() => { hybridState.swallowClick = false; }, 350);
+            if (!commit) { showCanvasStatus('Move cancelled', false); return; }
+            const over = containerAt(drag, clientX, clientY);
+            const target = over ? containerIdOf(drag, over) : null;
+            const current = currentContainerOf(drag.svg, drag.d, drag.family, drag.id, drag.node);
+            if ((target || null) === (current || null)) return;
+            canvasState.lastDiagramIndex = drag.d;
+            postMoveToContainer(drag.d, drag.family, drag.id, target);
+        }
+
+        function handleHybridPointerDown(e) {
+            if (isCanvasSuppressed() || e.button !== 0 || canvasState.tool !== 'select' || hybridState.editor) return;
+            const element = e.target instanceof Element ? e.target : null;
+            const svg = element ? hybridSvgOf(element) : null;
+            if (!svg) return;
+            const family = hybridFamilyOf(svg);
+            let node = null, id = null;
+            if (family === 'flowchart' && svg.getAttribute('data-canvas-flowchart') === 'true') {
+                node = element.closest('g.node');
+                id = node ? canvasNodeId(node) : null;
+            } else if (family === 'state') {
+                node = element.closest('[data-canvas-state]:not([data-canvas-composite])');
+                id = node ? node.getAttribute('data-canvas-state') : null;
+                if (id === '[*]') node = null;
+            }
+            if (!node || !id) return;
+            hybridState.drag = { svg: svg, d: parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0, family: family, node: node, id: id, x0: e.clientX, y0: e.clientY, started: false, ghost: null, over: null };
+        }
+
+        function handleHybridPointerMove(e) {
+            const drag = hybridState.drag;
+            if (!drag) return;
+            if (!drag.started) {
+                if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < HYBRID_DRAG_THRESHOLD) return;
+                startHybridDrag(drag);
+            }
+            e.preventDefault();
+            updateHybridDrag(drag, e.clientX, e.clientY);
+        }
+
+        function handleHybridPointerUp(e) {
+            if (!hybridState.drag) return;
+            endHybridDrag(true, e.clientX, e.clientY);
+        }
+
+        // ---- event wiring (window / document capture, registered at load so they run before the v1.6/v1.8 handlers) ----
+        function handleHybridDblClick(e) {
+            if (isCanvasSuppressed()) return;
+            const element = e.target instanceof Element ? e.target : null;
+            if (!element || element.closest('#mdd-canvas-bar, #mdd-canvas-context, #mdd-canvas-inline-editor, #mdd-canvas-form, #mdd-canvas-prompt')) return;
+            const hit = hybridHit(element);
+            if (!hit || !hit.target) return;
+            // C11: consume it, so the v1.8 drill / lightbox double-click never runs while editing the canvas
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            selectHit(hit);
+            openRenameEditor(hit);
+        }
+
+        function handleHybridContextMenu(e) {
+            if (isCanvasSuppressed()) return;
+            const element = e.target instanceof Element ? e.target : null;
+            if (!element || element.closest('#mdd-canvas-bar, #mdd-canvas-context')) return;
+            const hit = hybridHit(element);
+            if (!hit) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openContextMenuForHit(hit, e.clientX, e.clientY);
+        }
+
+        function handleHybridKeydown(e) {
+            const consume = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+            if (hybridState.editor) {
+                if (e.key === 'Escape') { closeCanvasInlineEditor(); consume(); return; }
+                if (e.key === 'Enter') { commitCanvasInlineEditor(); consume(); return; }
+                return;   // typing in the editor
+            }
+            if (hybridState.drag && e.key === 'Escape') { endHybridDrag(false, 0, 0); consume(); return; }
+            if (hybridState.context) {
+                const buttons = contextMenuButtons();
+                const active = document.activeElement;
+                const at = buttons.indexOf(active);
+                const focusAt = i => { const b = buttons[(i + buttons.length) % buttons.length]; if (b) b.focus({ preventScroll: true }); };
+                switch (e.key) {
+                    case 'Escape': if (!contextMenuBack()) closeCanvasContextMenu(); consume(); return;
+                    case 'ArrowDown': focusAt(at + 1); consume(); return;
+                    case 'ArrowUp': focusAt(at < 0 ? buttons.length - 1 : at - 1); consume(); return;
+                    case 'Home': focusAt(0); consume(); return;
+                    case 'End': focusAt(buttons.length - 1); consume(); return;
+                    case 'ArrowLeft': contextMenuBack(); consume(); return;
+                    case 'ArrowRight':
+                        if (active && active.getAttribute('aria-haspopup') === 'menu') active.click();
+                        consume(); return;
+                    case 'Enter': case ' ':
+                        if (active && buttons.includes(active)) active.click();
+                        consume(); return;
+                    case 'Tab': closeCanvasContextMenu(); consume(); return;
+                }
+                consume();
+                return;
+            }
+            if (isCanvasSuppressed() || isTextInput(e.target)) return;
+            if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                const hit = hybridHitForSelection();
+                if (hit && hit.target) { openRenameEditor(hit); consume(); }
+                return;
+            }
+            if ((e.key === 'F10' && e.shiftKey && !e.ctrlKey && !e.altKey) || e.key === 'ContextMenu') {
+                let hit = hybridHitForSelection();
+                let x, y;
+                if (hit) {
+                    const rect = hit.element.getBoundingClientRect();
+                    x = rect.left + rect.width / 2; y = rect.top + rect.height / 2;
+                } else {
+                    const svg = findCanvasSvg(canvasState.lastDiagramIndex) || canvasDiagrams()[0];
+                    if (!svg) return;
+                    hit = hybridHit(svg);
+                    const rect = svg.getBoundingClientRect();
+                    x = rect.left + 16; y = rect.top + 16;
+                }
+                if (hit && openContextMenuForHit(hit, x, y)) consume();
+            }
+        }
+
+        function installHybridCanvas() {
+            if (window.__hybridCanvasInstalled) return;
+            window.__hybridCanvasInstalled = true;
+            window.addEventListener('keydown', handleHybridKeydown, true);
+            window.addEventListener('dblclick', handleHybridDblClick, true);
+            window.addEventListener('contextmenu', handleHybridContextMenu, true);
+            document.addEventListener('pointerdown', handleHybridPointerDown, true);
+            window.addEventListener('pointermove', handleHybridPointerMove, true);
+            window.addEventListener('pointerup', handleHybridPointerUp, true);
+            window.addEventListener('pointercancel', () => { if (hybridState.drag) endHybridDrag(false, 0, 0); }, true);
+            // A node press may sit on selected text: never let it become a native drag / text selection (which would
+            // swallow Esc and the pointer stream)
+            document.addEventListener('dragstart', (e) => { if (hybridState.drag) e.preventDefault(); }, true);
+            document.addEventListener('selectstart', (e) => { if (hybridState.drag) e.preventDefault(); }, true);
+            // Swallow the click that ends a drag; outside clicks close the context menu / commit the editor
+            document.addEventListener('click', (e) => {
+                if (hybridState.swallowClick) {
+                    hybridState.swallowClick = false;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+                const target = e.target instanceof Node ? e.target : null;
+                const menu = getCanvasContextMenu();
+                if (hybridState.context && menu && !(target && menu.contains(target))) closeCanvasContextMenu();
+            }, true);
+            const input = getInlineEditor();
+            if (input) {
+                input.addEventListener('blur', () => {
+                    const editor = hybridState.editor;
+                    if (!editor) return;
+                    const changed = input.value.trim() !== (editor.initial || '').trim();
+                    if (changed && input.value.trim()) commitCanvasInlineEditor();
+                    else closeCanvasInlineEditor();
+                });
+                input.addEventListener('click', e => e.stopPropagation());
+            }
+            window.addEventListener('scroll', () => { if (hybridState.context) closeCanvasContextMenu(); }, { passive: true });
+        }
+        installHybridCanvas();
+
+        // QA / host diagnostics (read-only snapshot)
+        window.getHybridCanvasState = function () {
+            const e = hybridState.editor, d = hybridState.drag;
+            return JSON.parse(JSON.stringify({
+                editor: e ? { mode: e.mode, d: e.d, family: e.family, target: e.target || null } : null,
+                contextOpen: !!hybridState.context,
+                drag: d ? { id: d.id, family: d.family, started: d.started } : null
+            }));
+        };
+        // v2.0 hybrid canvas: END
 
         // ------------------------------------------------------------------
         // v1.6 Diagram History: side-by-side visual diff (window.enterDiagramDiff)
@@ -8513,7 +10413,7 @@
                 const element = e.target instanceof Element ? e.target : null;
                 // Mermaid <a> click links already went to the host as workspaceNavigateLink (C6 drills there)
                 const node = element && !element.closest('a') ? findDrillNodeFromTarget(element) : null;
-                if (!node || presentationState.active) return;
+                if (!node || presentationState.active || walkthroughState.active) return;
                 const target = drillTargetOfNode(node);
                 if (!target) return;
                 e.preventDefault();

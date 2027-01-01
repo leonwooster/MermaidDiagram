@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon api aws-arch:api-gateway
+    %% @icon fn aws-arch:lambda
+    %% @icon db aws-arch:dynamodb
+    api["${api}"] --> fn["${function}"]
+    fn --> db[("${table}")]

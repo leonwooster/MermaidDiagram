@@ -109,7 +109,7 @@ namespace MermaidDiagramApp.Services
                 var current = _snapshot.LocalPacks.ToList();
                 var sameFolder = pack.SourceFolder == null
                     ? -1
-                    : current.FindIndex(p => p.SourceFolder != null && string.Equals(TrimSeparators(p.SourceFolder), TrimSeparators(pack.SourceFolder), _pathComparison));
+                    : current.FindIndex(p => p.SourceFolder != null && LocalPackIdPattern.IsMatch(p.Id) && string.Equals(TrimSeparators(p.SourceFolder), TrimSeparators(pack.SourceFolder), _pathComparison));
                 if (sameFolder >= 0)
                 {
                     // A re-scan of the same folder keeps the id it had (so existing @icon directives keep working).
@@ -151,6 +151,62 @@ namespace MermaidDiagramApp.Services
                 return true;
             }
         }
+
+        /// <summary>Hashed plugin pack ids: <c>plg-</c> + 8 lowercase hex (<see cref="PluginIdRules.IconPackId(string, string)"/>).</summary>
+        private static readonly Regex HashedPluginPackIdPattern = new(@"^plg-[0-9a-f]{8}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// True for an id a plugin pack may use (v2.0 C1/C2): <c>plg-</c> + 8 lowercase hex, or a readable
+        /// bundled id (<see cref="PluginIdRules.IsReadableIconPackId"/>). Never a built-in id or a <c>local-</c> id.
+        /// </summary>
+        public static bool IsPluginPackId(string? packId) =>
+            packId != null && (HashedPluginPackIdPattern.IsMatch(packId) || PluginIdRules.IsReadableIconPackId(packId));
+
+        /// <summary>
+        /// A loaded pack re-tagged for a plugin (v2.0 C1): the id and display name change, and every icon and
+        /// macro follows the new pack id. The loader's <c>local-</c> id is replaced by the plugin pack id.
+        /// </summary>
+        public static IconPack RetagPluginPack(IconPack pack, string packId, string displayName)
+        {
+            ArgumentNullException.ThrowIfNull(pack);
+            return pack with
+            {
+                Id = packId,
+                DisplayName = displayName,
+                Icons = (pack.Icons ?? Array.Empty<IconDefinition>()).Select(i => i with { PackId = packId }).ToList().AsReadOnly(),
+                Macros = (pack.Macros ?? Array.Empty<IconMacro>()).Select(m => m with { PackId = packId }).ToList().AsReadOnly()
+            };
+        }
+
+        /// <summary>
+        /// Adds a plugin icon pack, or replaces the plugin pack with the same id (v2.0 C1). Accepts only
+        /// <see cref="IsPluginPackId"/> ids on a <see cref="IconPackKind.LocalFolder"/> pack (what the local pack
+        /// loader produces); icon and macro pack ids are aligned with the pack id. False otherwise.
+        /// <see cref="AddOrReplaceLocalPack"/> keeps accepting only <c>local-</c> ids.
+        /// </summary>
+        public bool AddOrReplacePluginPack(IconPack pack)
+        {
+            if (pack == null || pack.Kind != IconPackKind.LocalFolder || !IsPluginPackId(pack.Id)) return false;
+            if (pack.Icons == null || pack.Macros == null) return false;
+            var aligned = pack.Icons.All(i => string.Equals(i.PackId, pack.Id, StringComparison.Ordinal))
+                && pack.Macros.All(m => string.Equals(m.PackId, pack.Id, StringComparison.Ordinal))
+                ? pack
+                : RetagPluginPack(pack, pack.Id, pack.DisplayName);
+
+            lock (_gate)
+            {
+                var current = _snapshot.LocalPacks.ToList();
+                var sameId = current.FindIndex(p => string.Equals(p.Id, pack.Id, StringComparison.Ordinal));
+                if (sameId >= 0) current[sameId] = aligned;
+                else current.Add(aligned);
+                _snapshot = new Snapshot(current.AsReadOnly());
+            }
+            return true;
+        }
+
+        /// <summary>Removes a plugin pack by id; false for a non-plugin id or when there is none.</summary>
+        public bool RemovePluginPack(string? packId) =>
+            IsPluginPackId(packId) && RemoveLocalPack(packId!);
 
         private static string TrimSeparators(string path) => path.TrimEnd('/', '\\');
 

@@ -45,6 +45,8 @@ namespace MermaidDiagramApp
                 openPicker.FileTypeFilter.Add(".drawio");
                 openPicker.FileTypeFilter.Add(".svg");
                 openPicker.FileTypeFilter.Add(".xml");
+                // v2.0: PlantUML files are converted into a new tab by the bundled plantuml-interop importer
+                foreach (var extension in PlantUmlHostService.Extensions) openPicker.FileTypeFilter.Add(extension);
 
                 var file = await openPicker.PickSingleFileAsync();
                 if (file == null) return;
@@ -175,7 +177,41 @@ namespace MermaidDiagramApp
             }
 
             var content = isActiveTab ? CodeEditor.Text : tab!.EditorContent;
+            if (tab != null && string.IsNullOrEmpty(tab.FilePath))
+            {
+                // v2.0 (§4.5): a first save rewrites absolute %% mermaid-import: sources relative to the new folder
+                content = RelativizeImportMetadataOnFirstSave(content, file.Path, isActiveTab);
+            }
             return await WriteTabToFileAsync(tab, file.Path, content);
+        }
+
+        /// <summary>
+        /// Rewrites absolute import-metadata sources relative to <paramref name="filePath"/>'s folder. For the active
+        /// tab the changed lines are applied as one undoable edit; returns the text to write.
+        /// </summary>
+        private string RelativizeImportMetadataOnFirstSave(string content, string filePath, bool isActiveTab)
+        {
+            var folder = Path.GetDirectoryName(filePath);
+            if (string.IsNullOrEmpty(folder)) return content;
+            var relativized = ImportMetadataService.RelativizeText(content, folder);
+            if (ReferenceEquals(relativized, content) || relativized == content || !isActiveTab) return relativized;
+
+            var before = CodeEditor.Lines.ToList();
+            var after = relativized.Replace("\r\n", "\n").Split('\n');
+            if (before.Count != after.Length) return relativized;
+            var first = 0;
+            while (first < before.Count && before[first] == after[first]) first++;
+            var last = before.Count - 1;
+            while (last > first && before[last] == after[last]) last--;
+            if (first >= before.Count) return relativized;
+            var count = last - first + 1;
+            var edit = new SourceEdit(first + 1, count, after.Skip(first).Take(count).ToList(), before.Skip(first).Take(count).ToList());
+            if (TryApplySourceEdit(edit, out _))
+            {
+                RecordSourceEditInJournal(edit, before);
+                return CodeEditor.Text;
+            }
+            return relativized;
         }
 
         /// <summary>
@@ -555,6 +591,14 @@ namespace MermaidDiagramApp
             if (CommandLineFileArguments.IsDrawioFile(filePath))
             {
                 await ImportDrawioFileAsync(filePath);
+                return;
+            }
+
+            // v2.0 (spec §7.4): .puml / .plantuml / .pu / .iuml / .wsd are converted into a new tab through the
+            // plantuml-interop importer (MainWindow.PlantUml.cs); the source file is never opened for editing
+            if (PlantUmlHostService.IsPlantUmlFileName(filePath))
+            {
+                await ImportPlantUmlFileAsync(filePath);
                 return;
             }
 

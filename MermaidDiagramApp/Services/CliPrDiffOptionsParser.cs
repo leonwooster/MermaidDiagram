@@ -65,7 +65,8 @@ namespace MermaidDiagramApp.Services
             "  --fail-on-drift         PR diff: exit 2 when any diagram changed\n" +
             "  --source-dir <dir>      Drift check: compare one file's generated diagram with fresh output for <dir>\n" +
             "                          (without it, the path is scanned for <!-- mermaid-drift: ... --> markers)\n" +
-            "  --mode <mode>           With --source-dir: auto, er, class, dependency or folder (default: auto)\n" +
+            "  --mode <mode>           With --source-dir: auto, er, class, dependency, folder, projects,\n" +
+            "                          api-sequence or api-endpoints (default: auto)\n" +
             "  --diagram <n>           With --source-dir: the 1-based diagram to check (default: the generated one)\n" +
             "  --output <dir>          Write pr-diagram-diff.md / .json (and diagrams/*.svg) here; default: stdout\n" +
             "  --format <format>       markdown (or md) or json (default: markdown)\n" +
@@ -111,7 +112,8 @@ namespace MermaidDiagramApp.Services
         /// <summary>
         /// Generator mode names (case-insensitive): <c>auto</c>, <c>er</c>/<c>erdiagram</c>,
         /// <c>class</c>/<c>classdiagram</c>, <c>dependency</c>/<c>dependencies</c>/<c>deps</c>,
-        /// <c>folder</c>/<c>folders</c>. Also used by drift markers.
+        /// <c>folder</c>/<c>folders</c>, <c>projects</c>/<c>project-deps</c>/<c>sln</c>, <c>api-sequence</c>/<c>openapi-sequence</c>,
+        /// <c>api-endpoints</c>/<c>openapi</c>. Also used by drift markers.
         /// </summary>
         public static bool TryParseGeneratorMode(string? text, out CodebaseDiagramMode mode)
         {
@@ -123,17 +125,23 @@ namespace MermaidDiagramApp.Services
                 case "class": case "classdiagram": mode = CodebaseDiagramMode.ClassDiagram; return true;
                 case "dependency": case "dependencies": case "deps": mode = CodebaseDiagramMode.DependencyGraph; return true;
                 case "folder": case "folders": mode = CodebaseDiagramMode.FolderArchitecture; return true;
+                case "projects": case "project-deps": case "sln": case "projectdependencies": mode = CodebaseDiagramMode.ProjectDependencies; return true;
+                case "api-sequence": case "openapi-sequence": case "apisequence": mode = CodebaseDiagramMode.ApiSequence; return true;
+                case "api-endpoints": case "openapi": case "apiendpoints": mode = CodebaseDiagramMode.ApiEndpoints; return true;
                 default: return false;
             }
         }
 
-        /// <summary>The canonical short name (<c>auto</c>, <c>er</c>, <c>class</c>, <c>dependency</c>, <c>folder</c>).</summary>
+        /// <summary>The canonical short name (<c>auto</c>, <c>er</c>, <c>class</c>, <c>dependency</c>, <c>folder</c>, <c>projects</c>, <c>api-sequence</c>, <c>api-endpoints</c>).</summary>
         public static string GetGeneratorModeName(CodebaseDiagramMode mode) => mode switch
         {
             CodebaseDiagramMode.ErDiagram => "er",
             CodebaseDiagramMode.ClassDiagram => "class",
             CodebaseDiagramMode.DependencyGraph => "dependency",
             CodebaseDiagramMode.FolderArchitecture => "folder",
+            CodebaseDiagramMode.ProjectDependencies => "projects",
+            CodebaseDiagramMode.ApiSequence => "api-sequence",
+            CodebaseDiagramMode.ApiEndpoints => "api-endpoints",
             _ => "auto"
         };
 
@@ -270,7 +278,7 @@ namespace MermaidDiagramApp.Services
 
             var generatorMode = CodebaseDiagramMode.Auto;
             if (modeText != null && !TryParseGeneratorMode(modeText, out generatorMode))
-                return Invalid($"Unknown --mode '{modeText}'. Use auto, er, class, dependency or folder.");
+                return Invalid($"Unknown --mode '{modeText}'. Use auto, er, class, dependency, folder, projects, api-sequence or api-endpoints.");
 
             int? diagramNumber = null;
             if (diagramText != null)

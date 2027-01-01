@@ -42,6 +42,9 @@ namespace MermaidDiagramApp.Services
         /// <summary>Ready switch for user-installed web plugins (R1/R9).</summary>
         public bool AllowsUserWebPlugins { get; init; } = true;
 
+        /// <summary>In-app download and install from the plugin marketplace (v2.0 C17: Store policy 10.2.2 forbids it when packaged).</summary>
+        public bool AllowsMarketplaceInstall => !IsPackaged;     // C17
+
         /// <summary>About dialog / Plugin Manager label.</summary>
         public string EditionLabel => IsPackaged ? "Microsoft Store edition" : "Standalone edition";
 

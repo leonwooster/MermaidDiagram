@@ -424,7 +424,7 @@ public class MermaidToDrawioFlowchartTests
         var first = ExportOk("flowchart TD\n    A --> B\n");
         var second = ExportOk("flowchart TD\n    A --> B\n");
         Assert.Equal(first.Xml, second.Xml);
-        Assert.StartsWith("<mxfile host=\"MermaidDiagram\" agent=\"MermaidDiagram 1.9.0\"", first.Xml);
+        Assert.StartsWith("<mxfile host=\"MermaidDiagram\" agent=\"MermaidDiagram 2.0.0\"", first.Xml);
         Assert.Matches("<diagram id=\"mdd-[0-9a-f]{8}\" name=\"flowchart\"", first.Xml);
     }
 

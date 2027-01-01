@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
 using MermaidDiagramApp.Converters;
 using MermaidDiagramApp.Services;
 
@@ -98,4 +102,74 @@ public sealed class AiSideBySideRowItem
     public Microsoft.UI.Xaml.Visibility RightChangedVisibility { get; }
 
     public string AccessibleName { get; }
+}
+
+/// <summary>
+/// One hunk of the in-panel per-hunk review (<c>AiHunkList</c>, v2.0) from <see cref="AiDiffHunkService.Split"/>.
+/// <see cref="IsAccepted"/> is two-way bound to the row's CheckBox (raises <see cref="PropertyChanged"/>);
+/// the other values are pre-formatted for plain-path x:Bind (no converters: CS1503).
+/// </summary>
+public sealed class AiDiffHunkItem : INotifyPropertyChanged
+{
+    private bool _isAccepted;
+
+    public AiDiffHunkItem(AiDiffHunk hunk, bool isAccepted = true)
+    {
+        Hunk = hunk ?? new AiDiffHunk(0, 1, 0, System.Array.Empty<string>(), System.Array.Empty<string>());
+        _isAccepted = isAccepted;
+        var removed = Hunk.Lines.Count(l => l.Kind == DiffLineKind.Removed);
+        var added = Hunk.Lines.Count(l => l.Kind == DiffLineKind.Added);
+        if (Hunk.Lines.Count == 0)
+        {
+            removed = Hunk.Removed.Count;
+            added = Hunk.Added.Count;
+        }
+        Id = Hunk.Id;
+        HeaderText = string.Format(CultureInfo.InvariantCulture, "Change {0} · line {1}", Hunk.Id + 1, Hunk.OriginalStart);
+        CountsText = string.Format(CultureInfo.InvariantCulture, "+{0} −{1}", added, removed);
+        RemovedText = string.Join("\n", Hunk.Lines.Count > 0
+            ? Hunk.Lines.Where(l => l.Kind == DiffLineKind.Removed).Select(l => "- " + l.Text)
+            : Hunk.Removed.Select(l => "- " + l));
+        AddedText = string.Join("\n", Hunk.Lines.Count > 0
+            ? Hunk.Lines.Where(l => l.Kind == DiffLineKind.Added).Select(l => "+ " + l.Text)
+            : Hunk.Added.Select(l => "+ " + l));
+        Rows = Hunk.Lines.Select(l => new AiDiffLineItem(l)).ToList();
+        AccessibleName = string.Format(CultureInfo.InvariantCulture, "Change {0} at line {1}: {2} added, {3} removed",
+            Hunk.Id + 1, Hunk.OriginalStart, added, removed);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public AiDiffHunk Hunk { get; }
+
+    public int Id { get; }
+
+    /// <summary>Whether this hunk is applied by "Apply selected" (default true).</summary>
+    public bool IsAccepted
+    {
+        get => _isAccepted;
+        set
+        {
+            if (_isAccepted == value) return;
+            _isAccepted = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsAccepted)));
+        }
+    }
+
+    public string HeaderText { get; }
+
+    public string CountsText { get; }
+
+    public string RemovedText { get; }
+
+    public string AddedText { get; }
+
+    /// <summary>The hunk's diff rows (unchanged lines inside a merged hunk included).</summary>
+    public IReadOnlyList<AiDiffLineItem> Rows { get; }
+
+    public string AccessibleName { get; }
+
+    /// <summary>The ids of the accepted items (for <see cref="AiDiffHunkService.Apply"/>).</summary>
+    public static IReadOnlySet<int> AcceptedIds(IEnumerable<AiDiffHunkItem>? items) =>
+        new HashSet<int>((items ?? Enumerable.Empty<AiDiffHunkItem>()).Where(i => i != null && i.IsAccepted).Select(i => i.Id));
 }

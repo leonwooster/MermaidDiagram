@@ -78,7 +78,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private bool IsV180MessageForActiveTab(string? docId)
         {
-            if (_presentation.IsActive || _isClosed) return false;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed) return false;
             var active = _tabService.ActiveTab;
             if (active == null) return false;
             if (!string.IsNullOrEmpty(docId) && !string.Equals(docId, active.Id.ToString("N"), StringComparison.OrdinalIgnoreCase))

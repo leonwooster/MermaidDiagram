@@ -229,6 +229,11 @@ namespace MermaidDiagramApp
                     ToggleFullScreen_Click(this, new RoutedEventArgs());
                     e.Handled = true;
                 }
+                else if (TryExitWalkthroughOnEscape())
+                {
+                    // v2.0: Walkthrough goes first, then Presentation, Diagram History, Focus Mode
+                    e.Handled = true;
+                }
                 else if (TryExitPresentationOnEscape())
                 {
                     e.Handled = true;
@@ -478,6 +483,13 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // v2.0: Alt+F5 and walkthrough step keys while walking through (MainWindow.Walkthrough.cs)
+            if (TryHandleWalkthroughKey(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // F5 / Shift+F5 and slide navigation keys while presenting (MainWindow.Presentation.cs)
             if (TryHandlePresentationKey(e))
             {
@@ -611,7 +623,7 @@ namespace MermaidDiagramApp
             if (e.Key != Windows.System.VirtualKey.A && e.Key != Windows.System.VirtualKey.B && e.Key != Windows.System.VirtualKey.N) return false;
             if (!IsKeyDown(Windows.System.VirtualKey.Control) || !IsKeyDown(Windows.System.VirtualKey.Shift)
                 || IsKeyDown(Windows.System.VirtualKey.Menu)) return false;
-            if (IsContentDialogOpen() || _presentation.IsActive) return false;
+            if (IsContentDialogOpen() || _presentation.IsActive || _walkthrough.IsActive) return false;
 
             switch (e.Key)
             {
@@ -642,7 +654,7 @@ namespace MermaidDiagramApp
             var isArrow = key == Windows.System.VirtualKey.Left || key == Windows.System.VirtualKey.Right
                 || key == Windows.System.VirtualKey.Up;
             if (!isLetter && !isArrow) return false;
-            if (IsContentDialogOpen() || _presentation.IsActive) return false;
+            if (IsContentDialogOpen() || _presentation.IsActive || _walkthrough.IsActive) return false;
 
             var ctrl = IsKeyDown(Windows.System.VirtualKey.Control);
             var shift = IsKeyDown(Windows.System.VirtualKey.Shift);

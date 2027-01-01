@@ -1,0 +1,32 @@
+{
+  "$schema": "../../Assets/plugin-manifest.schema.json",
+  "manifestVersion": 1,
+  "id": "com.mermaiddiagram.plantuml-interop",
+  "name": "PlantUML Interop",
+  "version": "1.0.0",
+  "publisher": "MermaidDiagram",
+  "description": "Convert PlantUML sequence, class, activity, state and ER diagrams to Mermaid and back.",
+  "license": "MIT",
+  "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+  "icon": "icon.svg",
+  "tier": "web",
+  "entry": "main.js",
+  "activation": "onUse",
+  "minAppVersion": "2.0.0",
+  "permissions": ["document.read", "document.write", "files.import", "files.export", "clipboard.write", "ui.notify", "host.plantuml"],
+  "contributes": {
+    "importers": [
+      { "id": "plantuml", "label": "PlantUML Diagram", "extensions": [".puml", ".plantuml", ".pu", ".iuml", ".wsd"], "sniff": true }
+    ],
+    "exporters": [
+      { "id": "plantuml", "label": "PlantUML Diagram", "extension": ".puml", "diagramTypes": ["flowchart", "sequence", "class", "state", "er"] }
+    ],
+    "linters": [
+      { "id": "plantuml-compat", "label": "PlantUML compatibility", "diagramTypes": ["*"], "runOn": "check" }
+    ],
+    "commands": [
+      { "id": "copy-plantuml", "title": "Copy as PlantUML", "category": "PlantUML", "when": "diagram" },
+      { "id": "paste-plantuml", "title": "Convert PlantUML from clipboard text…", "category": "PlantUML", "when": "always" }
+    ]
+  }
+}

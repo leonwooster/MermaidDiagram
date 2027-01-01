@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using MermaidDiagramApp.Models;
 
 namespace MermaidDiagramApp.Services;
 
@@ -103,6 +104,42 @@ public static class PluginIdRules
         var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pluginId + "/" + packId));
         return "plg-" + Convert.ToHexString(bytes, 0, 4).ToLowerInvariant();
     }
+
+    /// <summary>Readable pack ids a bundled plugin may keep verbatim (C2): 2–32 chars, lowercase letter first.</summary>
+    public const string ReadableIconPackIdPattern = "^[a-z][a-z0-9-]{1,31}$";
+
+    private static readonly Regex ReadableIconPackIdRegex = new(ReadableIconPackIdPattern, RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Icon pack id with the plugin's source (v2.0 C2). A <see cref="PluginSource.Bundled"/> plugin whose id
+    /// starts with <see cref="ReservedBundledPrefix"/> keeps <paramref name="packId"/> verbatim (so
+    /// <c>%% @icon fn aws-arch:lambda</c> works) when it is a readable id (<see cref="ReadableIconPackIdPattern"/>),
+    /// is not a built-in pack id and does not start with <c>local-</c>/<c>plg-</c>; everything else gets the
+    /// hashed <see cref="IconPackId(string, string)"/> result.
+    /// </summary>
+    public static string IconPackId(string pluginId, string packId, PluginSource source)
+    {
+        if (IsReadableBundledIconPackId(pluginId, packId, source)) return packId;
+        return IconPackId(pluginId ?? string.Empty, packId ?? string.Empty);
+    }
+
+    /// <summary>True when <see cref="IconPackId(string, string, PluginSource)"/> keeps <paramref name="packId"/> verbatim.</summary>
+    public static bool IsReadableBundledIconPackId(string? pluginId, string? packId, PluginSource source) =>
+        source == PluginSource.Bundled
+        && IsReservedForBundled(pluginId)
+        && IsReadableIconPackId(packId);
+
+    /// <summary>
+    /// Shape-only check for a readable plugin pack id: <see cref="ReadableIconPackIdPattern"/>, not a built-in
+    /// pack id (<c>aws</c>, <c>gcp</c>, <c>azure</c>, <c>k8s</c>, <c>system</c>), no <c>local-</c>/<c>plg-</c> prefix.
+    /// </summary>
+    public static bool IsReadableIconPackId(string? packId) =>
+        packId != null
+        && packId.IndexOf('\n') < 0
+        && ReadableIconPackIdRegex.IsMatch(packId)
+        && !Contains(BuiltInIconPacks.PackOrder, packId)
+        && !packId.StartsWith("local-", StringComparison.Ordinal)
+        && !packId.StartsWith("plg-", StringComparison.Ordinal);
 
     /// <summary>
     /// Validates a manifest-relative path (entry, theme file, icon pack folder, icon): not empty, ≤ 200 chars,

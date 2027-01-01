@@ -87,7 +87,7 @@ namespace MermaidDiagramApp.Services
                 if (diagrams.Count == 0) continue;
 
                 var heading = isMermaidFile ? null : FindHeading(lines, out _);
-                var prose = isMermaidFile ? string.Empty : ExtractNotes(slide.Markdown);
+                var prose = isMermaidFile ? string.Empty : !string.IsNullOrWhiteSpace(slide.Notes) ? Truncate(slide.Notes!) : ExtractNotes(slide.Markdown);
 
                 for (var i = 0; i < diagrams.Count; i++)
                 {
@@ -150,11 +150,16 @@ namespace MermaidDiagramApp.Services
         /// Plain-text speaker notes for a slide's Markdown: code fences, the title heading, HTML tags,
         /// thematic breaks and link definitions removed; other headings, emphasis, links, images and
         /// inline code reduced to their text; list items as "• item". At most
-        /// <see cref="MaxNotesLength"/> characters (cut at a word boundary with "…").
+        /// <see cref="MaxNotesLength"/> characters (cut at a word boundary with "…"). v2.0: when the
+        /// Markdown has <c>&lt;!-- notes: … --&gt;</c> comments (<see cref="SlideNotesExtractor"/>), those are used instead.
         /// </summary>
         public static string ExtractNotes(string? markdown)
         {
             if (string.IsNullOrWhiteSpace(markdown)) return string.Empty;
+
+            // v2.0: explicit <!-- notes: … --> comments win over the prose
+            var explicitNotes = SlideNotesExtractor.Extract(markdown);
+            if (explicitNotes != null) return Truncate(explicitNotes);
 
             var lines = MarkdownFenceScanner.SplitLines(markdown);
             var inFence = MarkdownFenceScanner.IsInsideFence(lines);

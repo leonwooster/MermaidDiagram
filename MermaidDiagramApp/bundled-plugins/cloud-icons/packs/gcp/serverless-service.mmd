@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon lb gcp-arch:load-balancing
+    %% @icon run gcp-arch:cloud-run
+    %% @icon db gcp-arch:cloud-sql
+    lb["Load Balancing"] --> run["${service}"]
+    run --> db[("${database}")]

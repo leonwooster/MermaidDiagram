@@ -18,14 +18,13 @@ namespace MermaidDiagramApp.Services
     /// Everything <see cref="FlowchartStatementParser"/> does not model but draw.io export needs:
     /// the header direction, subgraph titles/nesting/directions, node membership, node labels and
     /// shapes (including <c>@{ shape, label }</c>), link arrow shapes and <c>click</c> lines.
-    /// Membership follows Mermaid: a node belongs to the innermost subgraph it is first mentioned in
+    /// Nesting and membership come from <see cref="FlowchartSubgraphIndex"/>; membership keeps the
+    /// export's first-mention rule: a node belongs to the innermost subgraph it is first mentioned in
     /// (a node first used at top level and then mentioned inside a subgraph moves into it).
     /// </summary>
     internal sealed class DrawioFlowchartStructure
     {
         private static readonly Regex HeaderDirection = new(@"^\s*(?:graph|flowchart|flowchart-elk)\s+(?<dir>TB|TD|BT|LR|RL)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-        private static readonly Regex DirectionLine = new(@"^\s*direction\s+(?<dir>TB|TD|BT|LR|RL)\s*;?\s*(?:%%.*)?$", RegexOptions.Compiled);
 
         private static readonly Regex SubgraphBracket = new(@"^\s*subgraph\s+(?<id>[^\s\[""]+)\s*\[\s*(?:""(?<qt>[^""]*)""|(?<t>[^\]]*))\s*\]", RegexOptions.Compiled);
 
@@ -62,58 +61,20 @@ namespace MermaidDiagramApp.Services
                 }
             }
 
-            var stack = new Stack<string>();
-            var directions = new Dictionary<string, string>(StringComparer.Ordinal);
-            var raw = new List<(string Id, string Title, string? Parent, int Depth)>();
-            var seenIds = new HashSet<string>(StringComparer.Ordinal);
-            var statementsByLine = model.Statements.GroupBy(s => s.Line).ToDictionary(g => g.Key, g => g.ToList());
+            // Subgraph nesting, directions and membership come from the shared index (v2.0); the
+            // draw.io export keeps its historical first-mention membership rule so its output is unchanged.
+            var index = FlowchartSubgraphIndex.Build(model, lines);
+            foreach (var span in index.Subgraphs)
+            {
+                result.Subgraphs.Add(new FlowSubgraphInfo(span.Id, span.Title, span.ParentId, span.Direction, span.Depth, span.Order));
+            }
+            foreach (var pair in index.FirstMentionMembership) result.Membership[pair.Key] = pair.Value;
 
             foreach (var line in model.Lines)
             {
-                switch (line.Kind)
-                {
-                    case FlowchartLineKind.SubgraphStart:
-                    {
-                        var (id, title) = ParseSubgraph(line.Text);
-                        if (id.Length == 0) id = "subgraph" + (raw.Count + 1);
-                        var unique = id;
-                        var n = 2;
-                        while (!seenIds.Add(unique)) unique = id + "~" + n++;
-                        raw.Add((unique, title, stack.Count > 0 ? stack.Peek() : null, stack.Count));
-                        stack.Push(unique);
-                        break;
-                    }
-                    case FlowchartLineKind.SubgraphEnd:
-                        if (stack.Count > 0) stack.Pop();
-                        break;
-                    case FlowchartLineKind.Directive:
-                    {
-                        var direction = DirectionLine.Match(line.Text);
-                        if (direction.Success && stack.Count > 0) directions[stack.Peek()] = NormalizeDirection(direction.Groups["dir"].Value);
-                        var click = ParseClick(line.Text);
-                        if (click != null) result.Clicks.Add(click);
-                        break;
-                    }
-                }
-
-                if (stack.Count > 0 && statementsByLine.TryGetValue(line.Line, out var statements))
-                {
-                    foreach (var statement in statements)
-                    {
-                        foreach (var node in statement.Groups.SelectMany(g => g))
-                        {
-                            if (model.SubgraphIds.Contains(node.Id) || seenIds.Contains(node.Id)) continue;
-                            if (!result.Membership.ContainsKey(node.Id)) result.Membership[node.Id] = stack.Peek();
-                        }
-                    }
-                }
-            }
-
-            for (var i = 0; i < raw.Count; i++)
-            {
-                var (id, title, parent, depth) = raw[i];
-                directions.TryGetValue(id, out var direction);
-                result.Subgraphs.Add(new FlowSubgraphInfo(id, title, parent, direction, depth, i));
+                if (line.Kind != FlowchartLineKind.Directive) continue;
+                var click = ParseClick(line.Text);
+                if (click != null) result.Clicks.Add(click);
             }
             return result;
         }

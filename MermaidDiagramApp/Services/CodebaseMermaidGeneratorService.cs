@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,7 +22,13 @@ public enum CodebaseDiagramMode
     /// <summary><c>flowchart LR</c> of imports between files (or C# namespaces).</summary>
     DependencyGraph,
     /// <summary><c>flowchart TD</c> of the folder tree.</summary>
-    FolderArchitecture
+    FolderArchitecture,
+    /// <summary>v2.0: <c>flowchart LR</c> of .sln/.slnx/.csproj projects and their project references.</summary>
+    ProjectDependencies,
+    /// <summary>v2.0: <c>sequenceDiagram</c> of an OpenAPI 3 specification's operations.</summary>
+    ApiSequence,
+    /// <summary>v2.0: <c>flowchart LR</c> of an OpenAPI 3 specification's endpoints and schemas.</summary>
+    ApiEndpoints
 }
 
 /// <summary>
@@ -59,6 +66,15 @@ public sealed record CodebaseGenerationOptions(string RootPath)
 
     /// <summary>Dependency graph only: draw bare package / external namespace imports as nodes.</summary>
     public bool IncludeExternalDependencies { get; init; }
+
+    /// <summary>
+    /// v2.0 single-file import: when set, only this file is parsed and <see cref="RootPath"/> should be
+    /// its folder (a <c>.sln</c>/<c>.slnx</c> also reads the project files it lists, inside that folder).
+    /// </summary>
+    public string? SourceFile { get; init; }
+
+    /// <summary>v2.0: write the <c>%% mermaid-import:</c> metadata as line 2 (API default false; the dialog default is true).</summary>
+    public bool EmbedImportMetadata { get; init; }
 }
 
 /// <summary>Counts for the dialog's status line ("214 files · 37 classes · 41 relations").</summary>
@@ -75,7 +91,40 @@ public sealed record CodebaseScanProgress(int FilesScanned, string? CurrentPath)
 /// and <see cref="ErrorMessage"/> says why (shown inline in the dialog).
 /// </summary>
 public sealed record CodebaseGenerationResult(bool Success, string MermaidSource, CodebaseDiagramMode ResolvedMode, CodebaseScanStats Stats,
-                                              IReadOnlyList<string> Warnings, string? ErrorMessage);
+                                              IReadOnlyList<string> Warnings, string? ErrorMessage)
+{
+    /// <summary>v2.0: <see cref="ImportMetadataService.ComputeInputsHash"/> of the files that contributed (empty on failure before a scan).</summary>
+    public string InputsHash { get; init; } = string.Empty;
+
+    /// <summary>v2.0: root-relative paths of the files that contributed, ordinal order.</summary>
+    public IReadOnlyList<string> InputFiles { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>v2.0: what a walk found, for the dialog's "Found: 12 C# files, 3 projects, 1 OpenAPI spec" line.</summary>
+public sealed record CodebaseDetectedInputs(int CSharpFiles, int ScriptFiles, int PythonFiles, int SqlFiles, int PrismaFiles,
+                                            int Solutions, int Projects, int OpenApiSpecs, bool Truncated)
+{
+    public static CodebaseDetectedInputs Empty { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, false);
+
+    /// <summary>"Found: 12 C# files, 3 projects, 1 OpenAPI spec" (zero counts omitted; "Found: no supported files").</summary>
+    public string ToDisplayText()
+    {
+        static string Count(int n, string singular, string plural) =>
+            n.ToString("N0", CultureInfo.InvariantCulture) + " " + (n == 1 ? singular : plural);
+
+        var parts = new List<string>();
+        if (CSharpFiles > 0) parts.Add(Count(CSharpFiles, "C# file", "C# files"));
+        if (ScriptFiles > 0) parts.Add(Count(ScriptFiles, "TS/JS file", "TS/JS files"));
+        if (PythonFiles > 0) parts.Add(Count(PythonFiles, "Python file", "Python files"));
+        if (SqlFiles > 0) parts.Add(Count(SqlFiles, "SQL file", "SQL files"));
+        if (PrismaFiles > 0) parts.Add(Count(PrismaFiles, "Prisma schema", "Prisma schemas"));
+        if (Solutions > 0) parts.Add(Count(Solutions, "solution", "solutions"));
+        if (Projects > 0) parts.Add(Count(Projects, "project", "projects"));
+        if (OpenApiSpecs > 0) parts.Add(Count(OpenApiSpecs, "OpenAPI spec", "OpenAPI specs"));
+        var text = parts.Count == 0 ? "Found: no supported files" : "Found: " + string.Join(", ", parts);
+        return Truncated ? text + " (limit reached)" : text;
+    }
+}
 
 /// <summary>Where the generator reads folders and files from: the disk by default, an in-memory tree in tests.</summary>
 public interface ICodebaseFileSource
@@ -115,6 +164,19 @@ public sealed record CodebaseInventory(int FileCount, int PrismaModelCount, int 
     internal TypeModel Types { get; init; } = new();
     internal DependencyModel Dependencies { get; init; } = new();
     internal IReadOnlyList<string> Files { get; init; } = Array.Empty<string>();
+
+    /// <summary>v2.0: distinct projects (.csproj/.sln entries) found.</summary>
+    public int ProjectCount { get; init; }
+
+    /// <summary>v2.0: distinct project → project references.</summary>
+    public int ProjectReferenceCount { get; init; }
+
+    /// <summary>v2.0: operations of the chosen OpenAPI 3 specification.</summary>
+    public int OpenApiOperationCount { get; init; }
+
+    internal ProjectModel Projects { get; init; } = new();
+    internal OpenApiModel? OpenApi { get; init; }
+    internal string? OpenApiFile { get; init; }
 }
 
 /// <summary>
@@ -158,7 +220,8 @@ public sealed class CodebaseMermaidGeneratorService
 
     /// <summary>
     /// Auto mode, first match wins: any Prisma model or ≥ 2 SQL tables → ER; ≥ 5 types, or ≥ 3 types
-    /// with an inheritance relation → Class; ≥ 3 internal import edges → Dependency; else Folder.
+    /// with an inheritance relation → Class; ≥ 3 internal import edges → Dependency; v2.0: any
+    /// OpenAPI operation → API Endpoints; ≥ 2 projects → Project Dependencies; else Folder.
     /// </summary>
     public static CodebaseDiagramMode DetectMode(CodebaseInventory inventory)
     {
@@ -166,6 +229,8 @@ public sealed class CodebaseMermaidGeneratorService
         if (inventory.PrismaModelCount > 0 || inventory.SqlTableCount >= 2) return CodebaseDiagramMode.ErDiagram;
         if (inventory.TypeCount >= 5 || (inventory.TypeCount >= 3 && inventory.InheritanceRelationCount >= 1)) return CodebaseDiagramMode.ClassDiagram;
         if (inventory.InternalImportEdgeCount >= 3) return CodebaseDiagramMode.DependencyGraph;
+        if (inventory.OpenApiOperationCount > 0) return CodebaseDiagramMode.ApiEndpoints;
+        if (inventory.ProjectCount >= 2) return CodebaseDiagramMode.ProjectDependencies;
         return CodebaseDiagramMode.FolderArchitecture;
     }
 
@@ -176,6 +241,9 @@ public sealed class CodebaseMermaidGeneratorService
         CodebaseDiagramMode.ClassDiagram => "Class Diagram",
         CodebaseDiagramMode.DependencyGraph => "Dependency Graph",
         CodebaseDiagramMode.FolderArchitecture => "Folder Architecture",
+        CodebaseDiagramMode.ProjectDependencies => "Project Dependencies",
+        CodebaseDiagramMode.ApiSequence => "API Sequence",
+        CodebaseDiagramMode.ApiEndpoints => "API Endpoints",
         _ => "Auto"
     };
 
@@ -197,18 +265,33 @@ public sealed class CodebaseMermaidGeneratorService
     {
         var stopwatch = Stopwatch.StartNew();
         var root = options.RootPath?.Trim() ?? string.Empty;
-        if (root.Length == 0)
+        var fileSource = _fileSource;
+        var singleFile = string.IsNullOrWhiteSpace(options.SourceFile) ? null : options.SourceFile.Trim();
+        if (singleFile != null)
         {
-            return Failure(options.Mode, "Choose an existing folder.", stopwatch.Elapsed);
+            // v2.0 single-file import: the file's folder is the root and only the file is walked.
+            var single = new SingleFileCodebaseFileSource(singleFile, _fileSource);
+            if (!single.IsSupported)
+            {
+                return Failure(options.Mode, "Choose a supported file (.cs, .ts, .tsx, .js, .py, .sql, .prisma, .sln, .slnx, .csproj, .json, .yaml or .yml).", stopwatch.Elapsed);
+            }
+
+            root = single.Root;
+            fileSource = single;
         }
 
-        var folderName = GetFolderName(root);
+        if (root.Length == 0)
+        {
+            return Failure(options.Mode, singleFile != null ? "Choose an existing file." : "Choose an existing folder.", stopwatch.Elapsed);
+        }
+
+        var folderName = singleFile != null ? GetFolderName(singleFile) : GetFolderName(root);
         var scan = new ScanState();
         var warnings = new List<string>();
 
         try
         {
-            Scan(root, options, scan, progress, ct);
+            Scan(root, options, scan, fileSource, singleFile != null, progress, ct);
         }
         catch (OperationCanceledException)
         {
@@ -223,15 +306,36 @@ public sealed class CodebaseMermaidGeneratorService
             return Failure(options.Mode, $"Couldn't read the folder: {ex.Message}", stopwatch.Elapsed);
         }
 
+        if (singleFile != null && !scan.SingleFileRead)
+        {
+            return Failure(options.Mode, "Couldn't read the file. Choose an existing text file no larger than the size limit.", stopwatch.Elapsed);
+        }
+
         if (scan.Truncated)
         {
             warnings.Add($"Stopped after {options.MaxFiles.ToString("N0", CultureInfo.InvariantCulture)} files. Narrow the folder or raise the limit.");
         }
 
         ct.ThrowIfCancellationRequested();
-        var inventory = BuildInventory(scan, options, warnings, ct);
+        var sideWarnings = new List<string>();
+        var inventory = BuildInventory(scan, options, warnings, sideWarnings, ct);
         var resolved = options.Mode == CodebaseDiagramMode.Auto ? DetectMode(inventory) : options.Mode;
-        var header = BuildHeader(folderName, resolved, scan.FilesScanned);
+        if (!Enum.IsDefined(resolved)) resolved = CodebaseDiagramMode.FolderArchitecture;
+        var isNewMode = resolved is CodebaseDiagramMode.ProjectDependencies or CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints;
+        if (isNewMode) warnings.AddRange(sideWarnings);
+
+        // C8: new-kind files are only counted when the resolved mode draws them.
+        var filesScanned = resolved switch
+        {
+            CodebaseDiagramMode.ProjectDependencies => inventory.Projects.FileCount,
+            CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints => inventory.OpenApi == null ? 0 : 1,
+            _ => scan.FilesScanned
+        };
+
+        var headerName = resolved is CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints && inventory.OpenApi != null
+            ? (string.IsNullOrWhiteSpace(inventory.OpenApi.Title) ? GetFolderName(inventory.OpenApiFile ?? folderName) : inventory.OpenApi.Title.Trim())
+            : folderName;
+        var header = BuildHeader(headerName, resolved, filesScanned);
 
         ct.ThrowIfCancellationRequested();
         var emitted = resolved switch
@@ -239,26 +343,150 @@ public sealed class CodebaseMermaidGeneratorService
             CodebaseDiagramMode.ErDiagram => CodebaseMermaidEmitter.EmitEr(header, inventory.Schema, options.MaxNodes),
             CodebaseDiagramMode.ClassDiagram => CodebaseMermaidEmitter.EmitClass(header, inventory.Types, options.MaxNodes),
             CodebaseDiagramMode.DependencyGraph => CodebaseMermaidEmitter.EmitDependency(header, inventory.Dependencies, options.MaxNodes),
+            CodebaseDiagramMode.ProjectDependencies => CodebaseMermaidEmitter.EmitProjects(header, inventory.Projects, options.IncludeExternalDependencies, options.MaxNodes),
+            CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints => EmitOpenApi(header, inventory.OpenApi, resolved),
             _ => CodebaseMermaidEmitter.EmitFolder(header, folderName, inventory.Files, options.MaxNodes)
         };
 
         warnings.AddRange(emitted.Warnings);
-        var stats = new CodebaseScanStats(scan.FilesScanned, scan.FilesSkipped, scan.DirectoriesSkipped, emitted.NodeCount, emitted.EdgeCount, scan.Truncated, stopwatch.Elapsed);
+        var stats = new CodebaseScanStats(filesScanned, scan.FilesSkipped, scan.DirectoriesSkipped, emitted.NodeCount, emitted.EdgeCount, scan.Truncated, stopwatch.Elapsed);
+        var inputs = ContributingInputs(scan, resolved, inventory);
+        var inputsHash = ImportMetadataService.ComputeInputsHash(inputs);
+        var inputFiles = inputs.Select(i => i.RelativePath).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToList();
 
         if (emitted.IsEmpty)
         {
-            return new CodebaseGenerationResult(false, string.Empty, resolved, stats, warnings, EmptyMessage(resolved));
+            return new CodebaseGenerationResult(false, string.Empty, resolved, stats, DistinctWarnings(warnings), EmptyMessage(resolved))
+            {
+                InputsHash = inputsHash,
+                InputFiles = inputFiles
+            };
         }
 
-        return new CodebaseGenerationResult(true, emitted.Text, resolved, stats, warnings, null);
+        var text = emitted.Text;
+        if (options.EmbedImportMetadata)
+        {
+            var metadataLine = ImportMetadataService.Format(ImportMetadataService.FromOptions(options, resolved, inputsHash));
+            var firstBreak = text.IndexOf('\n');
+            text = firstBreak < 0 ? text + "\n" + metadataLine + "\n" : text.Substring(0, firstBreak + 1) + metadataLine + "\n" + text.Substring(firstBreak + 1);
+        }
+
+        return new CodebaseGenerationResult(true, text, resolved, stats, isNewMode ? DistinctWarnings(warnings) : warnings, null)
+        {
+            InputsHash = inputsHash,
+            InputFiles = inputFiles
+        };
     }
 
-    private void Scan(string root, CodebaseGenerationOptions options, ScanState scan, IProgress<CodebaseScanProgress>? progress, CancellationToken ct)
+    /// <summary>
+    /// v2.0: walks <paramref name="options"/>' folder (or file) without parsing sources, for the
+    /// dialog's "Found: …" line. OpenAPI candidates (.json/.yaml/.yml) are sniffed (first 4 KB rule).
+    /// Cancelling throws <see cref="OperationCanceledException"/>; other failures give <see cref="CodebaseDetectedInputs.Empty"/>.
+    /// </summary>
+    public Task<CodebaseDetectedInputs> DetectInputsAsync(CodebaseGenerationOptions options, CancellationToken ct = default)
     {
-        var matcher = options.RespectGitIgnore
-            ? GitIgnoreMatcher.ForFileSource(root, _fileSource, ignoreCase: OperatingSystem.IsWindows())
+        if (options == null) throw new ArgumentNullException(nameof(options));
+        return Task.Run(() =>
+        {
+            var probe = options with { Mode = CodebaseDiagramMode.Auto };
+            var root = probe.RootPath?.Trim() ?? string.Empty;
+            var fileSource = _fileSource;
+            var single = string.IsNullOrWhiteSpace(probe.SourceFile) ? null : new SingleFileCodebaseFileSource(probe.SourceFile!.Trim(), _fileSource);
+            if (single != null)
+            {
+                if (!single.IsSupported) return CodebaseDetectedInputs.Empty;
+                root = single.Root;
+                fileSource = single;
+            }
+
+            if (root.Length == 0) return CodebaseDetectedInputs.Empty;
+            var scan = new ScanState { CountOnly = true };
+            try
+            {
+                Scan(root, probe, scan, fileSource, single != null, null, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
+            {
+                return CodebaseDetectedInputs.Empty;
+            }
+
+            int Count(CodebaseSourceKind kind) => scan.KindCounts.TryGetValue(kind, out var n) ? n : 0;
+            return new CodebaseDetectedInputs(Count(CodebaseSourceKind.CSharp), Count(CodebaseSourceKind.JavaScript), Count(CodebaseSourceKind.Python),
+                Count(CodebaseSourceKind.Sql), Count(CodebaseSourceKind.Prisma), Count(CodebaseSourceKind.Solution), Count(CodebaseSourceKind.CsProject),
+                scan.OpenApiSpecs.Count, scan.Truncated);
+        }, ct);
+    }
+
+    private static CodebaseEmitResult EmitOpenApi(string header, OpenApiModel? model, CodebaseDiagramMode mode)
+    {
+        var warnings = new List<string>();
+        if (model == null || model.Operations.Count == 0) return new CodebaseEmitResult(string.Empty, 0, 0, warnings, true);
+
+        IReadOnlyList<string> body;
+        try
+        {
+            body = mode == CodebaseDiagramMode.ApiSequence ? OpenApiMermaidEmitter.EmitSequence(model, warnings) : OpenApiMermaidEmitter.EmitEndpoints(model, warnings);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            warnings.Add("The OpenAPI diagram couldn't be drawn: " + ex.Message);
+            return new CodebaseEmitResult(string.Empty, 0, 0, warnings, true);
+        }
+
+        var lines = (body ?? Array.Empty<string>()).Select(l => (l ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ")).ToList();
+        while (lines.Count > 0 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        if (lines.Count <= 1) return new CodebaseEmitResult(string.Empty, 0, 0, warnings, true);
+
+        var sb = new StringBuilder();
+        sb.Append(header).Append('\n');
+        foreach (var line in lines) sb.Append(line).Append('\n');
+        var operations = mode == CodebaseDiagramMode.ApiSequence ? System.Math.Min(model.Operations.Count, OpenApiMermaidEmitter.MaxSequenceOperations) : model.Operations.Count;
+        return new CodebaseEmitResult(sb.ToString(), operations, operations, warnings, false);
+    }
+
+    private static List<string> DistinctWarnings(List<string> warnings) => warnings.Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>(path, content hash) of the files the resolved mode depends on (folder mode: every walked file, no content).</summary>
+    private static List<(string RelativePath, string? ContentSha256)> ContributingInputs(ScanState scan, CodebaseDiagramMode mode, CodebaseInventory inventory)
+    {
+        bool Contributes(CodebaseSourceKind kind) => mode switch
+        {
+            CodebaseDiagramMode.ErDiagram => kind is CodebaseSourceKind.Prisma or CodebaseSourceKind.Sql,
+            CodebaseDiagramMode.ClassDiagram => kind is CodebaseSourceKind.CSharp or CodebaseSourceKind.JavaScript or CodebaseSourceKind.Python,
+            CodebaseDiagramMode.DependencyGraph => kind is CodebaseSourceKind.CSharp or CodebaseSourceKind.JavaScript or CodebaseSourceKind.Python or CodebaseSourceKind.TsConfig,
+            CodebaseDiagramMode.ProjectDependencies => kind is CodebaseSourceKind.Solution or CodebaseSourceKind.CsProject,
+            _ => false
+        };
+
+        if (mode == CodebaseDiagramMode.FolderArchitecture)
+        {
+            return scan.Files.Select(f => (f, (string?)null)).ToList();
+        }
+
+        if (mode is CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints)
+        {
+            return scan.ContentHashes.Where(h => h.Kind == CodebaseSourceKind.OpenApi && string.Equals(h.Path, inventory.OpenApiFile, StringComparison.Ordinal))
+                .Select(h => (h.Path, (string?)h.Hash)).ToList();
+        }
+
+        return scan.ContentHashes.Where(h => Contributes(h.Kind)).Select(h => (h.Path, (string?)h.Hash)).ToList();
+    }
+
+    private void Scan(string root, CodebaseGenerationOptions options, ScanState scan, ICodebaseFileSource fileSource, bool singleFile,
+                      IProgress<CodebaseScanProgress>? progress, CancellationToken ct)
+    {
+        var matcher = options.RespectGitIgnore && !singleFile
+            ? GitIgnoreMatcher.ForFileSource(root, fileSource, ignoreCase: OperatingSystem.IsWindows())
             : null;
-        var readSources = options.Mode != CodebaseDiagramMode.FolderArchitecture;
+        var mode = options.Mode;
+        var readSources = !scan.CountOnly && mode is not (CodebaseDiagramMode.FolderArchitecture or CodebaseDiagramMode.ProjectDependencies
+            or CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints);
+        var readProjects = mode is CodebaseDiagramMode.Auto or CodebaseDiagramMode.ProjectDependencies;
+        var readOpenApi = mode is CodebaseDiagramMode.Auto or CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints;
 
         bool Include(string relativePath, bool isDirectory)
         {
@@ -281,7 +509,7 @@ public sealed class CodebaseMermaidGeneratorService
 
         string? lastPath = null;
         var nextProgress = ProgressInterval;
-        foreach (var entry in _fileSource.Enumerate(root, Include, options.MaxDepth, ct))
+        foreach (var entry in fileSource.Enumerate(root, Include, options.MaxDepth, ct))
         {
             ct.ThrowIfCancellationRequested();
             if (entry.IsDirectory) continue;
@@ -298,9 +526,10 @@ public sealed class CodebaseMermaidGeneratorService
             scan.Files.Add(relativePath);
 
             var kind = CodebaseSourceFile.Classify(relativePath);
+            if (scan.CountOnly && kind != CodebaseSourceKind.None) scan.CountKind(kind);
             if (readSources && kind != CodebaseSourceKind.None)
             {
-                var text = _fileSource.ReadText(entry.FullPath, options.MaxFileBytes);
+                var text = fileSource.ReadText(entry.FullPath, options.MaxFileBytes);
                 if (text == null)
                 {
                     scan.FilesSkipped++;
@@ -309,6 +538,51 @@ public sealed class CodebaseMermaidGeneratorService
                 else
                 {
                     scan.Sources.Add(CodebaseSourceFile.Parse(relativePath, kind, text));
+                    scan.ContentHashes.Add((relativePath, kind, ImportMetadataService.Sha256Hex(text)));
+                    if (singleFile) scan.SingleFileRead = true;
+                }
+            }
+            else if (kind == CodebaseSourceKind.None)
+            {
+                // v2.0 side list (C8): never touches FilesScanned / FilesSkipped.
+                var extended = CodebaseSourceFile.ClassifyExtended(relativePath);
+                if (scan.CountOnly && extended is CodebaseSourceKind.Solution or CodebaseSourceKind.CsProject) scan.CountKind(extended);
+                var wanted = (readProjects && extended is CodebaseSourceKind.Solution or CodebaseSourceKind.CsProject)
+                             || (readOpenApi && extended == CodebaseSourceKind.OpenApi && scan.OpenApiCandidatesRead < MaxOpenApiCandidates);
+                if (wanted && !(scan.CountOnly && extended != CodebaseSourceKind.OpenApi))
+                {
+                    var limit = extended == CodebaseSourceKind.OpenApi ? System.Math.Min(options.MaxFileBytes, MaxOpenApiBytes) : System.Math.Min(options.MaxFileBytes, MaxProjectFileBytes);
+                    if (extended == CodebaseSourceKind.OpenApi) scan.OpenApiCandidatesRead++;
+                    var text = fileSource.ReadText(entry.FullPath, limit);
+                    if (text != null)
+                    {
+                        if (singleFile) scan.SingleFileRead = true;
+                        if (extended == CodebaseSourceKind.OpenApi)
+                        {
+                            var detection = OpenApiModelReader.Detect(text);
+                            if (detection == OpenApiDetection.OpenApi3)
+                            {
+                                scan.OpenApiSpecs.Add((relativePath, scan.CountOnly ? string.Empty : text));
+                                if (!scan.CountOnly) scan.ContentHashes.Add((relativePath, CodebaseSourceKind.OpenApi, ImportMetadataService.Sha256Hex(text)));
+                            }
+                            else if (detection == OpenApiDetection.Swagger2)
+                            {
+                                scan.SideWarnings.Add($"{relativePath}: Swagger 2.0 is not supported; convert to OpenAPI 3");
+                            }
+                            else if (singleFile)
+                            {
+                                scan.SideWarnings.Add($"{relativePath}: not an OpenAPI 3 specification");
+                            }
+                        }
+                        else
+                        {
+                            // A single .csproj keeps its ancestor folders so "..\Lib\Lib.csproj" references stay drawable
+                            // (they are only named, never read).
+                            var parsePath = singleFile && extended == CodebaseSourceKind.CsProject ? AncestorRelativePath(entry.FullPath, 8) : relativePath;
+                            scan.ProjectFiles.Add((parsePath, text));
+                            scan.ContentHashes.Add((relativePath, extended, ImportMetadataService.Sha256Hex(text)));
+                        }
+                    }
                 }
             }
 
@@ -319,10 +593,41 @@ public sealed class CodebaseMermaidGeneratorService
             }
         }
 
+        // Single-file .sln/.slnx: also read the listed project files (inside the solution's folder).
+        if (singleFile && readProjects && !scan.CountOnly)
+        {
+            foreach (var (slnPath, slnText) in scan.ProjectFiles.Where(f => CodebaseProjectParsers.IsSolutionFile(f.RelativePath)).ToList())
+            {
+                foreach (var project in CodebaseProjectParsers.ParseSolutionFile(slnText, slnPath).Projects.Take(options.MaxFiles))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!CodebaseProjectParsers.IsProjectFile(project.RootRelativePath)) continue;
+                    if (scan.ProjectFiles.Any(f => string.Equals(f.RelativePath, project.RootRelativePath, StringComparison.OrdinalIgnoreCase))) continue;
+                    var text = _fileSource.ReadText(CombinePath(root, project.RootRelativePath), System.Math.Min(options.MaxFileBytes, MaxProjectFileBytes));
+                    if (text == null) continue;
+                    scan.ProjectFiles.Add((project.RootRelativePath, text));
+                    scan.ContentHashes.Add((project.RootRelativePath, CodebaseSourceKind.CsProject, ImportMetadataService.Sha256Hex(text)));
+                }
+            }
+        }
+
         progress?.Report(new CodebaseScanProgress(scan.FilesScanned, lastPath));
     }
 
-    private static CodebaseInventory BuildInventory(ScanState scan, CodebaseGenerationOptions options, List<string> warnings, CancellationToken ct)
+    /// <summary>The last <paramref name="folders"/> folders plus the file name of <paramref name="fullPath"/>, '/'-separated (no root, no drive).</summary>
+    private static string AncestorRelativePath(string fullPath, int folders)
+    {
+        var parts = fullPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(p => !(p.Length == 2 && p[1] == ':')).ToList();
+        return string.Join("/", parts.Skip(System.Math.Max(0, parts.Count - folders - 1)));
+    }
+
+    /// <summary>OpenAPI candidates (.json/.yaml/.yml) read per scan, and their byte cap (spec §8.2: YAML 2 MB).</summary>
+    private const int MaxOpenApiCandidates = 200;
+    private const long MaxOpenApiBytes = 2L * 1024 * 1024;
+    private const long MaxProjectFileBytes = 4L * 1024 * 1024;
+
+    private static CodebaseInventory BuildInventory(ScanState scan, CodebaseGenerationOptions options, List<string> warnings, List<string> sideWarnings, CancellationToken ct)
     {
         // Merge in path order so the result never depends on enumeration order.
         var sources = scan.Sources.OrderBy(s => s.RelativePath, StringComparer.Ordinal).ToList();
@@ -335,12 +640,57 @@ public sealed class CodebaseMermaidGeneratorService
         var dependencies = CodebaseImportParsers.BuildDependencyModel(sources, files, options.IncludeExternalDependencies);
         warnings.AddRange(dependencies.Warnings);
 
+        // v2.0 side list: projects and OpenAPI (their warnings only surface for the new modes).
+        sideWarnings.AddRange(scan.SideWarnings);
+        var projects = scan.ProjectFiles.Count == 0 ? new ProjectModel() : CodebaseProjectParsers.BuildProjectModel(scan.ProjectFiles);
+        sideWarnings.AddRange(projects.Warnings);
+        ct.ThrowIfCancellationRequested();
+
+        OpenApiModel? openApi = null;
+        string? openApiFile = null;
+        var specs = scan.OpenApiSpecs.OrderBy(s => s.RelativePath, StringComparer.Ordinal).ToList();
+        foreach (var (path, text) in specs)
+        {
+            ct.ThrowIfCancellationRequested();
+            OpenApiModel? model;
+            IReadOnlyList<string> readWarnings;
+            try
+            {
+                model = OpenApiModelReader.TryReadText(text, out readWarnings);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                sideWarnings.Add($"{path}: couldn't read the OpenAPI specification ({ex.Message})");
+                continue;
+            }
+
+            foreach (var w in readWarnings ?? Array.Empty<string>()) sideWarnings.Add($"{path}: {w}");
+            if (model == null) continue;
+            foreach (var w in model.Warnings) sideWarnings.Add($"{path}: {w}");
+            if (openApi == null || model.Operations.Count > openApi.Operations.Count)
+            {
+                openApi = model;
+                openApiFile = path;
+            }
+        }
+
+        if (specs.Count > 1 && openApiFile != null)
+        {
+            sideWarnings.Add($"Found {specs.Count.ToString(CultureInfo.InvariantCulture)} OpenAPI specifications; using {openApiFile}.");
+        }
+
         return new CodebaseInventory(scan.FilesTaken, schema.PrismaModelCount, schema.SqlTableCount, types.Types.Count, types.InheritanceCount, dependencies.InternalEdgeCount)
         {
             Schema = schema,
             Types = types,
             Dependencies = dependencies,
-            Files = files
+            Files = files,
+            Projects = projects,
+            ProjectCount = projects.Projects.Count,
+            ProjectReferenceCount = projects.Edges.Count,
+            OpenApi = openApi,
+            OpenApiFile = openApiFile,
+            OpenApiOperationCount = openApi?.Operations.Count ?? 0
         };
     }
 
@@ -365,6 +715,8 @@ public sealed class CodebaseMermaidGeneratorService
         CodebaseDiagramMode.ErDiagram => "No Prisma models or SQL CREATE TABLE statements were found.",
         CodebaseDiagramMode.ClassDiagram => "No classes, interfaces, records or enums were found.",
         CodebaseDiagramMode.DependencyGraph => "No imports between the scanned files were found.",
+        CodebaseDiagramMode.ProjectDependencies => "No .sln, .slnx or .csproj projects were found.",
+        CodebaseDiagramMode.ApiSequence or CodebaseDiagramMode.ApiEndpoints => "No OpenAPI 3 specification with operations was found (.json, .yaml or .yml).",
         _ => "The folder has no files to show."
     };
 
@@ -380,6 +732,17 @@ public sealed class CodebaseMermaidGeneratorService
 
     private sealed class ScanState
     {
+        public bool CountOnly;
+        public bool SingleFileRead;
+        public int OpenApiCandidatesRead;
+        public readonly List<(string RelativePath, string Text)> ProjectFiles = new();
+        public readonly List<(string RelativePath, string Text)> OpenApiSpecs = new();
+        public readonly List<(string Path, CodebaseSourceKind Kind, string Hash)> ContentHashes = new();
+        public readonly List<string> SideWarnings = new();
+        public readonly Dictionary<CodebaseSourceKind, int> KindCounts = new();
+
+        public void CountKind(CodebaseSourceKind kind) => KindCounts[kind] = (KindCounts.TryGetValue(kind, out var n) ? n : 0) + 1;
+
         public int FilesTaken;
         public int FilesSkipped;
         public int UnreadableFiles;
@@ -393,7 +756,7 @@ public sealed class CodebaseMermaidGeneratorService
 }
 
 /// <summary>Which parser family a file belongs to.</summary>
-internal enum CodebaseSourceKind { None, Prisma, Sql, CSharp, JavaScript, Python, TsConfig }
+internal enum CodebaseSourceKind { None, Prisma, Sql, CSharp, JavaScript, Python, TsConfig, Solution, CsProject, OpenApi }
 
 /// <summary>One read source file and everything the parsers extracted from it.</summary>
 internal sealed class CodebaseSourceFile
@@ -429,6 +792,9 @@ internal sealed class CodebaseSourceFile
     public FileImports? Imports { get; private set; }
     public bool DeclaresPathAliases { get; private set; }
 
+    /// <summary>v2.0: tsconfig/jsconfig <c>compilerOptions.paths</c> (null when none could be read).</summary>
+    public TsPathConfig? PathConfig { get; private set; }
+
     public static CodebaseSourceKind Classify(string relativePath)
     {
         var name = relativePath.Substring(relativePath.LastIndexOf('/') + 1);
@@ -436,6 +802,27 @@ internal sealed class CodebaseSourceFile
         if (name.Equals("jsconfig.json", StringComparison.OrdinalIgnoreCase)) return CodebaseSourceKind.TsConfig;
         if (name.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase)) return CodebaseSourceKind.None;
         return KindsByExtension.TryGetValue(Path.GetExtension(name), out var kind) ? kind : CodebaseSourceKind.None;
+    }
+
+    /// <summary>
+    /// v2.0 side-list kinds for files <see cref="Classify"/> maps to None: <c>.sln</c>/<c>.slnx</c> → Solution,
+    /// <c>.csproj</c> → CsProject, <c>.json</c>/<c>.yaml</c>/<c>.yml</c> → OpenApi (a candidate; the content decides).
+    /// </summary>
+    public static CodebaseSourceKind ClassifyExtended(string relativePath)
+    {
+        if (Classify(relativePath) != CodebaseSourceKind.None) return CodebaseSourceKind.None;
+        var name = relativePath.Substring(relativePath.LastIndexOf('/') + 1);
+        var extension = Path.GetExtension(name);
+        if (extension.Equals(".sln", StringComparison.OrdinalIgnoreCase) || extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase)) return CodebaseSourceKind.Solution;
+        if (extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase)) return CodebaseSourceKind.CsProject;
+        if (extension.Equals(".json", StringComparison.OrdinalIgnoreCase) || extension.Equals(".yaml", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".yml", StringComparison.OrdinalIgnoreCase))
+        {
+            if (name.Equals("package.json", StringComparison.OrdinalIgnoreCase) || name.Equals("package-lock.json", StringComparison.OrdinalIgnoreCase)) return CodebaseSourceKind.None;
+            return CodebaseSourceKind.OpenApi;
+        }
+
+        return CodebaseSourceKind.None;
     }
 
     public static CodebaseSourceFile Parse(string relativePath, CodebaseSourceKind kind, string text)
@@ -465,6 +852,7 @@ internal sealed class CodebaseSourceFile
                 break;
             case CodebaseSourceKind.TsConfig:
                 file.DeclaresPathAliases = text.Contains("\"paths\"", StringComparison.Ordinal);
+                if (file.DeclaresPathAliases) file.PathConfig = CodebaseImportParsers.ParseTsConfigPaths(text, relativePath);
                 break;
         }
 

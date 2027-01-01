@@ -143,6 +143,9 @@ namespace MermaidDiagramApp
         /// <summary><c>host.invoke('drawio', …)</c> after validation; leave <paramref name="response"/> null → <c>unknown-service</c>.</summary>
         partial void InvokeDrawioHostService(string method, JsonElement parameters, ref DrawioHostResponse? response);
 
+        /// <summary><c>host.invoke('plantuml', …)</c> after validation (v2.0 C4, MainWindow.PlantUml.cs); null → <c>unknown-service</c>.</summary>
+        partial void InvokePlantUmlHostService(string method, JsonElement parameters, ref PluginHostServiceResponse? response);
+
         /// <summary>True when a draw.io bridge file is open for the active tab (<c>when: "bridgeActive"</c>).</summary>
         partial void QueryDrawioBridgeActive(ref bool active);
 
@@ -515,7 +518,7 @@ namespace MermaidDiagramApp
                         _logger.LogWarning($"Plugin icon pack {registered.PackId} not loaded: {result.Error}");
                         continue;
                     }
-                    if (catalog.AddOrReplaceLocalPack(RetagIconPack(result.Pack, registered.PackId, registered.DisplayName)))
+                    if (catalog.AddOrReplacePluginPack(RetagIconPack(result.Pack, registered.PackId, registered.DisplayName)))
                     {
                         _pluginIconPackIds.Add(registered.PackId);
                     }
@@ -1212,7 +1215,8 @@ namespace MermaidDiagramApp
 
         private PluginHostOutcome InvokePluginHostService(PluginHostInvokeRequest invoke)
         {
-            if (!string.Equals(invoke.Service, DrawioHostService.ServiceName, StringComparison.Ordinal))
+            var isPlantUml = string.Equals(invoke.Service, PlantUmlHostService.ServiceName, StringComparison.Ordinal);
+            if (!isPlantUml && !string.Equals(invoke.Service, DrawioHostService.ServiceName, StringComparison.Ordinal))
             {
                 return PluginHostOutcome.Fail(PluginHostErrorCodes.UnknownService, $"Unknown service '{invoke.Service}'.");
             }
@@ -1225,6 +1229,17 @@ namespace MermaidDiagramApp
             catch (JsonException)
             {
                 return PluginHostOutcome.Fail(PluginHostErrorCodes.InvalidParams, "The service parameters aren't valid JSON.");
+            }
+
+            if (isPlantUml)
+            {
+                // v2.0 C4: the plantuml branch (MainWindow.PlantUml.cs); the drawio branch below is unchanged
+                PluginHostServiceResponse? plantUml = null;
+                InvokePlantUmlHostService(invoke.ServiceMethod, parameters, ref plantUml);
+                if (plantUml == null) return PluginHostOutcome.Fail(PluginHostErrorCodes.UnknownService, "The PlantUML service isn't available.");
+                return plantUml.Ok
+                    ? PluginHostOutcome.Success(plantUml.Result?.ToJsonString() ?? "null")
+                    : PluginHostOutcome.Fail(plantUml.ErrorCode ?? PluginHostErrorCodes.HostError, plantUml.Message ?? "The PlantUML service failed.");
             }
 
             DrawioHostResponse? response = null;
@@ -1274,7 +1289,7 @@ namespace MermaidDiagramApp
                     return IconPackLoader.LoadFolder(folder);
                 });
                 if (!result.Success || result.Pack == null) return PluginHostOutcome.Fail(PluginHostErrorCodes.InvalidParams, result.Error ?? "No usable icons.");
-                if (!IconCatalog.AddOrReplaceLocalPack(RetagIconPack(result.Pack, packId, displayName)))
+                if (!IconCatalog.AddOrReplacePluginPack(RetagIconPack(result.Pack, packId, displayName)))
                 {
                     return PluginHostOutcome.Fail(PluginHostErrorCodes.HostError, "The icon pack couldn't be added.");
                 }
@@ -1752,6 +1767,18 @@ namespace MermaidDiagramApp
         /// <summary>Opens the Plugin Manager (no-op when another ContentDialog is open).</summary>
         internal async Task OpenPluginManagerAsync() => await ShowPluginManagerCoreAsync(null);
 
+        /// <summary>Opens the Plugin Manager on <paramref name="tab"/> (v2.0 §7.3: <c>Plugins.Marketplace</c> → Marketplace).</summary>
+        internal async Task OpenPluginManagerAsync(PluginManagerTab tab)
+        {
+            if (_isPluginManagerOpen)
+            {
+                ApplyPluginManagerTab(tab);
+                return;
+            }
+            _pluginManagerRequestedTab = tab;
+            await ShowPluginManagerCoreAsync(null);
+        }
+
         /// <summary>Opens the Plugin Manager and starts an install (folder or .zip picker) inside it.</summary>
         internal async Task OpenPluginManagerAndInstallAsync(bool fromZip) => await ShowPluginManagerCoreAsync(fromZip);
 
@@ -1800,6 +1827,9 @@ namespace MermaidDiagramApp
                 }
                 SetPluginManagerStatus(string.Empty);
                 RefreshPluginList(_pluginSettings.LoadManagerLastSelected());
+                // v2.0 §7.3: Installed unless OpenPluginManagerAsync(PluginManagerTab) asked for another tab
+                ApplyPluginManagerTab(_pluginManagerRequestedTab);
+                _pluginManagerRequestedTab = PluginManagerTab.Installed;
 
                 if (installFromZip is bool fromZip)
                 {
@@ -1825,6 +1855,7 @@ namespace MermaidDiagramApp
                 HidePluginReview(discard: true);
                 HidePluginSecretEditor();
                 _pluginSettings.SaveManagerLastSelected(_selectedPluginDescriptor?.Manifest?.Id);
+                CancelMarketplaceWork();
             }
             catch (Exception ex)
             {

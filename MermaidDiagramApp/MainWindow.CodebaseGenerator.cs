@@ -9,6 +9,10 @@
 // instead, as a new fence (MermaidInsertionPlanner, one undo step) under a <!-- mermaid-drift: … -->
 // marker (DriftMarkerParser.BuildMarker) so `--diff-pr` can check it in CI. OpenSourceInNewTabAsync is
 // shared with the Studio and the AI Copilot.
+// v2.0: Folder / Single file source, .sln/.csproj project graphs and OpenAPI modes, "Embed import
+// metadata" (the %% mermaid-import: line that Tools > Refresh Imported Diagram reads, MainWindow.CodeImport.cs),
+// "Include external packages" and the "Found: …" inputs line. GeneratorSettings.ToOptions is unchanged, so
+// the v2.0 options are added explicitly (BuildGenerateDialogOptions).
 
 using System;
 using System.IO;
@@ -49,6 +53,14 @@ namespace MermaidDiagramApp
                 try
                 {
                     GenerateFolderPathTextBox.Text = _workspaceRoot ?? settings.LastFolder ?? string.Empty;
+                    var fileKind = string.Equals(settings.SourceKind, GeneratorSettingsService.SourceKindFile, StringComparison.Ordinal);
+                    GenerateSourceFileRadio.IsChecked = fileKind;
+                    GenerateSourceFolderRadio.IsChecked = !fileKind;
+                    if (fileKind) GenerateFolderPathTextBox.Text = string.Empty;
+                    ApplyGenerateSourceKindUi();
+                    GenerateEmbedMetadataCheckBox.IsChecked = settings.EmbedMetadata;
+                    GenerateIncludeExternalCheckBox.IsChecked = settings.IncludeExternal;
+                    GenerateDetectedInputsText.Text = string.Empty;
                     var modeItem = GenerateModeComboBox.Items.OfType<ComboBoxItem>()
                         .FirstOrDefault(i => string.Equals(i.Tag as string, settings.Mode.ToString(), StringComparison.Ordinal));
                     GenerateModeComboBox.SelectedItem = modeItem ?? GenerateModeComboBox.Items.FirstOrDefault();
@@ -75,6 +87,7 @@ namespace MermaidDiagramApp
                 GenerateWarningsText.Visibility = Visibility.Collapsed;
                 GenerateErrorText.Visibility = Visibility.Collapsed;
                 SetGeneratorBusy(false);
+                ScheduleGenerateInputsDetection();
 
                 await PrepareDialog(GenerateFromFolderDialog).ShowAsync();
             }
@@ -98,7 +111,12 @@ namespace MermaidDiagramApp
             NumberBoxValue(GenerateMaxDepthNumberBox, CodebaseGenerationOptions.DefaultMaxDepth),
             NumberBoxValue(GenerateMaxNodesNumberBox, CodebaseGenerationOptions.DefaultMaxNodes),
             GenerateRespectGitIgnoreCheckBox.IsChecked == true,
-            GenerateFolderPathTextBox.Text?.Trim());
+            IsGenerateFileSource ? SafeDirectoryName(GenerateFolderPathTextBox.Text?.Trim()) : GenerateFolderPathTextBox.Text?.Trim())
+        {
+            EmbedMetadata = GenerateEmbedMetadataCheckBox.IsChecked == true,
+            IncludeExternal = GenerateIncludeExternalCheckBox.IsChecked == true,
+            SourceKind = IsGenerateFileSource ? GeneratorSettingsService.SourceKindFile : GeneratorSettingsService.SourceKindFolder
+        };
 
         private void GenerateOption_Changed(object sender, TextChangedEventArgs e) => OnGenerateOptionsChanged();
 
@@ -112,10 +130,17 @@ namespace MermaidDiagramApp
         {
             if (_isPopulatingGenerator) return;
             GenerateErrorText.Visibility = Visibility.Collapsed;
+            ScheduleGenerateInputsDetection();
         }
 
         private async void GenerateBrowse_Click(object sender, RoutedEventArgs e)
         {
+            if (IsGenerateFileSource)
+            {
+                var file = await PickGenerateSourceFileAsync();
+                if (file != null) GenerateFolderPathTextBox.Text = file;
+                return;
+            }
             var folder = await PickBatchFolderAsync("GenerateFromFolder");
             if (folder != null) GenerateFolderPathTextBox.Text = folder;
         }
@@ -132,13 +157,14 @@ namespace MermaidDiagramApp
 
             var settings = ReadGeneratorDialogSettings();
             var folder = settings.LastFolder;
-            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            var sourcePath = GenerateFolderPathTextBox.Text?.Trim();
+            if (IsGenerateFileSource ? string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath) : string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             {
-                ShowGenerateError("Choose an existing folder");
+                ShowGenerateError(IsGenerateFileSource ? "Choose an existing file" : "Choose an existing folder");
                 return null;
             }
 
-            var options = settings.ToOptions(folder);
+            var options = BuildGenerateDialogOptions(settings)!;
             _generateCts?.Cancel();
             var cts = new CancellationTokenSource();
             _generateCts = cts;
@@ -224,7 +250,7 @@ namespace MermaidDiagramApp
             try
             {
                 var settings = ReadGeneratorDialogSettings();
-                var current = string.IsNullOrWhiteSpace(settings.LastFolder) ? null : settings.ToOptions(settings.LastFolder);
+                var current = BuildGenerateDialogOptions(settings);
                 var result = _generateResult;
                 if (result == null || current == null || _generateResultOptions != current)
                 {
@@ -247,7 +273,10 @@ namespace MermaidDiagramApp
                         args.Cancel = true;
                         return;
                     }
-                    _pendingGeneratedInsert = (result.MermaidSource, marker,
+                    // v2.0: an embedded %% mermaid-import: source becomes relative to the Markdown file it goes into
+                    var markdownFolder = Path.GetDirectoryName(_currentFilePath);
+                    var insertSource = string.IsNullOrEmpty(markdownFolder) ? result.MermaidSource : ImportMetadataService.RelativizeText(result.MermaidSource, markdownFolder);
+                    _pendingGeneratedInsert = (insertSource, marker,
                         $"Inserted {CodebaseMermaidGeneratorService.GetDisplayName(result.ResolvedMode)} from {folderName} with a CI drift marker. Press Ctrl+Z to undo");
                     return;
                 }
@@ -316,7 +345,8 @@ namespace MermaidDiagramApp
                 mode,
                 markdown: true,
                 maxDepth: options.MaxDepth != CodebaseGenerationOptions.DefaultMaxDepth ? options.MaxDepth : null,
-                maxNodes: options.MaxNodes != CodebaseGenerationOptions.DefaultMaxNodes ? options.MaxNodes : null);
+                maxNodes: options.MaxNodes != CodebaseGenerationOptions.DefaultMaxNodes ? options.MaxNodes : null,
+                includeExternal: options.IncludeExternalDependencies ? true : null);
         }
 
         /// <summary>

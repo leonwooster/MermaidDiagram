@@ -114,6 +114,9 @@ namespace MermaidDiagramApp.Services
             W("P", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.CommandPalette"),
             W("X", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.PluginManager"),
 
+            // v2.0: walkthrough (C15; Alt+F5 is the only new window gesture)
+            W("F5", ShortcutModifiers.Alt, "View.StartWalkthrough"),
+
             // Page-only
             new ShortcutEntry("D", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Preview.DebugPanel", ShortcutScope.Page),
 
@@ -131,6 +134,8 @@ namespace MermaidDiagramApp.Services
             P("Home", ShortcutModifiers.None, "Presentation.First"),
             P("End", ShortcutModifiers.None, "Presentation.Last"),
             P("Escape", ShortcutModifiers.None, "Presentation.Exit"),
+            P("N", ShortcutModifiers.None, "Presentation.ToggleNotes"),
+            P("F", ShortcutModifiers.None, "Presentation.FitDiagram"),
 
             // Search box
             new ShortcutEntry("C", ShortcutModifiers.Alt, "Search.ToggleMatchCase", ShortcutScope.SearchBox),

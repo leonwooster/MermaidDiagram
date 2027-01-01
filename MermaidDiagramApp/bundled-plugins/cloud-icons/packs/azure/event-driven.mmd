@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon ev azure-arch:event-grid
+    %% @icon fn azure-arch:functions
+    %% @icon db azure-arch:cosmos-db
+    ev["Event Grid"] --> fn["${function}"]
+    fn --> db[("Cosmos DB")]

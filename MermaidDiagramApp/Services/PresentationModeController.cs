@@ -29,6 +29,15 @@ namespace MermaidDiagramApp.Services
         /// <summary>Start line (1-based) of the current slide as last reported by the page; null until reported.</summary>
         public int? LastStartLine => _lastStartLine;
 
+        /// <summary>
+        /// v2.0 fragments: 0-based walkthrough step of the current slide as last reported by the page;
+        /// null when the slide has no steps (or nothing was reported).
+        /// </summary>
+        public int? FragmentStep { get; private set; }
+
+        /// <summary>v2.0 fragments: number of walkthrough steps on the current slide; null when it has none.</summary>
+        public int? FragmentStepTotal { get; private set; }
+
         /// <summary>Raised when the presentation starts, stops or changes slide.</summary>
         public event EventHandler? StateChanged;
 
@@ -45,6 +54,8 @@ namespace MermaidDiagramApp.Services
             EnteredFocusMode = !focusModeAlreadyActive;
             Index = Clamp(startIndex);
             _lastStartLine = null;
+            FragmentStep = null;
+            FragmentStepTotal = null;
             OnStateChanged();
             return true;
         }
@@ -66,6 +77,8 @@ namespace MermaidDiagramApp.Services
 
             Index = target;
             _lastStartLine = null;
+            FragmentStep = null;
+            FragmentStepTotal = null;
             OnStateChanged();
             return true;
         }
@@ -78,7 +91,35 @@ namespace MermaidDiagramApp.Services
             var changed = target != Index;
             Index = target;
             _lastStartLine = startLine > 0 ? startLine : null;
+            FragmentStep = null;
+            FragmentStepTotal = null;
             if (changed) OnStateChanged();
+        }
+
+        /// <summary>
+        /// v2.0: a <c>presentationState</c> message that may carry the fragment fields <c>step</c>/<c>stepTotal</c>
+        /// (sent only for slides with walkthrough steps). Invalid or absent fragment fields clear them.
+        /// A step change alone raises <see cref="StateChanged"/>.
+        /// </summary>
+        public void OnStateMessage(int index, int total, int startLine, int? step, int? stepTotal)
+        {
+            if (!IsActive) return;
+            var target = Clamp(index);
+            var changed = target != Index;
+            Index = target;
+            _lastStartLine = startLine > 0 ? startLine : null;
+
+            int? newStep = null;
+            int? newTotal = null;
+            if (step is int s && stepTotal is int t && t >= 1 && t <= WalkthroughDirectiveParser.MaxSteps && s >= 0 && s < t)
+            {
+                newStep = s;
+                newTotal = t;
+            }
+            var stepChanged = newStep != FragmentStep || newTotal != FragmentStepTotal;
+            FragmentStep = newStep;
+            FragmentStepTotal = newTotal;
+            if (changed || stepChanged) OnStateChanged();
         }
 
         /// <summary>
@@ -101,6 +142,8 @@ namespace MermaidDiagramApp.Services
             Index = 0;
             Deck = null;
             _lastStartLine = null;
+            FragmentStep = null;
+            FragmentStepTotal = null;
             OnStateChanged();
             return (exitFocus, jumpLine);
         }
@@ -114,11 +157,19 @@ namespace MermaidDiagramApp.Services
         {
             if (deck == null) throw new ArgumentNullException(nameof(deck));
 
-            var slides = deck.Slides.Select(s => new Dictionary<string, object?>
+            var slides = deck.Slides.Select(s =>
             {
-                ["markdown"] = s.Markdown,
-                ["startLine"] = s.StartLine,
-                ["title"] = s.Title
+                var slide = new Dictionary<string, object?>
+                {
+                    ["markdown"] = s.Markdown,
+                    ["startLine"] = s.StartLine,
+                    ["title"] = s.Title
+                };
+                // v2.0 (C14): only when present, so decks without notes / steps serialise byte-identically
+                if (!string.IsNullOrWhiteSpace(s.Notes)) slide["notes"] = s.Notes;
+                var walkthroughs = BuildSlideWalkthroughs(s.Markdown);
+                if (walkthroughs.Count > 0) slide["walkthroughs"] = walkthroughs;
+                return slide;
             }).ToList();
 
             object? presetValue = null;
@@ -138,6 +189,31 @@ namespace MermaidDiagramApp.Services
                 ["baseFilePath"] = baseFilePath,
                 ["preset"] = presetValue
             });
+        }
+
+        /// <summary>
+        /// <c>[{diagramOrdinal, steps}]</c> for the slide's Mermaid fences that have <c>%% @step</c> lines
+        /// (<c>diagramOrdinal</c> is 0-based within the slide); empty when none has steps.
+        /// </summary>
+        internal static List<Dictionary<string, object?>> BuildSlideWalkthroughs(string? markdown)
+        {
+            var result = new List<Dictionary<string, object?>>();
+            if (string.IsNullOrEmpty(markdown) || markdown.IndexOf("@step", StringComparison.Ordinal) < 0) return result;
+
+            var blocks = MarkdownFenceScanner.Scan(MarkdownFenceScanner.SplitLines(markdown)).Where(b => b.IsMermaid).ToList();
+            for (var ordinal = 0; ordinal < blocks.Count; ordinal++)
+            {
+                var code = blocks[ordinal].Content;
+                if (!WalkthroughDirectiveParser.HasSteps(code)) continue;
+                var walkthrough = WalkthroughDirectiveParser.Parse(code, ordinal);
+                if (walkthrough.Steps.Count == 0) continue;
+                result.Add(new Dictionary<string, object?>
+                {
+                    ["diagramOrdinal"] = ordinal,
+                    ["steps"] = WalkthroughController.StepsPayload(walkthrough.Steps, includeNotes: true)
+                });
+            }
+            return result;
         }
 
         private int Clamp(int index) => Total == 0 ? 0 : System.Math.Clamp(index, 0, Total - 1);

@@ -19,7 +19,9 @@ public sealed class ShortcutCatalogTests
     {
         var f5 = ShortcutCatalog.InScope(ShortcutScope.Window).Where(e => e.Key == "F5").ToList();
 
-        Assert.Equal(3, f5.Count);
+        // v2.0 adds Alt+F5 (Start Walkthrough, spec §2.1); the three v1.5 variants are unchanged
+        Assert.Equal(4, f5.Count);
+        Assert.Equal("View.StartWalkthrough", f5.Single(e => e.Modifiers == ShortcutModifiers.Alt).CommandId);
         Assert.Equal("View.PresentationMode", f5.Single(e => e.Modifiers == ShortcutModifiers.None).CommandId);
         Assert.Equal("View.RefreshPreview", f5.Single(e => e.Modifiers == ShortcutModifiers.Ctrl).CommandId);
         Assert.Equal("View.PresentFromCurrentSlide", f5.Single(e => e.Modifiers == ShortcutModifiers.Shift).CommandId);

@@ -77,7 +77,7 @@ namespace MermaidDiagramApp
         {
             try
             {
-                if (!_isClickToInspectEnabled || _presentation.IsActive || _isClosed) return;
+                if (!_isClickToInspectEnabled || _presentation.IsActive || _walkthrough.IsActive || _isClosed) return;
 
                 var docId = message.GetString("docId", 64);
                 var active = _tabService.ActiveTab;

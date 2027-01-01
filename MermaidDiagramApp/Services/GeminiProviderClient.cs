@@ -62,7 +62,25 @@ namespace MermaidDiagramApp.Services
 
         protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
         {
-            var body = new JsonObject
+            var path = "/models/" + Uri.EscapeDataString(StripPrefix(model)) + ":generateContent";
+            return CreateRequest(HttpMethod.Post, path, BuildBody(request, temperature, maxOutputTokens));
+        }
+
+        /// <summary>
+        /// <c>POST {endpoint}/models/{model}:streamGenerateContent?alt=sse</c>; the key stays in the
+        /// <c>x-goog-api-key</c> header (the only query parameter is <c>alt</c>).
+        /// </summary>
+        protected override HttpRequestMessage? CreateStreamingRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        {
+            var path = "/models/" + Uri.EscapeDataString(StripPrefix(model)) + ":streamGenerateContent?alt=sse";
+            return CreateRequest(HttpMethod.Post, path, BuildBody(request, temperature, maxOutputTokens));
+        }
+
+        internal override IAiStreamDecoder CreateStreamDecoder() => new GeminiStreamDecoder();
+
+        private static JsonObject BuildBody(AiCompletionRequest request, double temperature, int maxOutputTokens)
+        {
+            return new JsonObject
             {
                 ["systemInstruction"] = new JsonObject
                 {
@@ -82,8 +100,6 @@ namespace MermaidDiagramApp.Services
                     ["maxOutputTokens"] = maxOutputTokens,
                 },
             };
-            var path = "/models/" + Uri.EscapeDataString(StripPrefix(model)) + ":generateContent";
-            return CreateRequest(HttpMethod.Post, path, body);
         }
 
         protected override AiCompletionResponse ParseCompletion(JsonElement root, string model)

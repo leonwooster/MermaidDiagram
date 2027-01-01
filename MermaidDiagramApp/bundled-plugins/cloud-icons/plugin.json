@@ -1,0 +1,23 @@
+{
+  "$schema": "../../Assets/plugin-manifest.schema.json",
+  "manifestVersion": 1,
+  "id": "com.mermaiddiagram.cloud-icons",
+  "name": "Cloud Architecture Icons",
+  "version": "1.0.0",
+  "publisher": "MermaidDiagram",
+  "description": "Crisp offline AWS, Azure and Google Cloud architecture icons for flowchart and architecture diagrams.",
+  "license": "MIT",
+  "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+  "icon": "icon.svg",
+  "tier": "web",
+  "activation": "onUse",
+  "minAppVersion": "2.0.0",
+  "permissions": [],
+  "contributes": {
+    "iconPacks": [
+      { "id": "aws-arch",   "label": "AWS Architecture",   "folder": "packs/aws" },
+      { "id": "azure-arch", "label": "Azure Architecture", "folder": "packs/azure" },
+      { "id": "gcp-arch",   "label": "Google Cloud Architecture", "folder": "packs/gcp" }
+    ]
+  }
+}

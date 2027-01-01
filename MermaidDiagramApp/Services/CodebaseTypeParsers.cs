@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace MermaidDiagramApp.Services;
 
-internal enum CodeTypeKind { Class, Interface, Record, Struct, Enum }
+internal enum CodeTypeKind { Class, Interface, Record, Struct, Enum, TypeAlias }
 
 internal enum CodeMemberKind { Field, Property, Method, EnumValue }
 
@@ -528,6 +528,11 @@ internal static class CodebaseTypeParsers
         @"(?<![\w$.])(?<prefix>(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?<abstract>abstract\s+)?)(?<kind>class|interface|(?:const\s+)?enum)\s+(?<name>[A-Za-z_$][\w$]*)",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    /// <summary>v2.0: <c>type X = { … }</c> / <c>export type X&lt;T&gt; = { … }</c> (object-literal aliases only).</summary>
+    private static readonly Regex TsTypeAliasRegex = new(
+        @"(?<![\w$.])(?:export\s+)?(?:declare\s+)?type\s+(?<name>[A-Za-z_$][\w$]*)",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
+
     private static readonly HashSet<string> TsMemberModifiers = new(StringComparer.Ordinal)
     {
         "public", "private", "protected", "static", "readonly", "abstract", "async", "override", "declare", "accessor", "get", "set"
@@ -931,6 +936,79 @@ internal static class CodebaseTypeParsers
                 foreach (var (statement, isBlock) in TopLevelStatements(blanked, bodyStart + 1, bodyEnd, braces, newlineEnds: true))
                 {
                     type.Members.AddRange(ParseTypeScriptMember(statement, isBlock));
+                }
+            }
+
+            results.Add(type);
+        }
+
+        results.AddRange(ParseTypeScriptTypeAliases(blanked, braces, file));
+        return results;
+    }
+
+    /// <summary>
+    /// v2.0: <c>type X = { a: string; b?: number }</c> aliases become <c>&lt;&lt;type&gt;&gt;</c> classes. Only
+    /// when the right-hand side is exactly one object literal (no <c>&amp;</c>/<c>|</c>/<c>[]</c> around it).
+    /// </summary>
+    private static List<ParsedType> ParseTypeScriptTypeAliases(string blanked, int[] braces, string file)
+    {
+        var results = new List<ParsedType>();
+        MatchCollection matches;
+        try
+        {
+            matches = TsTypeAliasRegex.Matches(blanked);
+            _ = matches.Count; // force evaluation inside the timeout guard
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return results;
+        }
+
+        foreach (Match m in matches)
+        {
+            var name = m.Groups["name"].Value;
+            var p = SkipSpaces(blanked, m.Index + m.Length);
+            var generics = new List<string>();
+            if (p < blanked.Length && blanked[p] == '<')
+            {
+                var close = FindClosing(blanked, p, '<', '>');
+                if (close < 0) continue;
+                foreach (var g in SplitTopLevel(blanked.Substring(p + 1, close - p - 1), ','))
+                {
+                    var gName = Regex.Match(g.Trim(), @"^[A-Za-z_$][\w$]*");
+                    if (gName.Success) generics.Add(gName.Value);
+                }
+
+                p = SkipSpaces(blanked, close + 1);
+            }
+
+            if (p >= blanked.Length || blanked[p] != '=' || (p + 1 < blanked.Length && (blanked[p + 1] == '=' || blanked[p + 1] == '>'))) continue;
+            p = SkipSpaces(blanked, p + 1);
+            if (p >= blanked.Length || blanked[p] != '{' || braces[p] < 0) continue;
+            var bodyStart = p;
+            var bodyEnd = braces[p];
+
+            // The object literal must be the whole right-hand side.
+            var after = bodyEnd + 1;
+            while (after < blanked.Length && (blanked[after] == ' ' || blanked[after] == '\t' || blanked[after] == '\r')) after++;
+            if (after < blanked.Length && blanked[after] is '&' or '|' or '[' or '.') continue;
+
+            var type = new ParsedType
+            {
+                Language = "ts",
+                File = file,
+                Name = name,
+                FullName = name,
+                Kind = CodeTypeKind.TypeAlias
+            };
+            type.GenericParameters.AddRange(generics);
+            foreach (var (statement, isBlock) in TopLevelStatements(blanked, bodyStart + 1, bodyEnd, braces, newlineEnds: true))
+            {
+                var parts = isBlock ? new List<string> { statement } : SplitTopLevel(statement, ',');
+                foreach (var part in parts)
+                {
+                    if (part.Trim().Length == 0) continue;
+                    type.Members.AddRange(ParseTypeScriptMember(part.Trim(), isBlock));
                 }
             }
 
@@ -1384,7 +1462,7 @@ internal static class CodebaseTypeParsers
                 string baseKey;
                 if (target != null)
                 {
-                    isInterface = target.Kind == CodeTypeKind.Interface;
+                    isInterface = target.Kind is CodeTypeKind.Interface or CodeTypeKind.TypeAlias;
                     baseKey = keys[target];
                 }
                 else

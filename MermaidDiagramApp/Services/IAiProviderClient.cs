@@ -6,7 +6,7 @@ using MermaidDiagramApp.Models;
 
 namespace MermaidDiagramApp.Services
 {
-    /// <summary>One AI provider (OpenAI-compatible, Anthropic, Gemini or Ollama). Implementations never throw.</summary>
+    /// <summary>One AI provider (OpenAI-compatible, Anthropic, Gemini, Ollama, LM Studio or Offline). Implementations never throw.</summary>
     public interface IAiProviderClient
     {
         AiProviderKind Kind { get; }
@@ -40,7 +40,11 @@ namespace MermaidDiagramApp.Services
                 AiProviderKind.OpenAI => new OpenAiCompatibleProviderClient(config, apiKey, effective),
                 AiProviderKind.Anthropic => new AnthropicProviderClient(config, apiKey, effective),
                 AiProviderKind.Gemini => new GeminiProviderClient(config, apiKey, effective),
-                _ => new OllamaProviderClient(config, apiKey, effective),
+                AiProviderKind.Ollama => new OllamaProviderClient(config, apiKey, effective),
+                // LM Studio is keyless: an Authorization header is never sent, even if a key was passed.
+                AiProviderKind.LmStudio => new OpenAiCompatibleProviderClient(config, apiKey: null, effective, null) { SendAuthorization = false },
+                AiProviderKind.Offline => new OfflineAiProviderClient(config),
+                _ => throw new ArgumentOutOfRangeException(nameof(config), config.Kind, "Unknown AI provider."),
             };
         }
     }

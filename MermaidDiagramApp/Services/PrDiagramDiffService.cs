@@ -797,7 +797,7 @@ namespace MermaidDiagramApp.Services
             return result;
         }
 
-        private static readonly Regex GeneratorId = new(@"^(?:[cmgfdexn]\d+|root)$",
+        private static readonly Regex GeneratorId = new(@"^(?:[acmgfdexn]\d+|root)$",
             RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
 
         /// <summary>
@@ -808,17 +808,21 @@ namespace MermaidDiagramApp.Services
             @"(?<![\w$-])(?<id>[A-Za-z_][\w]*)(?:~[^~""\s]*~)?\s*(?:\[\[|\[\(|\(\(\(|\(\(|\(\[|\{\{|\[/|\[\\|\[|\(|\{|>)\s*""(?<label>[^""]*)""",
             RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
 
+        /// <summary>v2.0 (C9): sequence participants the OpenAPI importer writes, <c>participant a2 as Pets API</c> / <c>actor a1 as Client</c>.</summary>
+        private static readonly Regex ParticipantDeclaration = new(@"^\s*(?:participant|actor)\s+(?<id>a\d+)\s+as\s+(?<label>.+)$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+
         private static readonly Regex QuotedSegment = new(@"""[^""]*""", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
 
-        private static readonly Regex IdToken = new(@"(?<![\w$])(?:[cmgfdexn]\d+|root)(?![\w])",
+        private static readonly Regex IdToken = new(@"(?<![\w$])(?:[acmgfdexn]\d+|root)(?![\w])",
             RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
 
         /// <summary>
         /// Canonical text for drift comparison (C11): CRLF → LF; <c>%%</c> comment and <c>%%{init}%%</c>
         /// lines dropped (including the generator header with its file count); trailing whitespace
         /// trimmed; blank-line runs collapsed; trimmed. Then generator-style ids (<c>c1</c>, <c>m2</c>,
-        /// <c>g1</c>, <c>f3</c>, <c>d1</c>, <c>e5</c>, <c>x1</c>, <c>n1</c>, <c>root</c>) that are declared with
-        /// a quoted label are rewritten to <c>«label»</c> (<c>«label#2»</c> for repeated labels, in
+        /// <c>g1</c>, <c>f3</c>, <c>d1</c>, <c>e5</c>, <c>x1</c>, <c>n1</c>, <c>a1</c>, <c>root</c>) that are declared with
+        /// a quoted label (or, for <c>aN</c>, as <c>participant aN as Label</c> / <c>actor aN as Label</c>) are rewritten to <c>«label»</c> (<c>«label#2»</c> for repeated labels, in
         /// declaration order), outside quoted strings. Line order is kept (the generator is deterministic).
         /// </summary>
         public static string CanonicalizeForDrift(string? mermaidCode)
@@ -847,16 +851,27 @@ namespace MermaidDiagramApp.Services
             var labelUses = new Dictionary<string, int>(StringComparer.Ordinal);
             try
             {
+                void AddLabel(string id, string rawLabel)
+                {
+                    if (labels.ContainsKey(id) || !GeneratorId.IsMatch(id)) return;
+                    var label = MermaidDiagramDiffService.NormalizeLabel(rawLabel);
+                    labelUses.TryGetValue(label, out var uses);
+                    labelUses[label] = uses + 1;
+                    labels[id] = uses == 0 ? label : label + "#" + (uses + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
                 foreach (var line in kept)
                 {
+                    var participant = ParticipantDeclaration.Match(line);
+                    if (participant.Success)
+                    {
+                        AddLabel(participant.Groups["id"].Value, participant.Groups["label"].Value.Trim());
+                        continue;
+                    }
+
                     foreach (Match match in Declaration.Matches(line))
                     {
-                        var id = match.Groups["id"].Value;
-                        if (labels.ContainsKey(id) || !GeneratorId.IsMatch(id)) continue;
-                        var label = MermaidDiagramDiffService.NormalizeLabel(match.Groups["label"].Value);
-                        labelUses.TryGetValue(label, out var uses);
-                        labelUses[label] = uses + 1;
-                        labels[id] = uses == 0 ? label : label + "#" + (uses + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        AddLabel(match.Groups["id"].Value, match.Groups["label"].Value);
                     }
                 }
 

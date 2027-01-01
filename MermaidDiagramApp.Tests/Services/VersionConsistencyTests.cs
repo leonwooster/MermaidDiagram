@@ -10,10 +10,10 @@ namespace MermaidDiagramApp.Tests.Services;
 /// </summary>
 public class VersionConsistencyTests
 {
-    private const string ExpectedVersion = "1.9.0";
+    private const string ExpectedVersion = "2.0.0";
 
     [Fact]
-    public void Installer_MyAppVersion_Is_1_9_0()
+    public void Installer_MyAppVersion_Is_2_0_0()
     {
         Assert.Equal(ExpectedVersion, ReadInstallerVersion());
     }

@@ -92,8 +92,9 @@ namespace MermaidDiagramApp
             {
                 _isAiUiUpdating = true;
                 var kind = _aiSettings.LoadProvider();
-                AiProviderComboBox.SelectedIndex = (int)kind;
+                SelectAiProviderPickerItem(AiProviderComboBox, kind);
                 LoadAiModelChoices(kind);
+                InitializeAiStreamingUi();
                 _aiMode = _aiSettings.LoadLastMode();
                 AiModeSelectorBar.SelectedItem = GetAiModeItem(_aiMode);
                 _isAiUiUpdating = false;
@@ -111,6 +112,9 @@ namespace MermaidDiagramApp
                 {
                     SetAiCopilotOpen(true, focusPrompt: false, save: false);
                 }
+
+                // v2.0 import refresh checks (MainWindow.CodeImport.cs) start with the copilot (MainWindow_Loaded is unchanged)
+                InitializeCodeImport();
             }
             catch (Exception ex)
             {
@@ -142,6 +146,7 @@ namespace MermaidDiagramApp
             {
                 _aiRequestCts?.Cancel();
                 _aiTestCts?.Cancel();
+                CleanupCodeImport();
                 if (_isAiCopilotInitialized)
                 {
                     _tabService.ActiveTabChanged -= AiTabService_ActiveTabChanged;
@@ -297,13 +302,14 @@ namespace MermaidDiagramApp
 
         #region AI Copilot: provider, model, mode, chips, context
 
+        // v2.0 (C5): picker items carry Tag="<EnumName>" and are mapped by tag (AiProviderUi.FromTag), never by index
         private AiProviderKind CurrentAiProvider =>
-            AiProviderComboBox.SelectedIndex is >= 0 and <= 3 ? (AiProviderKind)AiProviderComboBox.SelectedIndex : _aiSettings.LoadProvider();
+            AiProviderUi.FromTag(PickerItemTag(AiProviderComboBox.SelectedItem)) ?? _aiSettings.LoadProvider();
 
         private void AiProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_isAiUiUpdating || AiProviderComboBox.SelectedIndex < 0) return;
-            SelectAiProvider((AiProviderKind)AiProviderComboBox.SelectedIndex);
+            if (_isAiUiUpdating || AiProviderUi.FromTag(PickerItemTag(AiProviderComboBox.SelectedItem)) is not { } kind) return;
+            SelectAiProvider(kind);
         }
 
         private void SelectAiProvider(AiProviderKind kind)
@@ -312,9 +318,9 @@ namespace MermaidDiagramApp
             _isAiUiUpdating = true;
             try
             {
-                AiProviderComboBox.SelectedIndex = (int)kind;
+                SelectAiProviderPickerItem(AiProviderComboBox, kind);
                 LoadAiModelChoices(kind);
-                if (AiSettingsProviderRadio.SelectedIndex != (int)kind) AiSettingsProviderRadio.SelectedIndex = (int)kind;
+                SelectAiProviderPickerItem(AiSettingsProviderRadio, kind);
             }
             finally
             {
@@ -336,8 +342,11 @@ namespace MermaidDiagramApp
         private void UpdateAiProviderUi()
         {
             var kind = CurrentAiProvider;
-            AiRefreshModelsButton.Visibility = kind == AiProviderKind.Ollama ? Visibility.Visible : Visibility.Collapsed;
-            AiLocalNoteText.Visibility = IsAiLocalProvider(kind, _aiSettings.LoadEndpoint(kind)) ? Visibility.Visible : Visibility.Collapsed;
+            AiRefreshModelsButton.Visibility = kind is AiProviderKind.Ollama or AiProviderKind.LmStudio ? Visibility.Visible : Visibility.Collapsed;
+            AiLocalNoteText.Visibility = kind != AiProviderKind.Offline && AiProviderUi.IsConsentExempt(kind, _aiSettings.LoadEndpoint(kind))
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            UpdateAiProviderNotes(kind);
         }
 
         private void AiModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -428,6 +437,7 @@ namespace MermaidDiagramApp
             var fixError = _aiMode == AiCopilotMode.FixError ? GetAiFixError() : null;
             AiFixErrorText.Text = fixError ?? string.Empty;
             AiFixErrorBorder.Visibility = _aiMode == AiCopilotMode.FixError ? Visibility.Visible : Visibility.Collapsed;
+            AiRefactorPresetComboBox.Visibility = _aiMode == AiCopilotMode.Refactor ? Visibility.Visible : Visibility.Collapsed;
             if (_aiMode == AiCopilotMode.FixError && fixError == null) AiFixErrorText.Text = AiNoErrorMessage;
 
             BuildAiChips();
@@ -575,13 +585,9 @@ namespace MermaidDiagramApp
 
         #region AI Copilot: consent
 
-        private static bool IsAiLocalProvider(AiProviderKind kind, string? endpoint) =>
-            kind == AiProviderKind.Ollama
-            && Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
-            && AiEndpointValidator.IsLoopbackHost(uri.Host);
-
+        // v2.0: Offline, and loopback Ollama / LM Studio, never ask (AiProviderUi.IsConsentExempt)
         private bool NeedsAiConsent(AiProviderConfig config) =>
-            !IsAiLocalProvider(config.Kind, config.Endpoint)
+            !AiProviderUi.IsConsentExempt(config.Kind, config.Endpoint)
             && !_aiSessionConsent.Contains(config.Kind)
             && !_aiSettings.IsProviderConsented(config.Kind);
 
@@ -755,7 +761,7 @@ namespace MermaidDiagramApp
 
             ClearAiResult();
             SetAiRunning(true);
-            AiStatusText.Text = $"Waiting for {config.Model}…";
+            AiStatusText.Text = kind == AiProviderKind.Offline ? "Applying built-in rules…" : $"Waiting for {config.Model}…";
 
             var key = AiProviderDefaults.RequiresApiKey(kind) ? _aiSecretStore.GetSecret(kind) : null;
             var client = AiProviderClientFactory.Create(config, key);
@@ -763,14 +769,13 @@ namespace MermaidDiagramApp
             try
             {
                 var service = new AiDiagramCopilotService(client, config, TimeProvider.System,
-                    hasApiKey: key != null, knownSecrets: new[] { key ?? string.Empty });
-                result = context.Mode switch
+                    hasApiKey: key != null, knownSecrets: new[] { key ?? string.Empty })
                 {
-                    AiCopilotMode.Explain => await service.ExplainDiagramAsync(original, NullIfBlank(prompt), cts.Token),
-                    AiCopilotMode.Refactor => await service.RefactorDiagramAsync(original, prompt, cts.Token),
-                    AiCopilotMode.FixError => await service.FixSyntaxErrorAsync(original, fixError ?? string.Empty, fixLine, NullIfBlank(prompt), cts.Token),
-                    _ => await service.GenerateDiagramAsync(prompt, _aiPreferredDiagramType, cts.Token)
+                    // v2.0: live streaming (AiCopilot.StreamResponses); partial text is only ever previewed, never applied
+                    StreamResponses = _aiSettings.LoadStreamResponses()
                 };
+                var request = BuildAiCopilotRequest(context.Mode, original, prompt, fixError, fixLine);
+                result = await service.RunAsync(request, CreateAiStreamProgress(context), cts.Token);
             }
             finally
             {
@@ -781,6 +786,7 @@ namespace MermaidDiagramApp
             if (_isClosed || !ReferenceEquals(_aiCurrentRequest, context)) return;
             _aiCurrentRequest = null;
             SetAiRunning(false);
+            EndAiStreamPreview(result);
 
             _logger.LogInformation(string.Create(CultureInfo.InvariantCulture,
                 $"AI Copilot {context.Mode} via {context.Provider} ({LogSanitizer.Sanitize(context.Model, 64)}): {result.ErrorKind}, {result.Elapsed.TotalSeconds:0.0} s"));
@@ -819,6 +825,7 @@ namespace MermaidDiagramApp
             AiDiffBorder.Visibility = Visibility.Collapsed;
             AiDiffSummaryText.Text = string.Empty;
             AiValidationBadge.Text = string.Empty;
+            ClearAiStreamingResult();
 
             AiApplyButton.Content = "Apply to Editor";
             AiApplyButton.IsEnabled = false;
@@ -887,6 +894,7 @@ namespace MermaidDiagramApp
                 : MarkdownDiffService.ComputeDiff(result.OriginalSource, result.ProposedSource, "Current", "Proposed").Lines;
             AiDiffList.ItemsSource = lines.Select(line => new AiDiffLineItem(line)).ToList();
             AiDiffBorder.Visibility = Visibility.Visible;
+            ShowAiDiffReview(result, context);
 
             var added = result.DiffSummary?.AddedLines ?? lines.Count(l => l.Kind == DiffLineKind.Added);
             var removed = result.DiffSummary?.RemovedLines ?? lines.Count(l => l.Kind == DiffLineKind.Removed);
@@ -926,11 +934,13 @@ namespace MermaidDiagramApp
             if (result == null || context == null || context.Mode == AiCopilotMode.Explain || _aiResultApplied)
             {
                 AiApplyButton.IsEnabled = false;
+                AiApplySelectedHunksButton.IsEnabled = false;
                 return;
             }
 
             var sameTab = _tabService.ActiveTab?.Id == context.TabId;
             AiApplyButton.IsEnabled = sameTab;
+            AiApplySelectedHunksButton.IsEnabled = sameTab && AiApplySelectedHunksButton.Visibility == Visibility.Visible;
             ToolTipService.SetToolTip(AiApplyButton, sameTab ? null : $"Switch back to {context.FileName} to apply");
             if (!sameTab) AiStatusText.Text = $"Switch back to {context.FileName} to apply";
         }
@@ -1091,7 +1101,7 @@ namespace MermaidDiagramApp
         /// Fix / Refactor replace only the target diagram's content lines (refused when they changed since
         /// the request); Generate inserts at the cursor (MermaidInsertionPlanner.PlanInsert).
         /// </summary>
-        private void ApplyAiResult()
+        private void ApplyAiResult(string? proposedOverride = null)
         {
             var result = _aiResult;
             var context = _aiResultContext;
@@ -1113,7 +1123,7 @@ namespace MermaidDiagramApp
                     var text = string.Join("\n", lines);
                     var (caretLine, caretColumn) = GetAiCaret();
                     var plan = MermaidInsertionPlanner.PlanInsert(text, IsMarkdownContent(_currentContentType), caretLine, caretColumn,
-                        result.ProposedSource, isFullDiagram: true, requiredKind: null, selectionLines: GetAiSelectionLines(text));
+                        proposedOverride ?? result.ProposedSource, isFullDiagram: true, requiredKind: null, selectionLines: GetAiSelectionLines(text));
                     if (!plan.Success || plan.Edit == null)
                     {
                         AiStatusText.Text = plan.Error ?? "The diagram couldn't be inserted here.";
@@ -1125,7 +1135,7 @@ namespace MermaidDiagramApp
                 }
                 else
                 {
-                    edit = BuildAiReplaceEdit(lines, context, result.ProposedSource);
+                    edit = BuildAiReplaceEdit(lines, context, proposedOverride ?? result.ProposedSource);
                     revealLine = edit?.StartLine ?? 0;
                 }
 
@@ -1136,9 +1146,11 @@ namespace MermaidDiagramApp
                     return;
                 }
 
+                RecordSourceEditInJournal(edit, lines);
                 if (revealLine > 0) RevealSourceLine(revealLine);
                 _aiResultApplied = true;
                 AiApplyButton.IsEnabled = false;
+                AiApplySelectedHunksButton.IsEnabled = false;
                 AiAppliedText.Visibility = Visibility.Visible;
                 AiDiscardButton.Content = "New request";
                 AiStatusText.Text = "Applied";
@@ -1348,8 +1360,10 @@ namespace MermaidDiagramApp
             _isAiUiUpdating = true;
             try
             {
-                AiSettingsProviderRadio.SelectedIndex = (int)kind;
+                SelectAiProviderPickerItem(AiSettingsProviderRadio, kind);
                 AiEndpointTextBox.Text = _aiSettings.LoadEndpoint(kind);
+                AiEndpointTextBox.Visibility = AiProviderUi.ShowsEndpoint(kind) ? Visibility.Visible : Visibility.Collapsed;
+                AiStreamToggle.IsOn = _aiSettings.LoadStreamResponses();
                 AiApiKeyPasswordBox.Password = string.Empty;
                 AiApiKeyPanel.Visibility = AiProviderDefaults.RequiresApiKey(kind) ? Visibility.Visible : Visibility.Collapsed;
                 AiTimeoutNumberBox.Value = _aiSettings.LoadTimeoutSeconds(kind);
@@ -1367,8 +1381,8 @@ namespace MermaidDiagramApp
 
         private void AiSettingsProviderRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_isAiUiUpdating || AiSettingsProviderRadio.SelectedIndex is < 0 or > 3) return;
-            SelectAiProvider((AiProviderKind)AiSettingsProviderRadio.SelectedIndex);
+            if (_isAiUiUpdating || AiProviderUi.FromTag(PickerItemTag(AiSettingsProviderRadio.SelectedItem)) is not { } kind) return;
+            SelectAiProvider(kind);
         }
 
         private void AiEndpointTextBox_TextChanged(object sender, TextChangedEventArgs e)

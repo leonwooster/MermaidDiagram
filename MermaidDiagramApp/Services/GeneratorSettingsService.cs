@@ -16,6 +16,15 @@ public sealed record GeneratorSettings(CodebaseDiagramMode Mode, int MaxDepth, i
         true,
         null);
 
+    /// <summary>v2.0: write the <c>%% mermaid-import:</c> line 2 (<c>Generator.EmbedMetadata</c>, default true).</summary>
+    public bool EmbedMetadata { get; init; } = true;
+
+    /// <summary>v2.0: draw external packages (<c>Generator.IncludeExternal</c>, default false).</summary>
+    public bool IncludeExternal { get; init; }
+
+    /// <summary>v2.0: <c>folder</c> or <c>file</c> (<c>Generator.SourceKind</c>, default <c>folder</c>); anything else reads as <c>folder</c>.</summary>
+    public string SourceKind { get; init; } = GeneratorSettingsService.SourceKindFolder;
+
     /// <summary>Options for a scan of <paramref name="rootPath"/> with these choices (limits are clamped by the options record).</summary>
     public CodebaseGenerationOptions ToOptions(string rootPath) => new(rootPath)
     {
@@ -40,6 +49,11 @@ public sealed class GeneratorSettingsService
     public const string MaxNodesKey = "Generator.MaxNodes";
     public const string RespectGitIgnoreKey = "Generator.RespectGitIgnore";
     public const string LastFolderKey = "Generator.LastFolder";
+    public const string EmbedMetadataKey = "Generator.EmbedMetadata";
+    public const string IncludeExternalKey = "Generator.IncludeExternal";
+    public const string SourceKindKey = "Generator.SourceKind";
+    public const string SourceKindFolder = "folder";
+    public const string SourceKindFile = "file";
 
     /// <summary>Longest folder path that is stored (longer values are ignored on load).</summary>
     public const int MaxFolderLength = 4096;
@@ -72,8 +86,17 @@ public sealed class GeneratorSettingsService
                 ? ReadInt(nodes, CodebaseGenerationOptions.MinMaxNodes, CodebaseGenerationOptions.MaxMaxNodes, defaults.MaxNodes)
                 : defaults.MaxNodes,
             TryRead(RespectGitIgnoreKey, out var gitIgnore) ? InspectorSettingsService.ReadBool(gitIgnore, defaults.RespectGitIgnore) : defaults.RespectGitIgnore,
-            TryRead(LastFolderKey, out var folder) ? ReadFolder(folder) : defaults.LastFolder);
+            TryRead(LastFolderKey, out var folder) ? ReadFolder(folder) : defaults.LastFolder)
+        {
+            EmbedMetadata = TryRead(EmbedMetadataKey, out var embed) ? InspectorSettingsService.ReadBool(embed, defaults.EmbedMetadata) : defaults.EmbedMetadata,
+            IncludeExternal = TryRead(IncludeExternalKey, out var external) ? InspectorSettingsService.ReadBool(external, defaults.IncludeExternal) : defaults.IncludeExternal,
+            SourceKind = TryRead(SourceKindKey, out var kind) ? ReadSourceKind(kind) : defaults.SourceKind
+        };
     }
+
+    /// <summary><c>file</c> (any case, trimmed) gives <see cref="SourceKindFile"/>; anything else <see cref="SourceKindFolder"/>.</summary>
+    internal static string ReadSourceKind(object? value) =>
+        value is string s && s.Trim().Equals(SourceKindFile, StringComparison.OrdinalIgnoreCase) ? SourceKindFile : SourceKindFolder;
 
     /// <summary>Persists every setting in one write; limits are clamped and the mode is stored by name.</summary>
     public void Save(GeneratorSettings settings)
@@ -86,7 +109,10 @@ public sealed class GeneratorSettingsService
             new(ModeKey, (Enum.IsDefined(settings.Mode) ? settings.Mode : CodebaseDiagramMode.Auto).ToString()),
             new(MaxDepthKey, System.Math.Clamp(settings.MaxDepth, CodebaseGenerationOptions.MinMaxDepth, CodebaseGenerationOptions.MaxMaxDepth)),
             new(MaxNodesKey, System.Math.Clamp(settings.MaxNodes, CodebaseGenerationOptions.MinMaxNodes, CodebaseGenerationOptions.MaxMaxNodes)),
-            new(RespectGitIgnoreKey, settings.RespectGitIgnore)
+            new(RespectGitIgnoreKey, settings.RespectGitIgnore),
+            new(EmbedMetadataKey, settings.EmbedMetadata),
+            new(IncludeExternalKey, settings.IncludeExternal),
+            new(SourceKindKey, ReadSourceKind(settings.SourceKind))
         };
         var folder = ReadFolder(settings.LastFolder);
         if (folder != null) values.Add(new(LastFolderKey, folder));

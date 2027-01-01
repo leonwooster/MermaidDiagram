@@ -34,9 +34,22 @@ namespace MermaidDiagramApp.Services
             message.Headers.TryAddWithoutValidation("anthropic-version", ApiVersion);
         }
 
-        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens) =>
+            CreateRequest(HttpMethod.Post, "/v1/messages", BuildBody(request, model, temperature, maxOutputTokens));
+
+        /// <summary>The same body with <c>"stream": true</c> (SSE events, <c>message_stop</c> ends).</summary>
+        protected override HttpRequestMessage? CreateStreamingRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
         {
-            var body = new JsonObject
+            var body = BuildBody(request, model, temperature, maxOutputTokens);
+            body["stream"] = true;
+            return CreateRequest(HttpMethod.Post, "/v1/messages", body);
+        }
+
+        internal override IAiStreamDecoder CreateStreamDecoder() => new AnthropicStreamDecoder();
+
+        private static JsonObject BuildBody(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        {
+            return new JsonObject
             {
                 ["model"] = model,
                 ["max_tokens"] = maxOutputTokens,
@@ -47,7 +60,6 @@ namespace MermaidDiagramApp.Services
                     new JsonObject { ["role"] = "user", ["content"] = request.UserPrompt ?? string.Empty },
                 },
             };
-            return CreateRequest(HttpMethod.Post, "/v1/messages", body);
         }
 
         protected override AiCompletionResponse ParseCompletion(JsonElement root, string model)

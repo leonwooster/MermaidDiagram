@@ -153,6 +153,11 @@ namespace MermaidDiagramApp
                     ToggleFullScreen_Click(this, new RoutedEventArgs());
                     e.Handled = true;
                 }
+                else if (TryExitWalkthroughOnEscape())
+                {
+                    // v2.0: Walkthrough goes first, then Presentation, Diagram History, Focus Mode
+                    e.Handled = true;
+                }
                 else if (TryExitPresentationOnEscape())
                 {
                     e.Handled = true;

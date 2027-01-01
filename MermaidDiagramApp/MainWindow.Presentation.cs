@@ -54,6 +54,7 @@ namespace MermaidDiagramApp
             try
             {
                 if (_presentation.IsActive || IsContentDialogOpen()) return;
+                if (_walkthrough.IsActive) StopWalkthrough(); // v2.0: one full-screen mode at a time
                 if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null)
                 {
                     ShowToast("The preview is still loading. Try again in a moment.");
@@ -234,10 +235,14 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // v2.0 fragments: step/stepTotal only arrive for slides with walkthrough steps
+            var fragment = WalkthroughWebMessages.ReadPresentationStep(message);
             _presentation.OnStateMessage(
                 message.GetInt32("index") ?? 0,
                 message.GetInt32("total") ?? _presentation.Total,
-                message.GetInt32("startLine") ?? 0);
+                message.GetInt32("startLine") ?? 0,
+                fragment?.Step,
+                fragment?.StepTotal);
         }
 
         /// <summary>

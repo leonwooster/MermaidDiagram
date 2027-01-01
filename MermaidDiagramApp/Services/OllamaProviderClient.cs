@@ -29,12 +29,21 @@ namespace MermaidDiagramApp.Services
         {
         }
 
-        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens) =>
+            CreateRequest(HttpMethod.Post, "/api/chat", BuildBody(request, model, temperature, maxOutputTokens, stream: false));
+
+        /// <summary><c>/api/chat</c> with <c>stream:true</c> (NDJSON lines, <c>done:true</c> ends).</summary>
+        protected override HttpRequestMessage? CreateStreamingRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens) =>
+            CreateRequest(HttpMethod.Post, "/api/chat", BuildBody(request, model, temperature, maxOutputTokens, stream: true));
+
+        internal override IAiStreamDecoder CreateStreamDecoder() => new OllamaStreamDecoder();
+
+        private static JsonObject BuildBody(AiCompletionRequest request, string model, double temperature, int maxOutputTokens, bool stream)
         {
-            var body = new JsonObject
+            return new JsonObject
             {
                 ["model"] = model,
-                ["stream"] = false,
+                ["stream"] = stream,
                 ["messages"] = new JsonArray
                 {
                     new JsonObject { ["role"] = "system", ["content"] = request.SystemPrompt ?? string.Empty },
@@ -46,7 +55,6 @@ namespace MermaidDiagramApp.Services
                     ["num_predict"] = maxOutputTokens,
                 },
             };
-            return CreateRequest(HttpMethod.Post, "/api/chat", body);
         }
 
         protected override AiCompletionResponse ParseCompletion(JsonElement root, string model)

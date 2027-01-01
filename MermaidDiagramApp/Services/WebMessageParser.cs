@@ -172,6 +172,45 @@ public static class WebMessageTypes
     /// <summary>v1.9: overlay status for one diagram. pluginId, overlayId, diagramIndex, count (0–500).</summary>
     public const string PluginOverlayState = "pluginOverlayState";
 
+    /// <summary>v2.0: walkthrough state. active, index, total, diagramIndex, missing.</summary>
+    public const string WalkthroughState = "walkthroughState";
+
+    /// <summary>v2.0: the page asks to leave the walkthrough (Esc). index.</summary>
+    public const string WalkthroughExit = "walkthroughExit";
+
+    /// <summary>v2.0: speaker notes drawer toggled in a walkthrough. visible (JSON boolean).</summary>
+    public const string WalkthroughNotesVisibility = "walkthroughNotesVisibility";
+
+    /// <summary>v2.0: speaker notes drawer toggled in Presentation Mode. visible (JSON boolean).</summary>
+    public const string PresentationNotesVisibility = "presentationNotesVisibility";
+
+    /// <summary>v2.0 hybrid canvas: inline label edit. docId, diagramIndex, family, target {kind, id?, from?, to?, occ?, index?}, label (≤ 500).</summary>
+    public const string CanvasRenameLabel = "canvasRenameLabel";
+
+    /// <summary>v2.0 hybrid canvas: add a node connected to fromId. docId, diagramIndex, family, fromId, label, shape, edgeStyle, edgeLabel?.</summary>
+    public const string CanvasAddConnectedNode = "canvasAddConnectedNode";
+
+    /// <summary>v2.0 hybrid canvas: move a node into a subgraph (null = top level). docId, diagramIndex, family, nodeId, subgraphId.</summary>
+    public const string CanvasMoveToSubgraph = "canvasMoveToSubgraph";
+
+    /// <summary>v2.0 hybrid canvas: wrap nodes in a new subgraph. docId, diagramIndex, family, title (≤ 200), nodeIds (≤ 200).</summary>
+    public const string CanvasAddSubgraph = "canvasAddSubgraph";
+
+    /// <summary>v2.0 hybrid canvas: change an edge's arrow style. docId, diagramIndex, family, from, to, occ, edgeStyle.</summary>
+    public const string CanvasSetEdgeStyle = "canvasSetEdgeStyle";
+
+    /// <summary>v2.0 state canvas: add a state. docId, diagramIndex, family, label, parentId?.</summary>
+    public const string CanvasStateAdd = "canvasStateAdd";
+
+    /// <summary>v2.0 state canvas: add a transition. docId, diagramIndex, family, fromId, toId, label?.</summary>
+    public const string CanvasStateConnect = "canvasStateConnect";
+
+    /// <summary>v2.0 state canvas: delete a state. docId, diagramIndex, family, stateId.</summary>
+    public const string CanvasStateDelete = "canvasStateDelete";
+
+    /// <summary>v2.0 state canvas: delete one transition. docId, diagramIndex, family, from, to, occ.</summary>
+    public const string CanvasStateDeleteTransition = "canvasStateDeleteTransition";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.

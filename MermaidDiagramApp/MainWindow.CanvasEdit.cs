@@ -128,7 +128,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private bool IsCanvasMessageForActiveTab(string? docId)
         {
-            if (!_isCanvasEditEnabled || _presentation.IsActive || _isClosed) return false;
+            if (!_isCanvasEditEnabled || _presentation.IsActive || _walkthrough.IsActive || _isClosed) return false;
             var active = _tabService.ActiveTab;
             if (active == null) return false;
             if (!string.IsNullOrEmpty(docId) && !string.Equals(docId, active.Id.ToString("N"), StringComparison.OrdinalIgnoreCase))
@@ -222,12 +222,14 @@ namespace MermaidDiagramApp
 
             if (result.Edit != null)
             {
+                var linesBefore = CodeEditor.Lines.ToList();
                 if (!TryApplySourceEdit(result.Edit, out var error))
                 {
                     ShowToast(error ?? CanvasStaleEditMessage);
                     PostCanvasEditResult(false, CanvasStaleEditMessage);
                     return;
                 }
+                RecordSourceEditInJournal(result.Edit, linesBefore);
                 if (result.ModifiedLine > 0) RevealSourceLine(result.ModifiedLine);
             }
 
@@ -235,7 +237,8 @@ namespace MermaidDiagramApp
             if (result.Warnings.Count > 0) note += " (" + string.Join("; ", result.Warnings) + ")";
             if (undoHint && result.Edit != null) note += ". Press Ctrl+Z to undo.";
             ShowToast(note);
-            PostCanvasEditResult(true, result.Summary, result.NodeId);
+            PostCanvasEditResult(true, result.Summary, result.NodeId, _pendingCanvasSelect);
+            _pendingCanvasSelect = null;
             _logger.LogInformation($"Canvas edit: {LogSanitizer.Sanitize(result.Summary, 120)}");
         }
 
@@ -279,13 +282,15 @@ namespace MermaidDiagramApp
             });
         }
 
-        private async void PostCanvasEditResult(bool ok, string message, string? nodeId = null)
+        private async void PostCanvasEditResult(bool ok, string message, string? nodeId = null, Dictionary<string, object?>? select = null)
         {
             try
             {
                 if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
                 var payload = new Dictionary<string, object?> { ["ok"] = ok, ["message"] = message };
                 if (!string.IsNullOrEmpty(nodeId)) payload["nodeId"] = nodeId;
+                // v2.0: optional selection to restore after the re-render (edge selections survive)
+                if (ok && select != null) payload["select"] = select;
                 await PreviewBrowser.ExecuteScriptAsync($"window.canvasEditResult && window.canvasEditResult({JsonSerializer.Serialize(payload)})");
             }
             catch (Exception ex)
@@ -297,6 +302,8 @@ namespace MermaidDiagramApp
         /// <summary>Ctrl+Z forwarded from the preview while Canvas Edit is on.</summary>
         private void CanvasUndo()
         {
+            // v2.0 (C12): the per-tab canvas journal first; an empty journal falls back to the editor's own undo
+            if (TryCanvasJournalStep(undo: true)) return;
             try
             {
                 CodeEditor.Undo();
@@ -312,6 +319,7 @@ namespace MermaidDiagramApp
         /// <summary>Ctrl+Y / Ctrl+Shift+Z forwarded from the preview while Canvas Edit is on.</summary>
         private void CanvasRedo()
         {
+            if (TryCanvasJournalStep(undo: false)) return;
             try
             {
                 CodeEditor.Redo();

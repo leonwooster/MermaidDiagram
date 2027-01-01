@@ -198,6 +198,22 @@ function Assert-StoreAssets {
     }
 }
 
+# v2.0 (spec §7.6): the package layout must carry every bundled plugin: bundled-plugins\*\plugin.json count = 3
+# (drawio-interop, plantuml-interop, cloud-icons). The csproj <Content Include="bundled-plugins\**"> copies them.
+$ExpectedBundledPluginCount = 3
+function Assert-BundledPlugins([string]$msixPath) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($msixPath)
+    try {
+        $manifests = @($zip.Entries | Where-Object { $_.FullName -match '^bundled-plugins[/\\][^/\\]+[/\\]plugin\.json$' })
+    }
+    finally { $zip.Dispose() }
+    if ($manifests.Count -ne $ExpectedBundledPluginCount) {
+        throw "Expected $ExpectedBundledPluginCount bundled-plugins\*\plugin.json in $msixPath, found $($manifests.Count): $(($manifests | ForEach-Object { $_.FullName }) -join ', ')"
+    }
+    Write-Host "  bundled plugins: $($manifests.Count) (bundled-plugins\*\plugin.json)"
+}
+
 function Assert-ManifestCommitted {
     $git = Get-Command git -ErrorAction SilentlyContinue
     if (-not $git) { Write-Warning 'git not found: skipping the uncommitted Package.appxmanifest check.'; return }
@@ -289,6 +305,7 @@ try {
         $msix = Get-ChildItem $platformDir -Recurse -Filter '*.msix' |
             Where-Object { $_.Name -like "*_$p.msix" -and $_.FullName -notmatch '\\Dependencies\\' } | Select-Object -First 1
         if (-not $msix) { throw "No .msix produced for $p under $platformDir." }
+        Assert-BundledPlugins $msix.FullName
         Copy-Item $msix.FullName -Destination $staging
         $symbols += Get-ChildItem $platformDir -Recurse -Include '*.appxsym', '*.msixsym' | Where-Object { $_.FullName -notmatch '\\Dependencies\\' }
         Write-Host "  $($msix.FullName)"

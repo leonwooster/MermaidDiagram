@@ -514,7 +514,7 @@ namespace MermaidDiagramApp
                 return;
             }
 
-            if (_presentation.IsActive || _isClosed) return;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed) return;
             _ = HandleExternalOrWorkspaceLinkAsync(uri, "newWindow");
         }
 
@@ -541,7 +541,7 @@ namespace MermaidDiagramApp
             var link = WorkspaceWebMessages.ReadNavigateLink(message);
             var docId = link?.DocId;
             if (link == null || string.IsNullOrEmpty(docId)) return;
-            if (_presentation.IsActive || _isClosed) return;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed) return;
 
             var active = _tabService.ActiveTab;
             if (active == null || !string.Equals(docId, active.Id.ToString("N"), StringComparison.OrdinalIgnoreCase))

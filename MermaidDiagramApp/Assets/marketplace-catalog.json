@@ -1,0 +1,210 @@
+{
+  "registryVersion": 1,
+  "generated": "2027-01-01T00:00:00Z",
+  "plugins": [
+    {
+      "id": "com.mermaiddiagram.drawio-interop",
+      "name": "draw.io Interop",
+      "publisher": "MermaidDiagram",
+      "description": "Export Mermaid diagrams to editable draw.io files and import draw.io diagrams back to Mermaid.",
+      "categories": [
+        "importers",
+        "exporters",
+        "linters",
+        "commands"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+      "permissions": [
+        "document.read",
+        "document.write",
+        "files.import",
+        "files.export",
+        "clipboard.write",
+        "ui.notify",
+        "host.drawio"
+      ],
+      "verified": true,
+      "bundled": true,
+      "latest": {
+        "version": "1.0.0",
+        "minAppVersion": "1.9.0",
+        "maxAppVersion": null
+      }
+    },
+    {
+      "id": "com.mermaiddiagram.plantuml-interop",
+      "name": "PlantUML Interop",
+      "publisher": "MermaidDiagram",
+      "description": "Import PlantUML sequence, class, activity, state and use-case diagrams as Mermaid and export Mermaid back to PlantUML.",
+      "categories": [
+        "importers",
+        "exporters",
+        "commands"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+      "permissions": [
+        "document.read",
+        "document.write",
+        "files.import",
+        "files.export",
+        "clipboard.write",
+        "ui.notify",
+        "host.plantuml"
+      ],
+      "verified": true,
+      "bundled": true,
+      "latest": {
+        "version": "1.0.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null
+      }
+    },
+    {
+      "id": "com.mermaiddiagram.cloud-icons",
+      "name": "Cloud Architecture Icons",
+      "publisher": "MermaidDiagram",
+      "description": "Original, vendor-neutral icon packs for AWS, Azure and GCP style architecture diagrams (aws-arch, azure-arch, gcp-arch).",
+      "categories": [
+        "iconPacks"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+      "permissions": [],
+      "verified": true,
+      "bundled": true,
+      "latest": {
+        "version": "1.0.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null
+      }
+    },
+    {
+      "id": "dev.mermaidplugins.c4-export",
+      "name": "C4 Export",
+      "publisher": "MermaidDiagram Community",
+      "description": "Export flowcharts as C4-PlantUML and Structurizr DSL models.",
+      "categories": [
+        "exporters"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram-plugins/tree/main/plugins/c4-export",
+      "permissions": [
+        "document.read",
+        "files.export"
+      ],
+      "verified": true,
+      "latest": {
+        "version": "1.2.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null,
+        "download": "https://github.com/leonwooster/MermaidDiagram-plugins/releases/download/c4-export-v1.2.0/c4-export-1.2.0.zip",
+        "sha256": "79b179497d8bd06c5cdadd0b245b97c9a23125a37bd55c30894466f4156ff530",
+        "size": 48213,
+        "released": "2026-12-01"
+      }
+    },
+    {
+      "id": "dev.mermaidplugins.structurizr-import",
+      "name": "Structurizr Import",
+      "publisher": "MermaidDiagram Community",
+      "description": "Import Structurizr DSL workspaces as Mermaid C4 and flowchart diagrams.",
+      "categories": [
+        "importers"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram-plugins/tree/main/plugins/structurizr-import",
+      "permissions": [
+        "files.import",
+        "document.write",
+        "ui.notify"
+      ],
+      "verified": true,
+      "latest": {
+        "version": "1.0.1",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null,
+        "download": "https://github.com/leonwooster/MermaidDiagram-plugins/releases/download/structurizr-import-v1.0.1/structurizr-import-1.0.1.zip",
+        "sha256": "3316dd5a83363509b3e9464521b48d0a489af999a6564d77e8d39011ec7fb3fb",
+        "size": 61877,
+        "released": "2026-11-18"
+      }
+    },
+    {
+      "id": "dev.mermaidplugins.a11y-lint",
+      "name": "Accessibility Linter",
+      "publisher": "MermaidDiagram Community",
+      "description": "Flags missing accTitle/accDescr, low-contrast classDef colours and unlabeled edges.",
+      "categories": [
+        "linters",
+        "overlays"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram-plugins/tree/main/plugins/a11y-lint",
+      "permissions": [
+        "document.read",
+        "ui.overlay",
+        "ui.notify"
+      ],
+      "verified": true,
+      "latest": {
+        "version": "0.9.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null,
+        "download": "https://github.com/leonwooster/MermaidDiagram-plugins/releases/download/a11y-lint-v0.9.0/a11y-lint-0.9.0.zip",
+        "sha256": "1f562ffe03980ad0c423f0d1873ce7ca5bff143562a4ed84f41ce49149a692d8",
+        "size": 23104,
+        "released": "2026-12-12"
+      }
+    },
+    {
+      "id": "dev.mermaidplugins.solarized-themes",
+      "name": "Solarized Themes",
+      "publisher": "MermaidDiagram Community",
+      "description": "Solarized Light and Dark diagram themes tuned for print and projectors.",
+      "categories": [
+        "themes"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram-plugins/tree/main/plugins/solarized-themes",
+      "permissions": [
+        "ui.theme"
+      ],
+      "verified": true,
+      "latest": {
+        "version": "1.1.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null,
+        "download": "https://github.com/leonwooster/MermaidDiagram-plugins/releases/download/solarized-themes-v1.1.0/solarized-themes-1.1.0.zip",
+        "sha256": "73fb976d418be9bc4508ffc967943bb4a5359a143f120c17e1a41e249abc850d",
+        "size": 9822,
+        "released": "2026-10-30"
+      }
+    },
+    {
+      "id": "dev.mermaidplugins.k8s-icons",
+      "name": "Kubernetes Icons",
+      "publisher": "MermaidDiagram Community",
+      "description": "Vendor-neutral Kubernetes resource glyphs for architecture diagrams (pod, service, ingress, volume and more).",
+      "categories": [
+        "iconPacks"
+      ],
+      "tier": "web",
+      "homepage": "https://github.com/leonwooster/MermaidDiagram-plugins/tree/main/plugins/k8s-icons",
+      "permissions": [
+        "ui.iconPack"
+      ],
+      "verified": true,
+      "latest": {
+        "version": "1.0.0",
+        "minAppVersion": "2.0.0",
+        "maxAppVersion": null,
+        "download": "https://github.com/leonwooster/MermaidDiagram-plugins/releases/download/k8s-icons-v1.0.0/k8s-icons-1.0.0.zip",
+        "sha256": "5193e38dfab86303ca4945624ea7a358cafe298b5179144f7ed0bf5a4c4585ae",
+        "size": 187350,
+        "released": "2026-12-20"
+      }
+    }
+  ]
+}

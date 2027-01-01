@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "id": "gcp-arch",
+  "name": "Google Cloud Architecture",
+  "icons": [
+    {
+      "file": "compute-engine.svg",
+      "name": "compute-engine",
+      "title": "Compute engine",
+      "keywords": [
+        "compute",
+        "vm",
+        "instance"
+      ],
+      "category": "Compute",
+      "architecture": "server"
+    },
+    {
+      "file": "cloud-functions.svg",
+      "name": "cloud-functions",
+      "title": "Cloud functions",
+      "keywords": [
+        "function",
+        "serverless",
+        "faas"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "cloud-run.svg",
+      "name": "cloud-run",
+      "title": "Cloud run",
+      "keywords": [
+        "container",
+        "serverless",
+        "run"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "gke.svg",
+      "name": "gke",
+      "title": "Kubernetes engine (GKE)",
+      "keywords": [
+        "kubernetes",
+        "k8s",
+        "cluster"
+      ],
+      "category": "Orchestration",
+      "architecture": "server"
+    },
+    {
+      "file": "app-engine.svg",
+      "name": "app-engine",
+      "title": "App engine",
+      "keywords": [
+        "paas",
+        "web app",
+        "hosting"
+      ],
+      "category": "Compute",
+      "architecture": "server"
+    },
+    {
+      "file": "cloud-storage.svg",
+      "name": "cloud-storage",
+      "title": "Cloud storage",
+      "keywords": [
+        "bucket",
+        "object storage",
+        "blob"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "persistent-disk.svg",
+      "name": "persistent-disk",
+      "title": "Persistent disk",
+      "keywords": [
+        "volume",
+        "block storage",
+        "disk"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "filestore.svg",
+      "name": "filestore",
+      "title": "Filestore",
+      "keywords": [
+        "file share",
+        "nfs",
+        "files"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "cloud-sql.svg",
+      "name": "cloud-sql",
+      "title": "Cloud SQL",
+      "keywords": [
+        "sql",
+        "postgres",
+        "mysql"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "spanner.svg",
+      "name": "spanner",
+      "title": "Spanner",
+      "keywords": [
+        "sql",
+        "global",
+        "distributed"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "firestore.svg",
+      "name": "firestore",
+      "title": "Firestore",
+      "keywords": [
+        "nosql",
+        "document",
+        "realtime"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "bigtable.svg",
+      "name": "bigtable",
+      "title": "Bigtable",
+      "keywords": [
+        "nosql",
+        "wide column",
+        "table"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "memorystore.svg",
+      "name": "memorystore",
+      "title": "Memorystore",
+      "keywords": [
+        "cache",
+        "redis",
+        "in-memory"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "pubsub.svg",
+      "name": "pubsub",
+      "title": "Pub/Sub",
+      "keywords": [
+        "topic",
+        "messaging",
+        "pubsub"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "eventarc.svg",
+      "name": "eventarc",
+      "title": "Eventarc",
+      "keywords": [
+        "events",
+        "triggers",
+        "routing"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "api-gateway.svg",
+      "name": "api-gateway",
+      "title": "API gateway",
+      "keywords": [
+        "api",
+        "rest",
+        "gateway"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "cloud-cdn.svg",
+      "name": "cloud-cdn",
+      "title": "Cloud CDN",
+      "keywords": [
+        "cdn",
+        "edge",
+        "cache"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "cloud-dns.svg",
+      "name": "cloud-dns",
+      "title": "Cloud DNS",
+      "keywords": [
+        "dns",
+        "domain",
+        "zone"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "vpc.svg",
+      "name": "vpc",
+      "title": "VPC network",
+      "keywords": [
+        "network",
+        "vpc",
+        "subnet"
+      ],
+      "category": "Networking",
+      "architecture": "cloud"
+    },
+    {
+      "file": "load-balancing.svg",
+      "name": "load-balancing",
+      "title": "Load balancing",
+      "keywords": [
+        "load balancer",
+        "traffic"
+      ],
+      "category": "Networking",
+      "architecture": "server"
+    },
+    {
+      "file": "iam.svg",
+      "name": "iam",
+      "title": "IAM",
+      "keywords": [
+        "identity",
+        "roles",
+        "policy"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "secret-manager.svg",
+      "name": "secret-manager",
+      "title": "Secret manager",
+      "keywords": [
+        "secrets",
+        "credentials",
+        "vault"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "cloud-monitoring.svg",
+      "name": "cloud-monitoring",
+      "title": "Cloud monitoring",
+      "keywords": [
+        "metrics",
+        "logs",
+        "alerts"
+      ],
+      "category": "Observability",
+      "architecture": "server"
+    },
+    {
+      "file": "workflows.svg",
+      "name": "workflows",
+      "title": "Workflows",
+      "keywords": [
+        "workflow",
+        "orchestration",
+        "steps"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "bigquery.svg",
+      "name": "bigquery",
+      "title": "BigQuery",
+      "keywords": [
+        "analytics",
+        "warehouse",
+        "sql"
+      ],
+      "category": "Analytics",
+      "architecture": "database"
+    }
+  ],
+  "macros": [
+    {
+      "file": "serverless-service.mmd",
+      "name": "serverless-service",
+      "title": "Google Cloud serverless service",
+      "description": "Load balancer, Cloud Run and Cloud SQL.",
+      "kind": "flowchart",
+      "placeholders": [
+        "service",
+        "database"
+      ]
+    },
+    {
+      "file": "data-pipeline.mmd",
+      "name": "data-pipeline",
+      "title": "Google Cloud data pipeline",
+      "description": "Pub/Sub events processed by a function into BigQuery.",
+      "kind": "flowchart",
+      "placeholders": [
+        "function"
+      ]
+    }
+  ]
+}

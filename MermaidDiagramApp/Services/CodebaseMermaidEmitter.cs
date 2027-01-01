@@ -255,6 +255,7 @@ internal static class CodebaseMermaidEmitter
         CodeTypeKind.Enum => "enum",
         CodeTypeKind.Record => "record",
         CodeTypeKind.Struct => "struct",
+        CodeTypeKind.TypeAlias => "type",
         _ => node.IsAbstract ? "abstract" : null
     };
 
@@ -565,5 +566,129 @@ internal static class CodebaseMermaidEmitter
         foreach (var target in rootEdges) sb.Append("  root --> ").Append(target).Append('\n');
 
         return new CodebaseEmitResult(sb.ToString(), nodeCount, rootEdges.Count, warnings, false);
+    }
+
+    // ------------------------------------------------------------------ Project dependencies (v2.0)
+
+    /// <summary>
+    /// <c>flowchart LR</c> of projects (<c>n1["Name&lt;br/&gt;net8.0"]</c>) with project references
+    /// <c>n1 --&gt; n2</c>, solution folders as (nested) subgraphs <c>g1..</c> and, when
+    /// <paramref name="includeExternal"/>, NuGet packages <c>x1..</c> joined with <c>-.-&gt;</c>.
+    /// </summary>
+    public static CodebaseEmitResult EmitProjects(string header, ProjectModel model, bool includeExternal, int maxNodes)
+    {
+        var warnings = new List<string>();
+        if (model.Projects.Count == 0) return new CodebaseEmitResult(string.Empty, 0, 0, warnings, true);
+
+        var projects = model.Projects
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .ThenBy(p => p.Key, StringComparer.Ordinal)
+            .ToList();
+        if (projects.Count > maxNodes)
+        {
+            var total = projects.Count;
+            projects = TopByDegree(projects, p => p.Key, model.Edges, maxNodes);
+            warnings.Add($"Showing {N(maxNodes)} of {N(total)} projects (most connected)");
+        }
+
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var order = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < projects.Count; i++)
+        {
+            ids[projects[i].Key] = Id("n", i + 1);
+            order[projects[i].Key] = i;
+        }
+
+        string Label(ProjectNode p)
+        {
+            var frameworks = string.Join(", ", p.TargetFrameworks);
+            return "\"" + EscapeLabel(p.Name) + (frameworks.Length > 0 ? "<br/>" + EscapeLabel(frameworks) : string.Empty) + "\"";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append(header).Append('\n');
+        sb.Append("flowchart LR\n");
+
+        foreach (var project in projects.Where(p => string.IsNullOrEmpty(p.FolderPath)))
+        {
+            sb.Append("  ").Append(ids[project.Key]).Append('[').Append(Label(project)).Append("]\n");
+        }
+
+        // Solution folders: a tree of path segments, emitted depth-first in ordinal order.
+        var folderCounter = 0;
+        var nested = projects.Where(p => !string.IsNullOrEmpty(p.FolderPath)).ToList();
+        void EmitFolder(string prefix, string indent)
+        {
+            var childNames = nested
+                .Select(p => p.FolderPath!)
+                .Where(f => prefix.Length == 0 || f.StartsWith(prefix + "/", StringComparison.Ordinal))
+                .Select(f => (prefix.Length == 0 ? f : f.Substring(prefix.Length + 1)).Split('/')[0])
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+            foreach (var name in childNames)
+            {
+                var path = prefix.Length == 0 ? name : prefix + "/" + name;
+                sb.Append(indent).Append("subgraph ").Append(Id("g", ++folderCounter)).Append('[').Append(Quoted(name)).Append("]\n");
+                foreach (var project in nested.Where(p => p.FolderPath == path))
+                {
+                    sb.Append(indent).Append("  ").Append(ids[project.Key]).Append('[').Append(Label(project)).Append("]\n");
+                }
+
+                EmitFolder(path, indent + "  ");
+                sb.Append(indent).Append("end\n");
+            }
+        }
+
+        EmitFolder(string.Empty, "  ");
+
+        var packageEdges = new List<(string From, string Package)>();
+        var packageIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodeCount = projects.Count;
+        if (includeExternal)
+        {
+            var packages = projects.SelectMany(p => p.Packages.Select(r => r.Id))
+                .GroupBy(id => id, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderBy(x => x, StringComparer.Ordinal).First())
+                .OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ThenBy(id => id, StringComparer.Ordinal)
+                .ToList();
+            var budget = System.Math.Max(0, maxNodes - projects.Count);
+            if (packages.Count > budget)
+            {
+                warnings.Add($"Showing {N(budget)} of {N(packages.Count)} packages");
+                packages = packages.Take(budget).ToList();
+            }
+
+            for (var i = 0; i < packages.Count; i++)
+            {
+                packageIds[packages[i]] = Id("x", i + 1);
+                sb.Append("  ").Append(Id("x", i + 1)).Append('[').Append(Quoted(packages[i])).Append("]\n");
+            }
+
+            nodeCount += packages.Count;
+            foreach (var project in projects)
+            {
+                foreach (var id in project.Packages.Select(r => r.Id).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (packageIds.ContainsKey(id)) packageEdges.Add((project.Key, id));
+                }
+            }
+        }
+
+        var edges = model.Edges
+            .Where(e => ids.ContainsKey(e.From) && ids.ContainsKey(e.To))
+            .OrderBy(e => order[e.From]).ThenBy(e => order[e.To])
+            .ToList();
+        foreach (var (from, to) in edges)
+        {
+            sb.Append("  ").Append(ids[from]).Append(" --> ").Append(ids[to]).Append('\n');
+        }
+
+        foreach (var (from, package) in packageEdges.OrderBy(e => order[e.From]).ThenBy(e => int.Parse(packageIds[e.Package].AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture)))
+        {
+            sb.Append("  ").Append(ids[from]).Append(" -.-> ").Append(packageIds[package]).Append('\n');
+        }
+
+        return new CodebaseEmitResult(sb.ToString(), nodeCount, edges.Count + packageEdges.Count, warnings, false);
     }
 }

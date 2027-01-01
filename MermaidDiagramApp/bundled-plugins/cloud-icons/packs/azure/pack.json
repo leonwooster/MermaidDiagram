@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "id": "azure-arch",
+  "name": "Azure Architecture",
+  "icons": [
+    {
+      "file": "virtual-machine.svg",
+      "name": "virtual-machine",
+      "title": "Virtual machine",
+      "keywords": [
+        "compute",
+        "vm",
+        "instance"
+      ],
+      "category": "Compute",
+      "architecture": "server"
+    },
+    {
+      "file": "functions.svg",
+      "name": "functions",
+      "title": "Functions",
+      "keywords": [
+        "function",
+        "serverless",
+        "faas"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    },
+    {
+      "file": "app-service.svg",
+      "name": "app-service",
+      "title": "App service",
+      "keywords": [
+        "web app",
+        "hosting",
+        "paas"
+      ],
+      "category": "Compute",
+      "architecture": "server"
+    },
+    {
+      "file": "aks.svg",
+      "name": "aks",
+      "title": "Kubernetes service (AKS)",
+      "keywords": [
+        "kubernetes",
+        "k8s",
+        "cluster"
+      ],
+      "category": "Orchestration",
+      "architecture": "server"
+    },
+    {
+      "file": "container-apps.svg",
+      "name": "container-apps",
+      "title": "Container apps",
+      "keywords": [
+        "container",
+        "serverless",
+        "apps"
+      ],
+      "category": "Container",
+      "architecture": "server"
+    },
+    {
+      "file": "container-instances.svg",
+      "name": "container-instances",
+      "title": "Container instances",
+      "keywords": [
+        "container",
+        "docker",
+        "instance"
+      ],
+      "category": "Container",
+      "architecture": "server"
+    },
+    {
+      "file": "blob-storage.svg",
+      "name": "blob-storage",
+      "title": "Blob storage",
+      "keywords": [
+        "blob",
+        "object storage",
+        "container"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "files.svg",
+      "name": "files",
+      "title": "File shares",
+      "keywords": [
+        "file share",
+        "smb",
+        "files"
+      ],
+      "category": "Storage",
+      "architecture": "disk"
+    },
+    {
+      "file": "sql-database.svg",
+      "name": "sql-database",
+      "title": "SQL database",
+      "keywords": [
+        "sql",
+        "relational",
+        "database"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "cosmos-db.svg",
+      "name": "cosmos-db",
+      "title": "Globally distributed database (Cosmos DB)",
+      "keywords": [
+        "nosql",
+        "document",
+        "global"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "cache-redis.svg",
+      "name": "cache-redis",
+      "title": "Redis cache",
+      "keywords": [
+        "cache",
+        "redis",
+        "in-memory"
+      ],
+      "category": "Database",
+      "architecture": "database"
+    },
+    {
+      "file": "service-bus.svg",
+      "name": "service-bus",
+      "title": "Service bus",
+      "keywords": [
+        "queue",
+        "messaging",
+        "topic"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "event-grid.svg",
+      "name": "event-grid",
+      "title": "Event grid",
+      "keywords": [
+        "events",
+        "routing",
+        "pubsub"
+      ],
+      "category": "Messaging",
+      "architecture": "server"
+    },
+    {
+      "file": "event-hubs.svg",
+      "name": "event-hubs",
+      "title": "Event hubs",
+      "keywords": [
+        "stream",
+        "ingest",
+        "events"
+      ],
+      "category": "Analytics",
+      "architecture": "server"
+    },
+    {
+      "file": "api-management.svg",
+      "name": "api-management",
+      "title": "API management",
+      "keywords": [
+        "api",
+        "gateway",
+        "rest"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "front-door.svg",
+      "name": "front-door",
+      "title": "Front door",
+      "keywords": [
+        "edge",
+        "global",
+        "routing"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "cdn.svg",
+      "name": "cdn",
+      "title": "CDN",
+      "keywords": [
+        "cdn",
+        "edge",
+        "cache"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "dns.svg",
+      "name": "dns",
+      "title": "DNS",
+      "keywords": [
+        "dns",
+        "domain",
+        "zone"
+      ],
+      "category": "Networking",
+      "architecture": "internet"
+    },
+    {
+      "file": "vnet.svg",
+      "name": "vnet",
+      "title": "Virtual network",
+      "keywords": [
+        "network",
+        "vnet",
+        "subnet"
+      ],
+      "category": "Networking",
+      "architecture": "cloud"
+    },
+    {
+      "file": "load-balancer.svg",
+      "name": "load-balancer",
+      "title": "Load balancer",
+      "keywords": [
+        "load balancer",
+        "traffic"
+      ],
+      "category": "Networking",
+      "architecture": "server"
+    },
+    {
+      "file": "application-gateway.svg",
+      "name": "application-gateway",
+      "title": "Application gateway",
+      "keywords": [
+        "gateway",
+        "waf",
+        "layer 7"
+      ],
+      "category": "Networking",
+      "architecture": "server"
+    },
+    {
+      "file": "entra-id.svg",
+      "name": "entra-id",
+      "title": "Identity directory (Entra ID)",
+      "keywords": [
+        "identity",
+        "directory",
+        "sign in"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "key-vault.svg",
+      "name": "key-vault",
+      "title": "Key vault",
+      "keywords": [
+        "secrets",
+        "keys",
+        "certificates"
+      ],
+      "category": "Security",
+      "architecture": "server"
+    },
+    {
+      "file": "monitor.svg",
+      "name": "monitor",
+      "title": "Monitor",
+      "keywords": [
+        "metrics",
+        "logs",
+        "alerts"
+      ],
+      "category": "Observability",
+      "architecture": "server"
+    },
+    {
+      "file": "logic-apps.svg",
+      "name": "logic-apps",
+      "title": "Logic apps",
+      "keywords": [
+        "workflow",
+        "integration",
+        "automation"
+      ],
+      "category": "Serverless",
+      "architecture": "server"
+    }
+  ],
+  "macros": [
+    {
+      "file": "web-app.mmd",
+      "name": "web-app",
+      "title": "Azure web app",
+      "description": "Front door, app service and SQL database.",
+      "kind": "flowchart",
+      "placeholders": [
+        "app",
+        "database"
+      ]
+    },
+    {
+      "file": "event-driven.mmd",
+      "name": "event-driven",
+      "title": "Azure event-driven functions",
+      "description": "Event grid triggers a function that writes to Cosmos DB.",
+      "kind": "flowchart",
+      "placeholders": [
+        "function"
+      ]
+    }
+  ]
+}

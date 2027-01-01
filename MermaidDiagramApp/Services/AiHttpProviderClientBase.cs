@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -28,7 +29,7 @@ namespace MermaidDiagramApp.Services
     /// The key is only ever sent in a request header, never in the URL, and request/response bodies and
     /// headers are never logged.
     /// </remarks>
-    internal abstract class AiHttpProviderClientBase : IAiProviderClient
+    internal abstract class AiHttpProviderClientBase : IAiStreamingProviderClient
     {
         /// <summary>Largest response body read (bigger → <see cref="AiErrorKind.TooLarge"/>).</summary>
         public const int MaxResponseBytes = 2 * 1024 * 1024;
@@ -93,6 +94,16 @@ namespace MermaidDiagramApp.Services
 
         /// <summary>Extra provider-specific model check (null = fine).</summary>
         protected virtual string? ValidateProviderModel(string model) => null;
+
+        /// <summary>
+        /// Builds the streaming completion request (v2.0); null = this provider doesn't stream and
+        /// <see cref="StreamAsync"/> falls back to <see cref="CompleteAsync"/> (one final chunk).
+        /// Auth headers are added by the base.
+        /// </summary>
+        protected virtual HttpRequestMessage? CreateStreamingRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens) => null;
+
+        /// <summary>A fresh decoder for this provider's streaming format (one per request).</summary>
+        internal virtual IAiStreamDecoder CreateStreamDecoder() => new OpenAiStreamDecoder(DisplayName);
 
         /// <inheritdoc />
         public async Task<AiCompletionResponse> CompleteAsync(AiCompletionRequest request, CancellationToken ct)
@@ -184,6 +195,222 @@ namespace MermaidDiagramApp.Services
             }
         }
 
+        /// <inheritdoc />
+        public IAsyncEnumerable<AiStreamChunk> StreamAsync(AiCompletionRequest request, AiStreamOutcome outcome, CancellationToken ct) =>
+            StreamCoreAsync(request, outcome ?? new AiStreamOutcome(), ct);
+
+        /// <summary>
+        /// Shared streaming loop (spec §3.2): same prechecks, status mapping and redaction as
+        /// <see cref="CompleteAsync"/>; the timeout is an idle timeout (reset before every read); a user
+        /// cancel ends with <see cref="AiErrorKind.Cancelled"/>; more than <see cref="MaxResponseBytes"/>
+        /// streamed bytes ends with <see cref="AiErrorKind.TooLarge"/> and <c>WasTruncated</c>.
+        /// </summary>
+        private async IAsyncEnumerable<AiStreamChunk> StreamCoreAsync(AiCompletionRequest request, AiStreamOutcome outcome,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var model = (request == null || string.IsNullOrWhiteSpace(request.Model) ? Config.Model : request.Model)?.Trim() ?? string.Empty;
+            if (request == null)
+            {
+                outcome.Response = Failure(AiErrorKind.InvalidConfig, "No AI request was given.", null, model, stopwatch);
+                yield break;
+            }
+
+            var precheck = Precheck(model, checkModel: true);
+            if (precheck != null)
+            {
+                outcome.Response = Failure(precheck.Value.Kind, precheck.Value.Message, null, model, stopwatch);
+                yield break;
+            }
+            if (ct.IsCancellationRequested)
+            {
+                outcome.Response = Failure(AiErrorKind.Cancelled, "The request was cancelled.", null, model, stopwatch);
+                yield break;
+            }
+
+            var temperature = AiProviderDefaults.ClampTemperature(request.Temperature);
+            var maxTokens = AiProviderDefaults.ClampMaxOutputTokens(request.MaxOutputTokens);
+            HttpRequestMessage? message;
+            try
+            {
+                message = CreateStreamingRequest(request, model, temperature, maxTokens);
+            }
+            catch (Exception ex)
+            {
+                outcome.Response = Failure(AiErrorKind.InvalidConfig, $"The AI request couldn't be built: {ex.Message}", null, model, stopwatch);
+                yield break;
+            }
+
+            if (message == null)
+            {
+                var buffered = await CompleteAsync(request, ct).ConfigureAwait(false);
+                outcome.Response = buffered;
+                if (buffered.Success) yield return new AiStreamChunk(buffered.Text ?? string.Empty, true, buffered.FinishReason);
+                yield break;
+            }
+
+            using (message)
+            {
+                PrepareHeaders(message, streaming: true);
+                var timeout = EffectiveTimeout;
+                using var timeoutCts = new CancellationTokenSource(timeout);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+
+                var open = await OpenStreamAsync(message, model, timeout, linked.Token, ct).ConfigureAwait(false);
+                if (open.Failure != null)
+                {
+                    outcome.Response = Failure(open.Failure.Kind, open.Failure.Message, open.Failure.Status, model, stopwatch);
+                    yield break;
+                }
+
+                using var response = open.Response!;
+                using var stream = open.Stream!;
+                var status = (int)response.StatusCode;
+                var decoder = CreateStreamDecoder();
+                var reader = new AiSseLineReader(skipComments: !decoder.IsLineDelimitedJson);
+                var text = new StringBuilder();
+                string? finish = null;
+                var buffer = new byte[16 * 1024];
+                long total = 0;
+                var done = false;
+
+                while (!done)
+                {
+                    if (ct.IsCancellationRequested)
+                    {
+                        outcome.Response = Failure(AiErrorKind.Cancelled, "The request was cancelled.", null, model, stopwatch);
+                        yield break;
+                    }
+
+                    timeoutCts.CancelAfter(timeout);
+                    var read = await ReadChunkAsync(stream, buffer, timeout, message, linked.Token, ct).ConfigureAwait(false);
+                    if (read.Failure != null)
+                    {
+                        outcome.Response = Failure(read.Failure.Kind, read.Failure.Message, read.Failure.Status ?? status, model, stopwatch);
+                        yield break;
+                    }
+
+                    var endOfStream = read.Count == 0;
+                    IReadOnlyList<string> lines;
+                    if (endOfStream)
+                    {
+                        lines = reader.Complete();
+                    }
+                    else
+                    {
+                        total += read.Count;
+                        if (total > MaxResponseBytes)
+                        {
+                            outcome.Response = Failure(AiErrorKind.TooLarge, $"The {DisplayName} response was larger than 2 MB.", status, model, stopwatch)
+                                with { WasTruncated = true };
+                            yield break;
+                        }
+                        lines = reader.Feed(buffer.AsSpan(0, read.Count));
+                    }
+
+                    var results = new List<AiStreamDecodeResult>(lines.Count + 1);
+                    foreach (var line in lines)
+                    {
+                        var decoded = decoder.Decode(line);
+                        results.Add(decoded);
+                        if (decoded.IsDone || decoded.IsError) break;
+                    }
+                    if (endOfStream && !results.Exists(r => r.IsDone || r.IsError)) results.Add(decoder.Complete());
+
+                    foreach (var decoded in results)
+                    {
+                        if (decoded.IsError)
+                        {
+                            outcome.Response = Failure(decoded.ErrorKind, decoded.Error ?? $"{DisplayName} reported an error.", status, model, stopwatch);
+                            yield break;
+                        }
+                        if (decoded.FinishReason != null) finish = decoded.FinishReason;
+                        if (!string.IsNullOrEmpty(decoded.TextDelta))
+                        {
+                            text.Append(decoded.TextDelta);
+                            yield return new AiStreamChunk(decoded.TextDelta, false, null);
+                            if (ct.IsCancellationRequested)
+                            {
+                                outcome.Response = Failure(AiErrorKind.Cancelled, "The request was cancelled.", null, model, stopwatch);
+                                yield break;
+                            }
+                        }
+                        if (decoded.IsDone)
+                        {
+                            done = true;
+                            break;
+                        }
+                    }
+                    if (endOfStream) done = true;
+                }
+
+                outcome.Response = Ok(text.ToString(), model, finish) with { HttpStatus = status, Elapsed = stopwatch.Elapsed };
+                yield return new AiStreamChunk(string.Empty, true, finish);
+            }
+        }
+
+        private async Task<StreamOpen> OpenStreamAsync(HttpRequestMessage message, string model, TimeSpan timeout, CancellationToken linked, CancellationToken ct)
+        {
+            HttpResponseMessage? response = null;
+            try
+            {
+                response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, linked).ConfigureAwait(false);
+                var status = (int)response.StatusCode;
+                if (!response.IsSuccessStatusCode)
+                {
+                    var (body, tooLarge) = await ReadCappedAsync(response.Content, linked).ConfigureAwait(false);
+                    var mapped = MapStatus(status, tooLarge ? null : body, response.Headers.RetryAfter, model);
+                    response.Dispose();
+                    return StreamOpen.Fail(mapped.Kind, mapped.Message, status);
+                }
+                if (response.Content.Headers.ContentLength is long length && length > MaxResponseBytes)
+                {
+                    response.Dispose();
+                    return StreamOpen.Fail(AiErrorKind.TooLarge, Clean($"The {DisplayName} response was larger than 2 MB."), status);
+                }
+                var stream = await response.Content.ReadAsStreamAsync(linked).ConfigureAwait(false);
+                return new StreamOpen(response, stream, null);
+            }
+            catch (Exception ex)
+            {
+                response?.Dispose();
+                var failure = MapTransportException(ex, timeout, message, ct);
+                return StreamOpen.Fail(failure.Kind, failure.Message, null);
+            }
+        }
+
+        private async Task<ChunkRead> ReadChunkAsync(Stream stream, byte[] buffer, TimeSpan timeout, HttpRequestMessage message, CancellationToken linked, CancellationToken ct)
+        {
+            try
+            {
+                var count = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), linked).ConfigureAwait(false);
+                return new ChunkRead(count, null);
+            }
+            catch (Exception ex)
+            {
+                var failure = MapTransportException(ex, timeout, message, ct);
+                return new ChunkRead(0, new StreamFailure(failure.Kind, failure.Message, null));
+            }
+        }
+
+        private (AiErrorKind Kind, string Message) MapTransportException(Exception ex, TimeSpan timeout, HttpRequestMessage message, CancellationToken ct) => ex switch
+        {
+            OperationCanceledException when ct.IsCancellationRequested => (AiErrorKind.Cancelled, Clean("The request was cancelled.")),
+            OperationCanceledException => (AiErrorKind.Timeout, Clean($"{DisplayName} didn't answer within {FormatTimeout(timeout)}.")),
+            HttpRequestException => (AiErrorKind.Network, Clean($"Couldn't reach {HostOf(message)}: {ex.Message}")),
+            IOException => (AiErrorKind.Network, Clean($"The connection to {HostOf(message)} failed: {ex.Message}")),
+            _ => (AiErrorKind.Network, Clean($"The AI request failed: {ex.Message}")),
+        };
+
+        private sealed record StreamFailure(AiErrorKind Kind, string Message, int? Status);
+
+        private sealed record StreamOpen(HttpResponseMessage? Response, Stream? Stream, StreamFailure? Failure)
+        {
+            public static StreamOpen Fail(AiErrorKind kind, string message, int? status) => new(null, null, new StreamFailure(kind, message, status));
+        }
+
+        private sealed record ChunkRead(int Count, StreamFailure? Failure);
+
         // Exceptions JsonElement accessors throw for unexpected shapes.
         private static bool IsShapeException(Exception ex) =>
             ex is InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException or FormatException;
@@ -255,10 +482,15 @@ namespace MermaidDiagramApp.Services
             return trimmed.StartsWith("<", StringComparison.Ordinal) ? null : trimmed;
         }
 
-        private void PrepareHeaders(HttpRequestMessage message)
+        private void PrepareHeaders(HttpRequestMessage message, bool streaming = false)
         {
             message.Headers.TryAddWithoutValidation("User-Agent", UserAgentValue.Value);
             message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (streaming)
+            {
+                message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+                message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/x-ndjson"));
+            }
             AddAuthHeaders(message);
         }
 

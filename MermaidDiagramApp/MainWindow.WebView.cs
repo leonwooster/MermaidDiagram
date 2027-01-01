@@ -433,6 +433,40 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => HandlePresentationStateMessage(message));
                     break;
 
+                // v2.0 walkthrough (MainWindow.Walkthrough.cs)
+                case WebMessageTypes.WalkthroughState:
+                    DispatcherQueue.TryEnqueue(() => HandleWalkthroughStateMessage(message));
+                    break;
+
+                case WebMessageTypes.WalkthroughExit:
+                    DispatcherQueue.TryEnqueue(() => HandleWalkthroughExitMessage(message));
+                    break;
+
+                case WebMessageTypes.WalkthroughNotesVisibility:
+                    DispatcherQueue.TryEnqueue(() => HandleWalkthroughNotesVisibilityMessage(message));
+                    break;
+
+                case WebMessageTypes.PresentationNotesVisibility:
+                    DispatcherQueue.TryEnqueue(() => HandlePresentationNotesVisibilityMessage(message));
+                    break;
+
+                // v2.0 hybrid canvas (MainWindow.CanvasHybrid.cs); the readers use the raw JSON
+                case WebMessageTypes.CanvasRenameLabel:
+                case WebMessageTypes.CanvasAddConnectedNode:
+                case WebMessageTypes.CanvasMoveToSubgraph:
+                case WebMessageTypes.CanvasAddSubgraph:
+                case WebMessageTypes.CanvasSetEdgeStyle:
+                case WebMessageTypes.CanvasStateAdd:
+                case WebMessageTypes.CanvasStateConnect:
+                case WebMessageTypes.CanvasStateDelete:
+                case WebMessageTypes.CanvasStateDeleteTransition:
+                {
+                    var type = message.Type;
+                    var json = _lastWebMessageJson;
+                    DispatcherQueue.TryEnqueue(() => HandleHybridCanvasWebMessage(type, json));
+                    break;
+                }
+
                 case WebMessageTypes.PresentationExit:
                     DispatcherQueue.TryEnqueue(() => StopPresentation());
                     break;
@@ -791,6 +825,11 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => RefreshPreview_Click(this, new RoutedEventArgs()));
                     break;
 
+                case "F5" when key.AltKey && !key.CtrlKey && !key.ShiftKey:
+                    // v2.0: Start Walkthrough of the diagram at the caret (MainWindow.Walkthrough.cs)
+                    DispatcherQueue.TryEnqueue(() => ToggleWalkthrough());
+                    break;
+
                 case "F5" when noModifiers:
                     // Presentation Mode from slide 1 (MainWindow.Presentation.cs)
                     DispatcherQueue.TryEnqueue(() => TogglePresentationMode(false));
@@ -934,6 +973,10 @@ namespace MermaidDiagramApp
             if (_isFullScreen)
             {
                 ToggleFullScreen_Click(this, new RoutedEventArgs());
+            }
+            else if (TryExitWalkthroughOnEscape())
+            {
+                // v2.0: Walkthrough goes first, then Presentation, Diagram History, Focus Mode
             }
             else if (TryExitPresentationOnEscape())
             {

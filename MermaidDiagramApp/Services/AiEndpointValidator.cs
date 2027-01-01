@@ -9,13 +9,18 @@ namespace MermaidDiagramApp.Services
 {
     /// <summary>
     /// Pure validation of an <see cref="AiProviderConfig"/> (spec §3.1.3). Keyed providers need https
-    /// (http only to loopback); Ollama may use http to loopback or a private LAN host (with a warning).
+    /// (http only to loopback); Ollama and LM Studio may use http to loopback or a private LAN host (with a
+    /// warning); a public LM Studio host needs https and gets a warning; Offline must be exactly
+    /// <c>builtin://offline</c>.
     /// Numbers are clamped on use, so they are never errors.
     /// </summary>
     public static class AiEndpointValidator
     {
         public const int MaxEndpointLength = 2048;
         public const int MaxModelLength = 128;
+
+        /// <summary>Error for an Offline config whose endpoint isn't exactly <c>builtin://offline</c>.</summary>
+        public const string OfflineEndpointMessage = "The Offline provider's endpoint must be builtin://offline";
 
         private static readonly Regex ModelPattern = new(@"^[A-Za-z0-9._:/@-]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -46,6 +51,13 @@ namespace MermaidDiagramApp.Services
         public static string? ValidateEndpoint(AiProviderKind kind, string? endpoint, List<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(endpoint)) return "Enter the endpoint URL.";
+            if (kind == AiProviderKind.Offline)
+            {
+                // The built-in rules never touch the network; only the exact marker endpoint is valid.
+                return string.Equals(endpoint, AiProviderDefaults.OfflineEndpoint, StringComparison.Ordinal)
+                    ? null
+                    : OfflineEndpointMessage;
+            }
             if (endpoint.Length > MaxEndpointLength) return $"The endpoint is too long (max {MaxEndpointLength} characters).";
             foreach (var ch in endpoint)
             {
@@ -74,7 +86,7 @@ namespace MermaidDiagramApp.Services
                 return null;
             }
 
-            // Ollama
+            // Ollama and LM Studio (keyless local servers)
             if (scheme == Uri.UriSchemeHttp && !loopback)
             {
                 if (IsPrivateLanHost(host))
@@ -82,7 +94,13 @@ namespace MermaidDiagramApp.Services
                     warnings.Add($"Diagram text is sent unencrypted to {host}");
                     return null;
                 }
-                return "Use https for non-local Ollama servers.";
+                return kind == AiProviderKind.LmStudio
+                    ? "Use https for non-local LM Studio servers."
+                    : "Use https for non-local Ollama servers.";
+            }
+            if (kind == AiProviderKind.LmStudio && !loopback && !IsPrivateLanHost(host))
+            {
+                warnings.Add($"Diagram text is sent to {host}, which isn't on this PC or your local network");
             }
             return null;
         }

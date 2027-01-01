@@ -58,7 +58,7 @@ namespace MermaidDiagramApp
                 // Only ids the window can run are listed (Help.CheckForUpdates is standalone-only, C8)
                 if (_paletteActions.ContainsKey(command.Id))
                 {
-                    palette.Register(command with { UnavailableReason = PaletteUnavailableReason(command.Id) });
+                    palette.Register(command with { UnavailableReason = PaletteUnavailableReason(command.Id) ?? command.UnavailableReason });
                 }
             }
             _commandPalette = palette;
@@ -136,6 +136,19 @@ namespace MermaidDiagramApp
                 ["Plugins.InstallFromFolder"] = () => _ = OpenPluginManagerAndInstallAsync(fromZip: false),
                 ["Plugins.InstallFromZip"] = () => _ = OpenPluginManagerAndInstallAsync(fromZip: true),
                 ["Plugins.ReloadAll"] = () => _ = ReloadAllPluginsAsync(),
+
+                // v2.0 (spec §2.3)
+                ["Ai.Generate"] = () => RunAiPaletteCommand("Ai.Generate"),
+                ["Ai.FixError"] = () => RunAiPaletteCommand("Ai.FixError"),
+                ["Ai.Explain"] = () => RunAiPaletteCommand("Ai.Explain"),
+                ["Ai.Refactor"] = () => RunAiPaletteCommand("Ai.Refactor"),
+                ["Ai.CleanLayout"] = () => RunAiPaletteCommand("Ai.CleanLayout"),
+                ["Tools.RefreshImportedDiagram"] = () => _ = RefreshImportedDiagramAsync(),
+                ["View.StartWalkthrough"] = () => StartWalkthrough(),
+                ["Tools.GenerateWalkthroughSteps"] = () => _ = GenerateWalkthroughStepsAsync(),
+                ["File.ExportWalkthroughHtml"] = () => _ = ExportWalkthroughAsync(png: false),
+                ["File.ExportWalkthroughPng"] = () => _ = ExportWalkthroughAsync(png: true),
+                ["Plugins.Marketplace"] = () => _ = OpenPluginManagerAsync(PluginManagerTab.Marketplace),
             };
 
             // Store edition (C8): the Store manages updates, so the entry only exists in the standalone edition
@@ -153,6 +166,9 @@ namespace MermaidDiagramApp
             "View.DrillBack" or "View.DrillForward" or "View.DrillUp" => () => _activeTrail?.IsActive == true,
             "Tools.SmartLayout.compact" or "Tools.SmartLayout.balanced" or "Tools.SmartLayout.spacious" or "Tools.SmartLayout.swimlane"
                 or "Tools.SmartLayout.elk_hierarchical" or "Tools.SmartLayout.dagre_tb" or "Tools.SmartLayout.dagre_lr" => ActiveDocumentHasDiagram,
+            "Ai.FixError" => () => HasActiveSyntaxError,
+            "Tools.RefreshImportedDiagram" => ActiveDiagramHasImportMetadata,
+            "View.StartWalkthrough" or "Tools.GenerateWalkthroughSteps" or "File.ExportWalkthroughHtml" or "File.ExportWalkthroughPng" => ActiveDocumentHasDiagram,
             _ => null
         };
 
@@ -161,6 +177,7 @@ namespace MermaidDiagramApp
             "File.ReopenClosedTab" => "No closed tabs to reopen.",
             "View.DrillBack" or "View.DrillForward" or "View.DrillUp" => "Drill into a sub-diagram first.",
             _ when id.StartsWith("Tools.SmartLayout.", StringComparison.Ordinal) => "Open a document with a diagram first.",
+            "View.StartWalkthrough" or "Tools.GenerateWalkthroughSteps" or "File.ExportWalkthroughHtml" or "File.ExportWalkthroughPng" => "Open a document with a diagram first.",
             _ => null
         };
 
@@ -398,7 +415,7 @@ namespace MermaidDiagramApp
         {
             if (e.Key != VirtualKey.P && e.Key != VirtualKey.X) return false;
             if (!IsKeyDown(VirtualKey.Control) || !IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu)) return false;
-            if (IsContentDialogOpen() || _presentation.IsActive) return false;
+            if (IsContentDialogOpen() || _presentation.IsActive || _walkthrough.IsActive) return false;
 
             if (e.Key == VirtualKey.P)
             {

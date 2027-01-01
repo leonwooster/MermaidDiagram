@@ -31,6 +31,9 @@ namespace MermaidDiagramApp.Services
     {
         /// <summary>Number of Mermaid fences on the slide.</summary>
         public int DiagramCount { get; init; }
+
+        /// <summary>Speaker notes from <c>&lt;!-- notes: … --&gt;</c> comments (see <see cref="SlideNotesExtractor"/>); null when none.</summary>
+        public string? Notes { get; init; }
     }
 
     /// <summary>The slides of a document, in order, and the deck title from front matter (if any).</summary>
@@ -239,7 +242,8 @@ namespace MermaidDiagramApp.Services
                     bodyStart + end + 1,
                     FindTitle(slideLines) ?? $"Slide {index + 1}")
                 {
-                    DiagramCount = MarkdownFenceScanner.Scan(slideLines).Count(b => b.IsMermaid)
+                    DiagramCount = MarkdownFenceScanner.Scan(slideLines).Count(b => b.IsMermaid),
+                    Notes = SlideNotesExtractor.Extract(string.Join("\n", slideLines))
                 });
             }
             return new SlideDeck(deckTitle, mode, slides);

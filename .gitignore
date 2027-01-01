@@ -379,3 +379,6 @@ FodyWeavers.xsd
 
 # v1.9 MSIX build output (scripts/build-msix.ps1)
 /artifacts/
+
+# v2.0 marketplace registry cache (AppStoragePaths data file)
+marketplace-cache.json

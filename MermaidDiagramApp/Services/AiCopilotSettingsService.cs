@@ -25,6 +25,15 @@ namespace MermaidDiagramApp.Services
         public const string LastModeKey = "AiCopilot.LastMode";
         public const string ShowFixButtonKey = "AiCopilot.ShowFixButton";
         public const string ConsentedProvidersKey = "AiCopilot.ConsentedProviders";
+        public const string StreamResponsesKey = "AiCopilot.StreamResponses";
+        public const string DiffViewKey = "AiCopilot.DiffView";
+        public const string RefactorPresetKey = "AiCopilot.RefactorPreset";
+
+        public const string DiffViewUnified = "unified";
+        public const string DiffViewSideBySide = "sideBySide";
+        public const string DefaultDiffView = DiffViewUnified;
+        public const bool DefaultStreamResponses = true;
+        public const AiRefactorPreset DefaultRefactorPreset = AiRefactorPreset.Free;
 
         public const AiProviderKind DefaultProvider = AiProviderKind.Ollama;
         public const double DefaultTemperature = 0.2;
@@ -100,10 +109,10 @@ namespace MermaidDiagramApp.Services
 
         #region Numbers
 
-        /// <summary>The saved timeout (clamped 5..300); unset → 60, or 120 for Ollama.</summary>
+        /// <summary>The saved timeout (clamped 5..300); unset → 60, or 120 for Ollama and LM Studio.</summary>
         public int LoadTimeoutSeconds(AiProviderKind kind)
         {
-            var fallback = kind == AiProviderKind.Ollama ? AiProviderDefaults.OllamaTimeoutSeconds : AiProviderDefaults.DefaultTimeoutSeconds;
+            var fallback = AiProviderDefaults.GetDefaultTimeoutSeconds(kind);
             return ReadNumber(Read(TimeoutSecondsKey)) is double value
                 ? AiProviderDefaults.ClampTimeout((int)System.Math.Round(System.Math.Clamp(value, 0, 100_000)))
                 : fallback;
@@ -156,6 +165,36 @@ namespace MermaidDiagramApp.Services
         public bool LoadShowFixButton() => InspectorSettingsService.ReadBool(Read(ShowFixButtonKey), DefaultShowFixButton);
 
         public void SaveShowFixButton(bool show) => Write(ShowFixButtonKey, show);
+
+        #endregion
+
+        #region Streaming, diff view, refactor preset (v2.0)
+
+        /// <summary>Whether Copilot responses stream live (default true).</summary>
+        public bool LoadStreamResponses() => InspectorSettingsService.ReadBool(Read(StreamResponsesKey), DefaultStreamResponses);
+
+        public void SaveStreamResponses(bool stream) => Write(StreamResponsesKey, stream);
+
+        /// <summary><see cref="DiffViewUnified"/> or <see cref="DiffViewSideBySide"/> (anything else → unified).</summary>
+        public string LoadDiffView() => NormalizeDiffView(Read(DiffViewKey) as string);
+
+        public void SaveDiffView(string? view) => Write(DiffViewKey, NormalizeDiffView(view));
+
+        /// <summary>"sideBySide" (case-insensitive, also "side-by-side") → <see cref="DiffViewSideBySide"/>; anything else → unified.</summary>
+        public static string NormalizeDiffView(string? view)
+        {
+            var t = view?.Trim().Replace("-", string.Empty, StringComparison.Ordinal);
+            return string.Equals(t, DiffViewSideBySide, StringComparison.OrdinalIgnoreCase) ? DiffViewSideBySide : DiffViewUnified;
+        }
+
+        public AiRefactorPreset LoadRefactorPreset() =>
+            TryParseEnum<AiRefactorPreset>(Read(RefactorPresetKey), out var preset) ? preset : DefaultRefactorPreset;
+
+        public void SaveRefactorPreset(AiRefactorPreset preset)
+        {
+            if (!Enum.IsDefined(preset)) return;
+            Write(RefactorPresetKey, preset.ToString());
+        }
 
         #endregion
 

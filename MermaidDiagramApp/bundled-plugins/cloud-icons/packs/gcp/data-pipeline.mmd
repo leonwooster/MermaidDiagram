@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon ps gcp-arch:pubsub
+    %% @icon fn gcp-arch:cloud-functions
+    %% @icon bq gcp-arch:bigquery
+    ps["Pub/Sub"] --> fn["${function}"]
+    fn --> bq[("BigQuery")]

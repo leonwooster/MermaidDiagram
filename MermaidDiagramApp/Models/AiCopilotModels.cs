@@ -4,8 +4,14 @@ using MermaidDiagramApp.Services;
 
 namespace MermaidDiagramApp.Models
 {
-    /// <summary>AI providers the Copilot can talk to (BYOK cloud providers or local Ollama).</summary>
-    public enum AiProviderKind { OpenAI, Anthropic, Gemini, Ollama }
+    /// <summary>
+    /// AI providers the Copilot can talk to: BYOK cloud providers, local Ollama, local LM Studio
+    /// (keyless OpenAI-compatible) and the built-in Offline rules. Append only (ordinals are persisted).
+    /// </summary>
+    public enum AiProviderKind { OpenAI, Anthropic, Gemini, Ollama, LmStudio = 4, Offline = 5 }
+
+    /// <summary>Refactor presets of the Copilot panel (v2.0). <see cref="Free"/> = the typed instruction only.</summary>
+    public enum AiRefactorPreset { Free, CleanLayout, LeftToRight, GroupSubgraphs, ReadableIds }
 
     /// <summary>Copilot panel modes.</summary>
     public enum AiCopilotMode { Generate, Explain, Refactor, FixError }
@@ -45,6 +51,9 @@ namespace MermaidDiagramApp.Models
         public string? FinishReason { get; init; }
 
         public TimeSpan Elapsed { get; init; }
+
+        /// <summary>True when a streamed response was stopped early (e.g. the 2 MB cap); v2.0.</summary>
+        public bool WasTruncated { get; init; }
     }
 
     /// <summary>Connection test outcome. <paramref name="Message"/> is redacted and sanitized.</summary>
@@ -85,4 +94,34 @@ namespace MermaidDiagramApp.Models
 
         public bool WasTruncated { get; init; }
     }
+
+    /// <summary>
+    /// One Copilot request for <c>AiDiagramCopilotService.RunAsync</c> (v2.0). <paramref name="Source"/> is
+    /// the current diagram (ignored for Generate); <paramref name="Prompt"/> is the description (Generate),
+    /// the focus (Explain, when <see cref="Focus"/> is null), the instruction (Refactor) or the hint
+    /// (FixError, when <see cref="Hint"/> is null).
+    /// </summary>
+    public sealed record AiCopilotRequest(AiCopilotMode Mode, string? Source, string? Prompt)
+    {
+        /// <summary>Generate only: a whitelisted type such as "flowchart" or "sequence".</summary>
+        public string? PreferredDiagramType { get; init; }
+
+        /// <summary>FixError only: the renderer's error message.</summary>
+        public string? Error { get; init; }
+
+        /// <summary>FixError only: 1-based error line (≤ 0 ignored).</summary>
+        public int? ErrorLine { get; init; }
+
+        /// <summary>FixError only: optional extra hint (falls back to <see cref="Prompt"/>).</summary>
+        public string? Hint { get; init; }
+
+        /// <summary>Explain only: optional focus (falls back to <see cref="Prompt"/>).</summary>
+        public string? Focus { get; init; }
+
+        /// <summary>Refactor only: a preset instruction; <see cref="AiRefactorPreset.Free"/> uses <see cref="Prompt"/> alone.</summary>
+        public AiRefactorPreset Preset { get; init; }
+    }
+
+    /// <summary>Throttled streaming progress: the text so far, its length and the time since the request started.</summary>
+    public sealed record AiStreamProgress(string AccumulatedText, int CharCount, TimeSpan Elapsed);
 }

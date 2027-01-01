@@ -1605,3 +1605,106 @@ New files in the data folder (`Data\` in the standalone edition, `LocalState\` i
 `settings.json` gains `Plugins.*`, `CommandPalette.Recent` and `Drawio.*` keys; `session.json` is
 unchanged. Deleting `plugins-state.json` re-enables the built-in plugins and marks installed plugins
 **Needs review**.
+
+## 20. New in Version 2.0.0
+
+Version 2.0.0 adds a streaming AI Copilot with local and offline providers, a codebase and OpenAPI importer with
+one-click refresh, animated walkthroughs, a plugin marketplace with two new bundled plugins, and in-place canvas
+editing. **View** gains **Start Walkthrough** (`Alt+F5`). **Tools** gains **Refresh Imported Diagram**, **Generate
+Walkthrough Steps** and **AI Actions** (before the plugin items). **File > Export** gains **Export Interactive
+Walkthrough (HTML)…** and **Export Walkthrough as PNG Sequence…**. Earlier "New in" sections still apply.
+
+| Shortcut | Action |
+|----------|--------|
+| `Alt+F5` | Start a walkthrough of the diagram at the caret |
+| `→` `↓` `Space` `Enter` `PageDown` (walkthrough) | Next step |
+| `←` `↑` `Shift+Space` `Backspace` `PageUp` (walkthrough) | Previous step |
+| `Home` / `End` (walkthrough) | First / last step |
+| `N` (presentation or walkthrough) | Show or hide speaker notes |
+| `F` (presentation or walkthrough) | Fit the whole diagram (reset the spotlight) |
+| `Esc` (walkthrough) | Leave the walkthrough |
+| Double-click or `F2` (Canvas Edit) | Rename the element in place; `Enter` commits, `Esc` cancels |
+| `Shift+F10` / context-menu key (Canvas Edit) | Open the canvas context menu |
+
+### AI Diagram Copilot v2
+
+* **Live streaming:** the reply appears as it is written, with a character count and elapsed time. **Cancel** or
+  `Esc` stops it; a cancelled reply is discarded and never applied. Turn streaming off with **Stream responses** in
+  the Copilot settings.
+* **LM Studio (local):** start the LM Studio local server (Developer tab); the default endpoint is
+  `http://localhost:1234/v1` and no API key is needed or sent.
+* **Offline (built-in rules):** generates, fixes, explains and refactors with deterministic rules inside the app.
+  Offline mode uses built-in rules; no data leaves this PC.
+* **Review:** switch between **Unified** and **Side by side**, tick the hunks you want and choose **Apply selected**.
+  Applying is always one undo step.
+* **Refactor presets:** **Clean up layout**, **Left to right**, **Group into subgraphs** and **Readable ids**.
+* Every action is also under **Tools > AI Actions** and in the Command Palette ("AI: …").
+
+### Codebase & Schema Importer
+
+**Tools > Generate from Folder…** can now import a **folder** or a **single file**. New modes: **Project
+Dependencies** (`.sln`, `.slnx`, `.csproj`), **API Sequence** and **API Endpoints** (OpenAPI 3.x in JSON or YAML;
+Swagger 2.0 isn't supported). **Embed import metadata** (on by default) writes a `%% mermaid-import:` line under the
+generated header; **Include external packages** adds NuGet packages and external dependencies.
+
+**Tools > Refresh Imported Diagram** (or the Command Palette) regenerates the diagram at the caret from the same
+source and options in one undoable step ("Refreshed · +3 −1 lines" or "Already up to date"). When the imported
+files change, an info bar offers **Refresh**; nothing is ever applied automatically.
+
+### Animated walkthroughs
+
+Add steps inside any diagram:
+
+```
+flowchart LR
+    Client --> API --> DB
+    %% @step title="Request arrives" show=Client,Client>API focus=API zoom=1.6
+    %% @note The client calls the public API over HTTPS.
+    %% @step show=API>DB,DB focus=DB
+    %% @step title="Whole picture" show=* focus=none zoom=fit
+```
+
+Targets are node ids, `s:Subgraph`, edges `A>B` (or `A>B#2` for the second duplicate), `p:Participant`, `m:3`
+(third message) and `*`. **View > Start Walkthrough** (`Alt+F5`) plays the steps with a spotlight and an optional
+speaker-notes drawer (`N`); without steps, an automatic walkthrough is generated. **Tools > Generate Walkthrough
+Steps** writes the automatic steps into the source so you can edit them.
+
+**File > Export > Export Interactive Walkthrough (HTML)…** saves a single offline page (`name.walkthrough.html`)
+with a strict Content Security Policy and no Mermaid runtime; **Export Walkthrough as PNG Sequence…** saves
+`name-step-01.png`, … and optionally `name-notes.md`.
+
+In Presentation Mode, `<!-- notes: … -->` comments become speaker notes (`N`), and slides whose diagrams have steps
+advance step by step before moving to the next slide.
+
+### Plugin Marketplace
+
+The Plugin Manager (`Ctrl+Shift+X`) now has **Installed** and **Marketplace** tabs. The marketplace catalog is
+fetched only when you open or refresh the tab, and cached for 24 hours in `marketplace-cache.json`; without a
+connection the built-in offline catalog is shown. Installing downloads the plugin, checks its SHA-256 against the
+catalog and its id, version and permissions against the listing, and then shows the usual permission review. The
+Microsoft Store edition shows **Get plugin…**, which opens the plugin's home page; install the downloaded `.zip`
+with **Install > From ZIP**.
+
+Two new bundled plugins:
+
+* **PlantUML Interop** (`plantuml-interop`): **File > Open / Import** reads `.puml`, `.plantuml`, `.pu`, `.iuml`
+  and `.wsd` (sequence, class, activity, use case, component, state and ER diagrams), **Export** saves `.puml`, and
+  **Copy as PlantUML** is a plugin command. Preprocessor lines (`!include`, `!define`, …) and styling are skipped
+  with a warning; nothing is read from disk.
+* **Cloud Architecture Icons** (`cloud-icons`): original AWS, Azure and Google Cloud style icons in the packs
+  `aws-arch`, `azure-arch` and `gcp-arch`, for example `%% @icon fn aws-arch:lambda`. They appear in the Icon Packs
+  dialog (`Ctrl+Shift+K`).
+
+### Hybrid visual canvas editing
+
+With **Canvas Edit** on: double-click or `F2` renames a node, edge label, subgraph title, state, entity, class or
+sequence message in place (an empty edge label removes it). Right-click opens a context menu: **Rename**, **Add
+connected node**, **Change shape**, **Move to subgraph**, **Delete**, **Open sub-diagram**; on edges **Edit label**,
+**Style** and **Delete**; on the background **Add node** and **Add subgraph**. Drag a node onto a subgraph to move it
+there (or onto the background for the top level). Every change is one undo step, and canvas `Ctrl+Z` / `Ctrl+Y` only
+ever affect the current tab. Canvas edits are refused while a co-editing session makes the document read-only.
+
+`settings.json` gains `AiCopilot.StreamResponses`, `AiCopilot.DiffView`, `AiCopilot.RefactorPreset`,
+`Generator.EmbedMetadata`, `Generator.IncludeExternal`, `Walkthrough.*` and `Marketplace.LastTab` keys;
+`session.json`, `plugins-state.json` and `ai-secrets.dat` are unchanged.
+

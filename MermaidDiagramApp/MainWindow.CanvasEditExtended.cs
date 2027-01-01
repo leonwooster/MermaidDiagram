@@ -175,7 +175,9 @@ namespace MermaidDiagramApp
             if (!_isCanvasEditEnabled) return "[]";
             try
             {
-                return MermaidExtendedCanvasEditService.SerializeCanvasMap(content, isMarkdown);
+                var extended = MermaidExtendedCanvasEditService.SerializeCanvasMap(content, isMarkdown);
+                // v2.0 (§6.2/§6.6): state family entries + flowchart subgraphs/membership (MainWindow.CanvasHybrid.cs)
+                return MergeHybridCanvasMap(extended, content, isMarkdown);
             }
             catch (Exception ex)
             {

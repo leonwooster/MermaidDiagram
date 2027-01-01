@@ -39,6 +39,56 @@
             </StackPanel>
         </ContentDialog>
 
+        <!-- v2.0 (§5.6) File > Export > Interactive Walkthrough (HTML) / PNG Sequence: MainWindow.Walkthrough.cs -->
+        <ContentDialog x:Name="WalkthroughExportDialog" AutomationProperties.Name="Export walkthrough"
+                       Title="Export Walkthrough"
+                       PrimaryButtonText="Export…"
+                       CloseButtonText="Close"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="WalkthroughExportDialog_PrimaryButtonClick"
+                       Closing="WalkthroughExportDialog_Closing">
+            <StackPanel Width="420" Spacing="12">
+                <RadioButtons x:Name="WalkthroughExportFormatRadio"
+                              Header="Format"
+                              SelectedIndex="0"
+                              AutomationProperties.Name="Walkthrough export format"
+                              SelectionChanged="WalkthroughExportFormatRadio_SelectionChanged">
+                    <x:String>Interactive HTML (one file, works offline)</x:String>
+                    <x:String>PNG sequence (one image per step)</x:String>
+                </RadioButtons>
+                <ComboBox x:Name="WalkthroughExportThemeComboBox"
+                          Header="Theme"
+                          MinWidth="200"
+                          SelectedIndex="0"
+                          AutomationProperties.Name="Walkthrough export theme">
+                    <x:String>Match preview</x:String>
+                    <x:String>Light</x:String>
+                    <x:String>Dark</x:String>
+                </ComboBox>
+                <CheckBox x:Name="WalkthroughExportIncludeNotesCheckBox"
+                          Content="Include speaker notes"
+                          IsChecked="True"
+                          AutomationProperties.Name="Include speaker notes"/>
+                <NumberBox x:Name="WalkthroughExportScaleNumberBox"
+                           Header="PNG scale"
+                           Value="2"
+                           Minimum="1"
+                           Maximum="4"
+                           SmallChange="1"
+                           SpinButtonPlacementMode="Compact"
+                           AutomationProperties.Name="PNG scale"/>
+                <ProgressBar x:Name="WalkthroughExportProgressBar"
+                             Minimum="0"
+                             Visibility="Collapsed"
+                             AutomationProperties.Name="Walkthrough export progress"/>
+                <TextBlock x:Name="WalkthroughExportStatusText"
+                           TextWrapping="Wrap"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </ContentDialog>
+
         <ContentDialog x:Name="RestartDialog"
                        Title="Update Complete"
                        Content="Mermaid.js has been updated. Do you want to restart the application now for the changes to take effect?"
@@ -570,6 +620,20 @@
                 <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
             </ContentDialog.Resources>
             <StackPanel Width="560" Spacing="12">
+                <!-- v2.0 (MainWindow.CodeImport.cs): scan a folder or import a single file (.sln/.csproj/OpenAPI/source) -->
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <RadioButton x:Name="GenerateSourceFolderRadio"
+                                 GroupName="GenerateSourceKind"
+                                 Content="Folder"
+                                 IsChecked="True"
+                                 AutomationProperties.Name="Scan a folder"
+                                 Checked="GenerateSourceKind_Checked"/>
+                    <RadioButton x:Name="GenerateSourceFileRadio"
+                                 GroupName="GenerateSourceKind"
+                                 Content="Single file"
+                                 AutomationProperties.Name="Import a single file"
+                                 Checked="GenerateSourceKind_Checked"/>
+                </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBox x:Name="GenerateFolderPathTextBox"
                              Header="Folder"
@@ -593,6 +657,9 @@
                     <ComboBoxItem Content="Class Diagram" Tag="ClassDiagram"/>
                     <ComboBoxItem Content="Dependency Graph" Tag="DependencyGraph"/>
                     <ComboBoxItem Content="Folder Architecture" Tag="FolderArchitecture"/>
+                    <ComboBoxItem Content="Project Dependencies" Tag="ProjectDependencies"/>
+                    <ComboBoxItem Content="API Sequence" Tag="ApiSequence"/>
+                    <ComboBoxItem Content="API Endpoints" Tag="ApiEndpoints"/>
                 </ComboBox>
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <NumberBox x:Name="GenerateMaxDepthNumberBox"
@@ -623,6 +690,25 @@
                           IsEnabled="False"
                           AutomationProperties.Name="Add a CI drift marker"
                           ToolTipService.ToolTip="Inserts the diagram into the active Markdown file with a mermaid-drift marker, so --diff-pr can check it in CI. Needs a saved Markdown file."/>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <CheckBox x:Name="GenerateEmbedMetadataCheckBox"
+                              Content="Embed import metadata"
+                              IsChecked="True"
+                              AutomationProperties.Name="Embed import metadata"
+                              ToolTipService.ToolTip="Adds a %% mermaid-import: line so Tools &gt; Refresh Imported Diagram can regenerate it later"
+                              Click="GenerateEmbedMetadata_Click"/>
+                    <CheckBox x:Name="GenerateIncludeExternalCheckBox"
+                              Content="Include external packages"
+                              AutomationProperties.Name="Include external packages"
+                              ToolTipService.ToolTip="Dependency and project graphs: draw external packages and namespaces as nodes"
+                              Click="GenerateIncludeExternal_Click"/>
+                </StackPanel>
+                <TextBlock x:Name="GenerateDetectedInputsText"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           AutomationProperties.Name="Detected inputs"
+                           AutomationProperties.LiveSetting="Polite"/>
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button x:Name="GenerateScanButton" Content="Scan" Click="GenerateScan_Click"/>
                     <ProgressRing x:Name="GenerateProgressRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed"/>
@@ -1797,8 +1883,23 @@
                 <x:Double x:Key="ContentDialogMaxWidth">1080</x:Double>
                 <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
             </ContentDialog.Resources>
-            <Grid Width="1000" Height="600" RowDefinitions="Auto,Auto,*" ColumnDefinitions="340,*" ColumnSpacing="16" RowSpacing="8">
+            <Grid Width="1000" Height="600" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="340,*" ColumnSpacing="16" RowSpacing="8">
+                <!-- v2.0 §7.3 tabs (MainWindow.Marketplace.cs); the updates badge sits beside the bar -->
+                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="4">
+                    <SelectorBar x:Name="PluginManagerTabSelector"
+                                 AutomationProperties.Name="Plugin Manager sections"
+                                 SelectionChanged="PluginManagerTabSelector_SelectionChanged">
+                        <SelectorBarItem x:Name="PluginManagerInstalledTab" Text="Installed" Tag="installed" IsSelected="True" AutomationProperties.Name="Installed plugins tab"/>
+                        <SelectorBarItem x:Name="PluginManagerMarketplaceTab" Text="Marketplace" Tag="marketplace" AutomationProperties.Name="Plugin marketplace tab"/>
+                    </SelectorBar>
+                    <InfoBadge x:Name="MarketplaceUpdatesBadge"
+                               Value="0"
+                               Visibility="Collapsed"
+                               VerticalAlignment="Center"
+                               AutomationProperties.Name="Plugin updates available"/>
+                </StackPanel>
                 <InfoBar x:Name="PluginStoreEditionInfoBar"
+                         Grid.Row="1"
                          Grid.ColumnSpan="2"
                          IsOpen="False"
                          IsClosable="True"
@@ -1814,7 +1915,7 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
                 <InfoBar x:Name="PluginManagerInfoBar"
-                         Grid.Row="1"
+                         Grid.Row="2"
                          Grid.ColumnSpan="2"
                          IsOpen="False"
                          IsClosable="True"
@@ -1836,8 +1937,11 @@
                     </InfoBar.Content>
                 </InfoBar>
 
+                <!-- v2.0 §7.3: the v1.9 content (every x:Name unchanged), shown on the Installed tab -->
+                <Grid x:Name="PluginInstalledPane" Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="340,*" ColumnSpacing="16">
+
                 <!-- List pane -->
-                <Grid Grid.Row="2"
+                <Grid
                       RowDefinitions="Auto,Auto,*,Auto,Auto"
                       RowSpacing="8"
                       Padding="12"
@@ -2026,7 +2130,6 @@
 
                 <!-- Details pane -->
                 <ScrollViewer x:Name="PluginDetailsPanel"
-                              Grid.Row="2"
                               Grid.Column="1"
                               Padding="16"
                               CornerRadius="{ThemeResource OverlayCornerRadius}"
@@ -2327,7 +2430,6 @@
 
                 <!-- Install review panel: replaces the details pane while visible -->
                 <ScrollViewer x:Name="PluginInstallReviewPanel"
-                              Grid.Row="2"
                               Grid.Column="1"
                               Padding="16"
                               Visibility="Collapsed"
@@ -2432,6 +2534,190 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+                </Grid>
+
+                <!-- v2.0 §7.3 Marketplace pane (MainWindow.Marketplace.cs): fetched only when this tab opens or on Refresh -->
+                <Grid x:Name="PluginMarketplacePane"
+                      Grid.Row="3"
+                      Grid.ColumnSpan="2"
+                      Visibility="Collapsed"
+                      ColumnDefinitions="340,*"
+                      ColumnSpacing="16">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*"
+                          RowSpacing="8"
+                          Padding="12"
+                          CornerRadius="{ThemeResource OverlayCornerRadius}"
+                          Background="{ThemeResource LayerFillColorDefaultBrush}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <AutoSuggestBox x:Name="MarketplaceSearchBox"
+                                            PlaceholderText="Search the marketplace…"
+                                            QueryIcon="Find"
+                                            AutomationProperties.Name="Search the plugin marketplace"
+                                            TextChanged="MarketplaceSearchBox_TextChanged"/>
+                            <Button x:Name="MarketplaceRefreshButton"
+                                    Grid.Column="1"
+                                    ToolTipService.ToolTip="Refresh the catalog"
+                                    AutomationProperties.Name="Refresh the marketplace catalog"
+                                    Click="MarketplaceRefresh_Click">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                            </Button>
+                        </Grid>
+                        <ComboBox x:Name="MarketplaceCategoryComboBox"
+                                  Grid.Row="1"
+                                  HorizontalAlignment="Stretch"
+                                  SelectedIndex="0"
+                                  AutomationProperties.Name="Marketplace category"
+                                  SelectionChanged="MarketplaceCategory_SelectionChanged">
+                            <ComboBoxItem Content="All" Tag="all"/>
+                            <ComboBoxItem Content="Importers" Tag="importers"/>
+                            <ComboBoxItem Content="Exporters" Tag="exporters"/>
+                            <ComboBoxItem Content="Linters" Tag="linters"/>
+                            <ComboBoxItem Content="Themes" Tag="themes"/>
+                            <ComboBoxItem Content="Icon packs" Tag="iconPacks"/>
+                            <ComboBoxItem Content="Commands" Tag="commands"/>
+                            <ComboBoxItem Content="Overlays" Tag="overlays"/>
+                        </ComboBox>
+                        <TextBlock x:Name="MarketplaceSourceText"
+                                   Grid.Row="2"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <ListView x:Name="MarketplaceListView"
+                                  Grid.Row="3"
+                                  SelectionMode="Single"
+                                  AutomationProperties.Name="Marketplace plugins"
+                                  SelectionChanged="MarketplaceListView_SelectionChanged">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:MarketplaceListItem">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,6" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                        <Border Width="36"
+                                                Height="36"
+                                                VerticalAlignment="Top"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                            <TextBlock Text="{x:Bind Monogram}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{x:Bind Publisher}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{x:Bind VersionText}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <Border Padding="6,1"
+                                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                    <TextBlock Text="{x:Bind StateLabel}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <TextBlock x:Name="MarketplaceEmptyStateText"
+                                   Grid.Row="3"
+                                   Visibility="Collapsed"
+                                   TextWrapping="Wrap"
+                                   Margin="4,12"
+                                   Text="No plugins match."
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    </Grid>
+
+                    <ScrollViewer x:Name="MarketplaceDetailsPanel"
+                                  Grid.Column="1"
+                                  Padding="16"
+                                  CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                  Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  AutomationProperties.Name="Marketplace plugin details">
+                        <StackPanel Spacing="12" Padding="0,0,12,0">
+                            <InfoBar x:Name="MarketplaceStoreNoticeInfoBar"
+                                     IsOpen="False"
+                                     IsClosable="True"
+                                     Severity="Informational"
+                                     Title="Store edition"
+                                     Message="The Microsoft Store edition doesn't download plugins. Use Get plugin… to open the plugin's page, then install the .zip with Install ▸ From .zip file…"
+                                     AutomationProperties.Name="Marketplace installs in the Microsoft Store edition"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock x:Name="MarketplaceDetailsTitleText"
+                                           Text="Select a plugin to see its details."
+                                           Style="{ThemeResource SubtitleTextBlockStyle}"
+                                           TextWrapping="Wrap"/>
+                                <Border x:Name="MarketplaceVerifiedBadge"
+                                        Visibility="Collapsed"
+                                        VerticalAlignment="Center"
+                                        Padding="8,2"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                        AutomationProperties.Name="Verified publisher">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                        <TextBlock Text="Verified" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="MarketplaceDetailsPublisherText"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock x:Name="MarketplaceDetailsDescriptionText" TextWrapping="Wrap"/>
+                            <TextBlock Text="Permissions" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <ItemsControl x:Name="MarketplacePermissionsList" IsTabStop="False" AutomationProperties.Name="Permissions the plugin declares">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:PluginPermissionItem">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{x:Bind Description}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="MarketplaceInstallButton"
+                                        Content="Install"
+                                        IsEnabled="False"
+                                        Style="{ThemeResource AccentButtonStyle}"
+                                        AutomationProperties.Name="Install the selected marketplace plugin"
+                                        Click="MarketplaceInstall_Click"/>
+                                <Button x:Name="MarketplaceUpdateButton"
+                                        Content="Update"
+                                        Visibility="Collapsed"
+                                        Style="{ThemeResource AccentButtonStyle}"
+                                        AutomationProperties.Name="Update the selected plugin"
+                                        Click="MarketplaceUpdate_Click"/>
+                                <HyperlinkButton x:Name="MarketplaceHomepageButton"
+                                                 Content="Homepage"
+                                                 IsEnabled="False"
+                                                 AutomationProperties.Name="Open the plugin homepage"
+                                                 Click="MarketplaceHomepage_Click"/>
+                            </StackPanel>
+                            <ProgressBar x:Name="MarketplaceInstallProgressBar"
+                                         Visibility="Collapsed"
+                                         Minimum="0"
+                                         Maximum="1"
+                                         AutomationProperties.Name="Download progress"/>
+                            <TextBlock x:Name="MarketplaceStatusText"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </ContentDialog>
         <!-- /V190-U1 -->
@@ -2718,6 +3004,9 @@
                         <FontIcon Glyph="&#xE8A1;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v2.0 (§5.6): interactive walkthrough exports (MainWindow.Walkthrough.cs) -->
+                <MenuFlyoutItem x:Name="ExportWalkthroughHtmlMenuItem" Text="Export Interactive Walkthrough (HTML)…" AutomationProperties.Name="Export interactive walkthrough as HTML" Click="ExportWalkthroughHtml_Click"/>
+                <MenuFlyoutItem x:Name="ExportWalkthroughPngMenuItem" Text="Export Walkthrough as PNG Sequence…" AutomationProperties.Name="Export walkthrough as PNG sequence" Click="ExportWalkthroughPng_Click"/>
                 <!-- The Markdown with diagrams as images + an assets folder (zip or folder): MainWindow.PortablePack.cs -->
                 <MenuFlyoutItem x:Name="ExportPortablePackMenuItem" Text="Export Portable Markdown Pack…" Click="ExportPortablePack_Click">
                     <MenuFlyoutItem.Icon>
@@ -3041,6 +3330,12 @@
                                 Text="Present from Current Slide"
                                 KeyboardAcceleratorTextOverride="Shift+F5"
                                 Click="PresentFromCurrentSlide_Click"/>
+                <!-- v2.0 (§5.5): animated walkthrough of the diagram at the caret (MainWindow.Walkthrough.cs) -->
+                <MenuFlyoutItem x:Name="StartWalkthroughMenuItem"
+                                Text="Start Walkthrough"
+                                KeyboardAcceleratorTextOverride="Alt+F5"
+                                AutomationProperties.Name="Start walkthrough of the diagram at the caret"
+                                Click="StartWalkthrough_Click"/>
                 <!-- Pan / zoom view of the diagram most in view (enabled while the preview shows one) -->
                 <MenuFlyoutItem x:Name="ExpandDiagramLightboxMenuItem"
                                 Text="Expand Diagram Lightbox"
@@ -3162,6 +3457,27 @@
                         <FontIcon Glyph="&#xE8B7;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v2.0 (MainWindow.CodeImport.cs): regenerate the diagram at the caret from its %% mermaid-import: metadata -->
+                <MenuFlyoutItem x:Name="RefreshImportedDiagramMenuItem"
+                                Text="Refresh Imported Diagram"
+                                AutomationProperties.Name="Refresh Imported Diagram"
+                                Click="RefreshImportedDiagram_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE72C;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="GenerateWalkthroughStepsMenuItem" Text="Generate Walkthrough Steps" AutomationProperties.Name="Generate walkthrough steps into the diagram source" Click="GenerateWalkthroughSteps_Click"/>
+                <!-- v2.0 (MainWindow.AiStreaming.cs): AI Copilot actions; Tag = the Command Palette id -->
+                <MenuFlyoutSubItem x:Name="AiActionsMenuSubItem" Text="AI Actions" AutomationProperties.Name="AI Actions">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE99A;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <MenuFlyoutItem x:Name="AiGenerateMenuItem" Text="Generate Diagram from Description" Tag="Ai.Generate" AutomationProperties.Name="AI: Generate diagram from description" Click="AiAction_Click"/>
+                    <MenuFlyoutItem x:Name="AiFixErrorMenuItem" Text="Fix Current Syntax Error" Tag="Ai.FixError" AutomationProperties.Name="AI: Fix current syntax error" Click="AiAction_Click"/>
+                    <MenuFlyoutItem x:Name="AiExplainMenuItem" Text="Explain This Diagram" Tag="Ai.Explain" AutomationProperties.Name="AI: Explain this diagram" Click="AiAction_Click"/>
+                    <MenuFlyoutItem x:Name="AiRefactorMenuItem" Text="Refactor Diagram…" Tag="Ai.Refactor" AutomationProperties.Name="AI: Refactor diagram" Click="AiAction_Click"/>
+                    <MenuFlyoutItem x:Name="AiCleanLayoutMenuItem" Text="Clean Up Layout" Tag="Ai.CleanLayout" AutomationProperties.Name="AI: Clean up layout" Click="AiAction_Click"/>
+                </MenuFlyoutSubItem>
                 <MenuFlyoutItem x:Name="GitDiagramHistoryMenuItem"
                                 Text="Git Diagram Diff &amp; Timeline"
                                 KeyboardAcceleratorTextOverride="Ctrl+Shift+G"
@@ -3293,6 +3609,8 @@
                                 <FontIcon Glyph="&#xE8A1;"/>
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="ToolbarExportWalkthroughHtmlMenuItem" Text="Interactive Walkthrough (HTML)…" AutomationProperties.Name="Export interactive walkthrough as HTML" Click="ExportWalkthroughHtml_Click"/>
+                        <MenuFlyoutItem x:Name="ToolbarExportWalkthroughPngMenuItem" Text="Walkthrough PNG Sequence…" AutomationProperties.Name="Export walkthrough as PNG sequence" Click="ExportWalkthroughPng_Click"/>
                         <MenuFlyoutItem x:Name="ToolbarExportPackMenuItem" Text="Portable Markdown Pack…" Click="ExportPortablePack_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xF012;"/>
@@ -3897,6 +4215,28 @@
                                 Click="ExternalChangeCompare_Click"/>
                     </StackPanel>
                 </InfoBar.Content>
+            </InfoBar>
+
+            <!-- v2.0 (MainWindow.CodeImport.cs): the imported diagram at the caret is out of date (its source files
+                 changed since the %% mermaid-import: inputs hash). Never auto-applies; hidden while ExternalChangeInfoBar shows -->
+            <InfoBar x:Name="ImportRefreshInfoBar"
+                     Grid.Row="0"
+                     Grid.ColumnSpan="2"
+                     Margin="12,6,12,0"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Informational"
+                     Title="Imported diagram is out of date"
+                     Message="Its source files changed since it was generated."
+                     AutomationProperties.Name="Imported diagram is out of date"
+                     AutomationProperties.LiveSetting="Polite"
+                     Closed="ImportRefreshInfoBar_Closed">
+                <InfoBar.ActionButton>
+                    <Button x:Name="ImportRefreshInfoBarButton"
+                            Content="Refresh"
+                            AutomationProperties.Name="Refresh the imported diagram"
+                            Click="ImportRefreshInfoBarButton_Click"/>
+                </InfoBar.ActionButton>
             </InfoBar>
 
             <!-- Left sidebar: a compact Files | Search | Diagrams | Outline switcher sharing one collapsible
@@ -4866,6 +5206,12 @@
                                             Content="Delete node"
                                             AutomationProperties.Name="Delete this node and its edges"
                                             Click="InspectorDeleteNode_Click"/>
+                                    <!-- v2.0 (§6.8): move the flowchart node into a subgraph or to the top level -->
+                                    <DropDownButton x:Name="InspectorMoveToSubgraphDropDown" Content="Move to" AutomationProperties.Name="Move this node to a subgraph">
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout x:Name="InspectorMoveToSubgraphFlyout" Placement="Bottom" Opening="InspectorMoveToSubgraphFlyout_Opening"/>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
                                 </StackPanel>
                                 <!-- v1.8 (C19): sub-diagram and style actions, separate from the flowchart-only quick actions -->
                                 <StackPanel x:Name="InspectorV180ActionsPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.Name="Sub-diagram and style actions">
@@ -5585,10 +5931,12 @@
                                                               MaxColumns="2"
                                                               AutomationProperties.Name="Provider"
                                                               SelectionChanged="AiSettingsProviderRadio_SelectionChanged">
-                                                    <x:String>OpenAI</x:String>
-                                                    <x:String>Anthropic</x:String>
-                                                    <x:String>Gemini</x:String>
-                                                    <x:String>Ollama (local)</x:String>
+                                                    <RadioButton Content="OpenAI" Tag="OpenAI" AutomationProperties.Name="OpenAI"/>
+                                                    <RadioButton Content="Anthropic" Tag="Anthropic" AutomationProperties.Name="Anthropic"/>
+                                                    <RadioButton Content="Gemini" Tag="Gemini" AutomationProperties.Name="Gemini"/>
+                                                    <RadioButton Content="Ollama (local)" Tag="Ollama" AutomationProperties.Name="Ollama (local)"/>
+                                                    <RadioButton Content="LM Studio (local)" Tag="LmStudio" AutomationProperties.Name="LM Studio (local)"/>
+                                                    <RadioButton Content="Offline (built-in rules)" Tag="Offline" AutomationProperties.Name="Offline (built-in rules)"/>
                                                 </RadioButtons>
                                                 <StackPanel Spacing="4">
                                                     <TextBox x:Name="AiEndpointTextBox"
@@ -5665,6 +6013,11 @@
                                                               Header="Show 'Fix with AI' on diagram errors"
                                                               AutomationProperties.Name="Show Fix with AI on diagram errors"
                                                               Toggled="AiShowFixButtonToggle_Toggled"/>
+                                                <!-- v2.0: live streaming (AiCopilot.StreamResponses, default on; MainWindow.AiStreaming.cs) -->
+                                                <ToggleSwitch x:Name="AiStreamToggle"
+                                                              Header="Stream responses"
+                                                              AutomationProperties.Name="Stream responses"
+                                                              Toggled="AiStreamToggle_Toggled"/>
                                             </StackPanel>
                                         </ScrollViewer>
                                     </Flyout>
@@ -5685,10 +6038,12 @@
                                           MinWidth="120"
                                           AutomationProperties.Name="AI provider"
                                           SelectionChanged="AiProviderComboBox_SelectionChanged">
-                                    <x:String>OpenAI</x:String>
-                                    <x:String>Anthropic</x:String>
-                                    <x:String>Gemini</x:String>
-                                    <x:String>Ollama (local)</x:String>
+                                    <ComboBoxItem Content="OpenAI" Tag="OpenAI"/>
+                                    <ComboBoxItem Content="Anthropic" Tag="Anthropic"/>
+                                    <ComboBoxItem Content="Gemini" Tag="Gemini"/>
+                                    <ComboBoxItem Content="Ollama (local)" Tag="Ollama"/>
+                                    <ComboBoxItem Content="LM Studio (local)" Tag="LmStudio"/>
+                                    <ComboBoxItem Content="Offline (built-in rules)" Tag="Offline"/>
                                 </ComboBox>
                                 <ComboBox x:Name="AiModelComboBox"
                                           Grid.Column="1"
@@ -5737,6 +6092,20 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        Visibility="Collapsed"
                                        AutomationProperties.Name="Runs locally on this PC"/>
+                            <TextBlock x:Name="AiLocalServerHintText"
+                                       Text="Start the LM Studio local server (Developer tab)"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       AutomationProperties.Name="Start the LM Studio local server (Developer tab)"/>
+                            <TextBlock x:Name="AiOfflineNoteText"
+                                       Text="Offline mode uses built-in rules; no data leaves this PC."
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       AutomationProperties.Name="Offline mode uses built-in rules; no data leaves this PC."/>
                         </StackPanel>
 
                         <!-- 3. Modes -->
@@ -5774,6 +6143,18 @@
                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                                            AutomationProperties.Name="Mermaid error to fix"/>
                             </Border>
+                            <ComboBox x:Name="AiRefactorPresetComboBox"
+                                      Header="Preset"
+                                      MinWidth="200"
+                                      Visibility="Collapsed"
+                                      AutomationProperties.Name="Refactor preset"
+                                      SelectionChanged="AiRefactorPresetComboBox_SelectionChanged">
+                                <ComboBoxItem Content="Free-form" Tag="Free"/>
+                                <ComboBoxItem Content="Clean up layout" Tag="CleanLayout"/>
+                                <ComboBoxItem Content="Left to right" Tag="LeftToRight"/>
+                                <ComboBoxItem Content="Group into subgraphs" Tag="GroupSubgraphs"/>
+                                <ComboBoxItem Content="Readable ids" Tag="ReadableIds"/>
+                            </ComboBox>
                             <TextBox x:Name="AiPromptTextBox"
                                      AcceptsReturn="True"
                                      TextWrapping="Wrap"
@@ -5834,6 +6215,12 @@
                         <Grid Grid.Row="7" RowDefinitions="Auto,*" RowSpacing="6">
                             <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
                                 <StackPanel Spacing="6">
+                                    <TextBlock x:Name="AiUsageStatsText"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Visibility="Collapsed"
+                                               AutomationProperties.LiveSetting="Polite"
+                                               AutomationProperties.Name="Response size and time"/>
                                     <InfoBar x:Name="AiStatusInfoBar"
                                              IsOpen="False"
                                              IsClosable="True"
@@ -5885,29 +6272,144 @@
                                                    AutomationProperties.Name="AI explanation"/>
                                 </StackPanel>
                             </ScrollViewer>
-                            <Border Grid.Row="1"
-                                    x:Name="AiDiffBorder"
-                                    Visibility="Collapsed"
-                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="4">
-                                <ListView x:Name="AiDiffList"
-                                          SelectionMode="None"
-                                          IsItemClickEnabled="False"
-                                          Padding="0,4"
-                                          ItemTemplateSelector="{StaticResource AiDiffLineTemplateSelector}"
-                                          AutomationProperties.Name="Proposed changes">
-                                    <ListView.ItemContainerStyle>
-                                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                            <Setter Property="MinHeight" Value="0"/>
-                                            <Setter Property="Padding" Value="0"/>
-                                            <Setter Property="Margin" Value="0"/>
-                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                        </Style>
-                                    </ListView.ItemContainerStyle>
-                                </ListView>
-                            </Border>
+                            <!-- v2.0 (MainWindow.AiStreaming.cs): live stream preview while a response arrives; after it, the
+                                 unified or side-by-side view (AiCopilot.DiffView) and per-hunk checkboxes ("Apply selected") -->
+                            <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                                <SelectorBar x:Name="AiDiffViewSelector"
+                                             Visibility="Collapsed"
+                                             AutomationProperties.Name="Diff view"
+                                             SelectionChanged="AiDiffViewSelector_SelectionChanged">
+                                    <SelectorBarItem x:Name="AiDiffUnifiedItem" Text="Unified" IsSelected="True" AutomationProperties.Name="Unified diff"/>
+                                    <SelectorBarItem x:Name="AiDiffSideBySideItem" Text="Side by side" AutomationProperties.Name="Side by side diff"/>
+                                </SelectorBar>
+                                <Border x:Name="AiStreamPreviewBorder"
+                                        Grid.Row="1"
+                                        Visibility="Collapsed"
+                                        Padding="8,6"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <ScrollViewer x:Name="AiStreamPreviewScrollViewer" VerticalScrollBarVisibility="Auto">
+                                        <TextBlock x:Name="AiStreamPreviewText"
+                                                   FontFamily="Cascadia Mono, Consolas"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   IsTextSelectionEnabled="True"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   AutomationProperties.Name="Response so far"
+                                                   AutomationProperties.LiveSetting="Off"/>
+                                    </ScrollViewer>
+                                </Border>
+                                <Border Grid.Row="1"
+                                        x:Name="AiDiffBorder"
+                                        Visibility="Collapsed"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <ListView x:Name="AiDiffList"
+                                              SelectionMode="None"
+                                              IsItemClickEnabled="False"
+                                              Padding="0,4"
+                                              ItemTemplateSelector="{StaticResource AiDiffLineTemplateSelector}"
+                                              AutomationProperties.Name="Proposed changes">
+                                        <ListView.ItemContainerStyle>
+                                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                                <Setter Property="MinHeight" Value="0"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="Margin" Value="0"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                    </ListView>
+                                </Border>
+                                <Border x:Name="AiInlineSideBySideBorder"
+                                        Grid.Row="1"
+                                        Visibility="Collapsed"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <ListView x:Name="AiInlineSideBySideList"
+                                              SelectionMode="None"
+                                              IsItemClickEnabled="False"
+                                              Padding="0,4"
+                                              AutomationProperties.Name="Current and proposed lines side by side">
+                                        <ListView.ItemContainerStyle>
+                                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                                <Setter Property="MinHeight" Value="0"/>
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="Margin" Value="0"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            </Style>
+                                        </ListView.ItemContainerStyle>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:AiSideBySideRowItem">
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                    <Border Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" Visibility="{x:Bind LeftChangedVisibility}"/>
+                                                    <Border Grid.Column="1" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" Visibility="{x:Bind RightChangedVisibility}"/>
+                                                    <TextBlock Padding="4,0"
+                                                               Text="{x:Bind LeftText}"
+                                                               FontFamily="Cascadia Mono, Consolas"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                                    <TextBlock Grid.Column="1"
+                                                               Padding="4,0"
+                                                               Text="{x:Bind RightText}"
+                                                               FontFamily="Cascadia Mono, Consolas"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </Border>
+                                <Border x:Name="AiHunkBorder"
+                                        Grid.Row="2"
+                                        Visibility="Collapsed"
+                                        MaxHeight="180"
+                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <ListView x:Name="AiHunkList"
+                                              SelectionMode="None"
+                                              IsItemClickEnabled="False"
+                                              Padding="0,4"
+                                              AutomationProperties.Name="Changes to apply">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:AiDiffHunkItem">
+                                                <StackPanel Spacing="2" Padding="0,2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                    <CheckBox IsChecked="{x:Bind IsAccepted, Mode=TwoWay}"
+                                                              AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock Text="{x:Bind HeaderText}" FontWeight="SemiBold"/>
+                                                            <TextBlock Text="{x:Bind CountsText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                    <TextBlock Text="{x:Bind RemovedText}"
+                                                               FontFamily="Cascadia Mono, Consolas"
+                                                               FontSize="11"
+                                                               MaxLines="4"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                                    <TextBlock Text="{x:Bind AddedText}"
+                                                               FontFamily="Cascadia Mono, Consolas"
+                                                               FontSize="11"
+                                                               MaxLines="4"
+                                                               TextWrapping="NoWrap"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </Border>
+                            </Grid>
                         </Grid>
 
                         <!-- 9. Action bar -->
@@ -5924,6 +6426,13 @@
                                         IsEnabled="False"
                                         AutomationProperties.Name="Insert in new tab"
                                         Click="AiInsertNewTab_Click"/>
+                                <Button x:Name="AiApplySelectedHunksButton"
+                                        Content="Apply selected"
+                                        IsEnabled="False"
+                                        Visibility="Collapsed"
+                                        ToolTipService.ToolTip="Apply only the checked changes (one undo step)"
+                                        AutomationProperties.Name="Apply selected changes"
+                                        Click="AiApplySelectedHunks_Click"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Button x:Name="AiSideBySideButton"

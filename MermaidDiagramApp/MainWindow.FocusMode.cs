@@ -133,6 +133,7 @@ namespace MermaidDiagramApp
         {
             // Presentation Mode runs on top of Focus Mode: its slides close with it
             StopPresentationForFocusModeExit();
+            StopWalkthroughForFocusModeExit(); // v2.0
 
             var prior = _focusMode.Exit();
             if (prior == null) return;

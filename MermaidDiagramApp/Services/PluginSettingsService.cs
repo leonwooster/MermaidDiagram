@@ -23,6 +23,9 @@ public sealed class PluginSettingsService
     public const string DrawioLastExportFormatKey = "Drawio.LastExportFormat";
     public const string DrawioImportAllPagesKey = "Drawio.ImportAllPages";
 
+    /// <summary>v2.0 §9.1: the Plugin Manager tab last shown (<c>installed|marketplace</c>).</summary>
+    public const string MarketplaceLastTabKey = "Marketplace.LastTab";
+
     public const int MaxRecentCommands = 8;
     public const int MaxCommandIdLength = 200;
     public const int MaxPathLength = 1024;
@@ -32,6 +35,9 @@ public sealed class PluginSettingsService
 
     public const string DefaultManagerFilter = "all";
     public const string DefaultDrawioExportFormat = "drawio";
+
+    public static IReadOnlyList<string> ManagerTabs { get; } = new[] { "installed", "marketplace" };
+    public const string DefaultManagerTab = "installed";
 
     private readonly IKeyValueStore? _store;
 
@@ -140,6 +146,14 @@ public sealed class PluginSettingsService
     public bool LoadDrawioImportAllPages() => Read(DrawioImportAllPagesKey) is bool b && b;
 
     public void SaveDrawioImportAllPages(bool value) => Write(DrawioImportAllPagesKey, value);
+
+    public string LoadMarketplaceLastTab() =>
+        Read(MarketplaceLastTabKey) is string s && ManagerTabs.Contains(s.Trim(), StringComparer.Ordinal) ? s.Trim() : DefaultManagerTab;
+
+    public void SaveMarketplaceLastTab(string? tab)
+    {
+        if (tab != null && ManagerTabs.Contains(tab, StringComparer.Ordinal)) Write(MarketplaceLastTabKey, tab);
+    }
 
     private object? Read(string key)
     {

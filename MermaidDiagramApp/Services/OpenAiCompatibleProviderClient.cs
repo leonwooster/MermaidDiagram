@@ -21,18 +21,38 @@ namespace MermaidDiagramApp.Services
         {
         }
 
-        public override AiProviderKind Kind => AiProviderKind.OpenAI;
+        /// <summary>
+        /// OpenAI for every config except an <see cref="AiProviderKind.LmStudio"/> one (the same wire
+        /// format, keyless and with LM Studio's endpoint rules and display name).
+        /// </summary>
+        public override AiProviderKind Kind => Config.Kind == AiProviderKind.LmStudio ? AiProviderKind.LmStudio : AiProviderKind.OpenAI;
+
+        /// <summary>False (LM Studio) never sends an <c>Authorization</c> header, even with a key. Default true.</summary>
+        internal bool SendAuthorization { get; init; } = true;
 
         protected override string ModelsPath => "/models";
 
         protected override void AddAuthHeaders(HttpRequestMessage message)
         {
-            if (ApiKey != null) message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + ApiKey);
+            if (SendAuthorization && ApiKey != null) message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + ApiKey);
         }
 
-        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        protected override HttpRequestMessage CreateCompletionRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens) =>
+            CreateRequest(HttpMethod.Post, "/chat/completions", BuildBody(request, model, temperature, maxOutputTokens));
+
+        /// <summary>The same body with <c>"stream": true</c> (SSE, ends with <c>data: [DONE]</c>).</summary>
+        protected override HttpRequestMessage? CreateStreamingRequest(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
         {
-            var body = new JsonObject
+            var body = BuildBody(request, model, temperature, maxOutputTokens);
+            body["stream"] = true;
+            return CreateRequest(HttpMethod.Post, "/chat/completions", body);
+        }
+
+        internal override IAiStreamDecoder CreateStreamDecoder() => new OpenAiStreamDecoder(DisplayName);
+
+        private static JsonObject BuildBody(AiCompletionRequest request, string model, double temperature, int maxOutputTokens)
+        {
+            return new JsonObject
             {
                 ["model"] = model,
                 ["messages"] = new JsonArray
@@ -43,7 +63,6 @@ namespace MermaidDiagramApp.Services
                 ["temperature"] = temperature,
                 ["max_tokens"] = maxOutputTokens,
             };
-            return CreateRequest(HttpMethod.Post, "/chat/completions", body);
         }
 
         protected override AiCompletionResponse ParseCompletion(JsonElement root, string model)

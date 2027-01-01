@@ -223,7 +223,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private async Task DrillIntoAsync(string fullPath, int? targetDiagramIndex, string? title, string? sourceNodeId, int sourceDiagramIndex, bool pageAnimated = false)
         {
-            if (_presentation.IsActive || _isClosed || _isDrilling) return;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed || _isDrilling) return;
             var parentTab = _tabService.ActiveTab;
             if (parentTab == null || string.IsNullOrEmpty(fullPath)) return;
 
@@ -301,7 +301,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private async Task DrillNavigateAsync(DrillAction action, int? index = null)
         {
-            if (_presentation.IsActive || _isClosed || _isDrilling) return;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed || _isDrilling) return;
             var activeTab = _tabService.ActiveTab;
             if (activeTab == null) return;
 
@@ -605,7 +605,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private async Task ShowCreateSubDiagramDialogAsync(int diagramIndex, string nodeId)
         {
-            if (_presentation.IsActive || _isClosed || IsContentDialogOpen()) return;
+            if (_presentation.IsActive || _walkthrough.IsActive || _isClosed || IsContentDialogOpen()) return;
             try
             {
                 var text = GetEditorText();

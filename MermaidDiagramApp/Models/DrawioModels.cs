@@ -263,7 +263,7 @@ public sealed class DrawioExportOptions
     /// <summary>The renderer's SVG for <c>.drawio.svg</c> (sanitized by the caller/SVG writer).</summary>
     public string? Svg { get; set; }
 
-    public string AppVersion { get; set; } = "1.9.0";
+    public string AppVersion { get; set; } = "2.0.0";
 }
 
 /// <summary>Result of Mermaid → draw.io. On failure <see cref="Error"/> is a user message and <see cref="Content"/> is empty.</summary>

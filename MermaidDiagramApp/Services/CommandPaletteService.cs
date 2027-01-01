@@ -22,7 +22,11 @@ public sealed record PaletteCommand(string Id, string Title, string Category, st
 public sealed record PaletteMatch(PaletteCommand Command, int Score, bool IsEnabled, string? DisabledReason, bool IsRecent);
 
 /// <summary>A curated built-in palette entry (spec §2.3); <c>MainWindow.CommandPalette.cs</c> maps ids to click handlers.</summary>
-public sealed record BuiltInPaletteEntry(string Id, string Title, string Category, bool StandaloneOnly = false);
+public sealed record BuiltInPaletteEntry(string Id, string Title, string Category, bool StandaloneOnly = false)
+{
+    /// <summary>v2.0: reason shown when the window's availability check returns false (null = the default reason).</summary>
+    public string? UnavailableReason { get; init; }
+}
 
 /// <summary>
 /// Pure Command Palette model (spec §4.4, C2): built-ins registered by the window, plugin commands from the registry,
@@ -239,6 +243,7 @@ public sealed class CommandPaletteService
         new BuiltInPaletteEntry("View.DrillBack", "Drill Back", "View"),
         new BuiltInPaletteEntry("View.DrillForward", "Drill Forward", "View"),
         new BuiltInPaletteEntry("View.DrillUp", "Drill Up", "View"),
+        new BuiltInPaletteEntry("View.StartWalkthrough", "Start walkthrough", "View"),
 
         // Menu-only commands
         new BuiltInPaletteEntry("File.New.Class", "New Class Diagram", "File"),
@@ -276,6 +281,18 @@ public sealed class CommandPaletteService
         new BuiltInPaletteEntry("Plugins.InstallFromFolder", "Install Plugin from Folder…", "Plugins"),
         new BuiltInPaletteEntry("Plugins.InstallFromZip", "Install Plugin from .zip…", "Plugins"),
         new BuiltInPaletteEntry("Plugins.ReloadAll", "Reload All Plugins", "Plugins"),
+
+        // v2.0 (spec §2.3)
+        new BuiltInPaletteEntry("Ai.Generate", "AI: Generate diagram from description", "AI"),
+        new BuiltInPaletteEntry("Ai.FixError", "AI: Fix current syntax error", "AI") { UnavailableReason = "No syntax error in the current diagram" },
+        new BuiltInPaletteEntry("Ai.Explain", "AI: Explain this diagram", "AI"),
+        new BuiltInPaletteEntry("Ai.Refactor", "AI: Refactor diagram…", "AI"),
+        new BuiltInPaletteEntry("Ai.CleanLayout", "AI: Clean up layout", "AI"),
+        new BuiltInPaletteEntry("Tools.RefreshImportedDiagram", "Refresh imported diagram", "Tools") { UnavailableReason = "The diagram at the caret has no import metadata" },
+        new BuiltInPaletteEntry("Tools.GenerateWalkthroughSteps", "Generate walkthrough steps", "Tools"),
+        new BuiltInPaletteEntry("File.ExportWalkthroughHtml", "Export walkthrough (HTML)", "File"),
+        new BuiltInPaletteEntry("File.ExportWalkthroughPng", "Export walkthrough (PNG sequence)", "File"),
+        new BuiltInPaletteEntry("Plugins.Marketplace", "Browse plugin marketplace", "Plugins"),
     };
 
     /// <summary>
@@ -287,7 +304,7 @@ public sealed class CommandPaletteService
         foreach (var entry in BuiltInCatalog)
         {
             if (entry.StandaloneOnly && isPackaged) continue;
-            list.Add(new PaletteCommand(entry.Id, entry.Title, entry.Category, ShortcutCatalog.FindWindowShortcut(ShortcutAliases.TryGetValue(entry.Id, out var alias) ? alias : entry.Id)?.Gesture, availability?.Invoke(entry.Id)));
+            list.Add(new PaletteCommand(entry.Id, entry.Title, entry.Category, ShortcutCatalog.FindWindowShortcut(ShortcutAliases.TryGetValue(entry.Id, out var alias) ? alias : entry.Id)?.Gesture, availability?.Invoke(entry.Id), entry.UnavailableReason));
         }
         return list;
     }

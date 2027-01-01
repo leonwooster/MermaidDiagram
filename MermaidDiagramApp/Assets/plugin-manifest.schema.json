@@ -22,7 +22,7 @@
     "maxAppVersion": { "type": "string" },
     "permissions": {
       "type": "array", "maxItems": 16, "uniqueItems": true,
-      "items": { "enum": ["document.read", "document.write", "files.import", "files.export", "clipboard.write", "ui.notify", "ui.overlay", "ui.theme", "ui.iconPack", "storage", "host.drawio", "fs.workspace.read", "fs.workspace.write", "network.mediated", "secrets"] }
+      "items": { "enum": ["document.read", "document.write", "files.import", "files.export", "clipboard.write", "ui.notify", "ui.overlay", "ui.theme", "ui.iconPack", "storage", "host.drawio", "fs.workspace.read", "fs.workspace.write", "network.mediated", "secrets", "host.plantuml"] }
     },
     "sidecar": {
       "type": "object",

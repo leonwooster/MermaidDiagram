@@ -14,6 +14,7 @@ How Mermaid Diagram is built, tested and submitted to the Microsoft Store from v
 | Mermaid.js runtime updates | Optional download into `Data\Mermaid` | Off: new Mermaid versions ship with Store updates (Store policy 10.2.2) |
 | Web (Tier 1) plugins | Yes | Yes (sandboxed web content) |
 | Native (Tier 2, sidecar) plugins | Yes | No: listed as "Blocked (Store edition)", installs refused (Store policy 10.2.3) |
+| Plugin Marketplace (v2.0) | Browse, install and update (download + SHA-256 check + permission review) | Browse only: **Install** becomes **Get plugin…**, which opens the plugin's https home page; the user installs the `.zip` with Install ▸ From ZIP. No plugin code is downloaded by the app (Store policy 10.2.2, `DistributionPolicy.AllowsMarketplaceInstall`) |
 | About dialog | "Standalone edition" | "Microsoft Store edition" |
 
 Every packaged install gets the Store policy (`DistributionPolicy`), whether it came from the Store or was sideloaded.
@@ -26,7 +27,8 @@ Every packaged install gets the Store policy (`DistributionPolicy`), whether it 
 | Secrets (`ai-secrets.dat`, `publish-secrets.dat`, `plugin-secrets.dat`, DPAPI) | `Data\` | `LocalState\` |
 | Logs | `Data\Logs\` | `LocalState\Logs\` |
 | Plugins (`plugins\`, `plugin-data\`, `plugins-state.json`) | `Data\` | `LocalState\` |
-| Bundled plugins (read-only) | `<exe folder>\bundled-plugins\` | `<install folder>\bundled-plugins\` (WindowsApps, read-only) |
+| Bundled plugins (read-only: `drawio-interop`, `plantuml-interop`, `cloud-icons`) | `<exe folder>\bundled-plugins\` | `<install folder>\bundled-plugins\` (WindowsApps, read-only) |
+| Marketplace cache (`marketplace-cache.json`) | `Data\` | `LocalState\` |
 | WebView2 user data | `<exe>.WebView2` next to the exe (unchanged), or `Data\WebView2` in the read-only fallback | `LocalState\EBWebView\` |
 | Temporary files (export, draw.io bridge) | `%TEMP%\MermaidDiagramApp\` | `%LocalAppData%\Packages\<PFN>\TempState\` |
 | Downloaded Mermaid.js | `Data\Mermaid\` | never written or read |

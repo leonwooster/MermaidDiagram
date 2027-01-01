@@ -281,7 +281,7 @@ public sealed class PluginRegistry
             foreach (var pack in c.IconPacks)
             {
                 PluginIdRules.TryNormalizeRelativePath(pack.Folder, out var segments);
-                packs.Add(new RegisteredIconPack(m.Id, m.Name, pack, PluginIdRules.IconPackId(m.Id, pack.Id), pack.Label + " (" + m.Name + ")",
+                packs.Add(new RegisteredIconPack(m.Id, m.Name, pack, PluginIdRules.IconPackId(m.Id, pack.Id, plugin.Source), pack.Label + " (" + m.Name + ")",
                     PluginPaths.Combine(plugin.FolderPath, segments), order));
             }
         }

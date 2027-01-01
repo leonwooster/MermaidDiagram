@@ -287,6 +287,14 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => new PluginRuntimeCoordinator());
             services.AddSingleton(sp => new CommandPaletteService(sp.GetRequiredService<PluginSettingsService>()));
 
+            // v2.0 (spec §9.4): Plugin Marketplace listings (MainWindow.Marketplace.cs), the per-tab canvas
+            // undo/redo journal (MainWindow.CanvasHybrid.cs), the walkthrough state machine (UI-thread owned,
+            // MainWindow.Walkthrough.cs) and the host.plantuml service factory (MainWindow.PlantUml.cs).
+            services.AddSingleton(_ => new MarketplaceCatalogService());
+            services.AddSingleton(_ => new CanvasEditJournal());
+            services.AddSingleton(_ => new WalkthroughController());
+            services.AddSingleton<Func<IPlantUmlHostEnvironment, PlantUmlHostService>>(_ => environment => new PlantUmlHostService(environment));
+
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();
 

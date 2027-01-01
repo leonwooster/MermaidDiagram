@@ -14,7 +14,7 @@
 ; Output: installer\Output\MermaidDiagramApp-Setup-<version>.exe
 
 #define MyAppName "Mermaid Diagram App"
-#define MyAppVersion "1.9.0"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
 ; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).
@@ -66,6 +66,7 @@ Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; Group
 ; v1.9: bundled plugins are read-only app content (shipped in {app}\bundled-plugins). Remove the old copy before
 ; installing so files dropped from a bundled plugin don't linger after an upgrade. User plugins live in Data\plugins
 ; and are never touched.
+; bundled-plugins: drawio-interop, plantuml-interop, cloud-icons
 Type: filesandordirs; Name: "{app}\bundled-plugins"
 
 [Files]

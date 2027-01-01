@@ -1,0 +1,6 @@
+flowchart LR
+    %% @icon edge azure-arch:front-door
+    %% @icon app azure-arch:app-service
+    %% @icon db azure-arch:sql-database
+    edge["Front Door"] --> app["${app}"]
+    app --> db[("${database}")]

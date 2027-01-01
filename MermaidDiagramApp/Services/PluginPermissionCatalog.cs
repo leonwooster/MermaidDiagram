@@ -23,6 +23,7 @@ public static class PluginPermissionCatalog
     public const string FsWorkspaceWrite = "fs.workspace.write";
     public const string NetworkMediated = "network.mediated";
     public const string Secrets = "secrets";
+    public const string HostPlantUml = "host.plantuml";
 
     public const int MaxPermissions = 16;
 
@@ -48,6 +49,7 @@ public static class PluginPermissionCatalog
         new PluginPermissionInfo(FsWorkspaceWrite, PluginTierMask.Sidecar, "Write files in the open workspace folder (asks each time)", PluginPermissionRisk.High, "host mediation with per-file confirmation"),
         new PluginPermissionInfo(NetworkMediated, PluginTierMask.Sidecar, "Connect to the internet", PluginPermissionRisk.High, "host mediation (declared, not contained)"),
         new PluginPermissionInfo(Secrets, PluginTierMask.Sidecar, "Use secrets you enter for this plugin", PluginPermissionRisk.High, "host"),
+        new PluginPermissionInfo(HostPlantUml, PluginTierMask.Web, "Use the built-in PlantUML converter", PluginPermissionRisk.Low, "host"),
     };
 
     private static readonly Dictionary<string, PluginPermissionInfo> ByName = All.ToDictionary(p => p.Name, StringComparer.Ordinal);

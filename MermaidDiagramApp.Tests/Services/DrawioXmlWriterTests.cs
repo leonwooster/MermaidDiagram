@@ -28,7 +28,7 @@ public class DrawioXmlWriterTests
     public void Write_MxFileHeader_MatchesSpec()
     {
         var xml = DrawioXmlWriter.Write(Sample());
-        Assert.StartsWith("<mxfile host=\"MermaidDiagram\" agent=\"MermaidDiagram 1.9.0\" version=\"24.7.0\" type=\"device\">", xml);
+        Assert.StartsWith("<mxfile host=\"MermaidDiagram\" agent=\"MermaidDiagram 2.0.0\" version=\"24.7.0\" type=\"device\">", xml);
         Assert.Contains("<diagram id=\"mdd-12345678\" name=\"flowchart\">", xml);
         Assert.DoesNotContain("<?xml", xml);
     }

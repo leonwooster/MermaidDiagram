@@ -164,6 +164,7 @@ can't bind keyboard shortcuts in version 1.
 | `fs.workspace.write` | sidecar | Write files in the open workspace folder (asks each time) | **high** |
 | `network.mediated` | sidecar | Connect to the internet | **high** |
 | `secrets` | sidecar | Use secrets you enter for this plugin | **high** |
+| `host.plantuml` | web | Use the built-in PlantUML converter | low |
 
 Permissions are enforced by the app (the preview pre-checks them for fast errors; the host re-checks every request).
 Importers only ever receive the **bytes and name** of a file the user picked, never a path; exporter output is
@@ -520,3 +521,60 @@ Errors make a plugin *Invalid*; warnings are shown but don't block it.
 | `W-UNKNOWN-PROPERTY` | 'keybindings' isn't used by this version and was ignored. |
 | `W-WHEN` | Unknown 'when' value 'selection' was treated as 'always'. |
 | `W-EXT-SNIFF` | '.xml' importers should set "sniff": true. |
+
+## 15. New in app 2.0.0
+
+### The `plantuml` host service (`host.plantuml`)
+
+Web plugins that declare `host.plantuml` can call the app's pure C# PlantUML converter (the bundled
+`plantuml-interop` plugin is the worked example):
+
+| Call | Params | Result |
+|---|---|---|
+| `host.invoke('plantuml', 'detect', { text })` | PlantUML text | `{ isPlantUml, kind, pageCount, pageKinds, pageNames, hasStartTag }` |
+| `host.invoke('plantuml', 'import', { text, page?, allPages? })` | PlantUML text; a page index for multi-block files | `{ mermaid, diagramType, kind, pageCount, pageIndex, pageNames, suggestedName, warnings, warningCodes }` |
+| `host.invoke('plantuml', 'export', { diagramIndex })` | a diagram of the active document | `{ content, diagramType, style, warnings, warningCodes }` |
+
+Errors use the usual host codes (`NotAllowed` when there is no document, `TooLarge`, `HostError`). The converter
+never touches the file system: `!include`, `!define`, `!procedure` and other preprocessor lines are refused with a
+warning. Limits: 2 MB, 5,000 statements, 16 pages.
+
+### Marketplace registry format
+
+The Plugin Manager's Marketplace tab reads `registry/v1/plugins.json`:
+
+```json
+{
+  "registryVersion": 1,
+  "generated": "2027-01-01T00:00:00Z",
+  "plugins": [{
+    "id": "org.example.c4-export", "name": "C4 Export", "publisher": "Example", "description": "…",
+    "categories": ["exporters"], "tier": "web", "homepage": "https://github.com/example/c4-export",
+    "permissions": ["document.read", "files.export"], "verified": true,
+    "latest": { "version": "1.2.0", "minAppVersion": "2.0.0", "maxAppVersion": null,
+                "download": "https://github.com/example/c4-export/releases/download/v1.2.0/c4-export-1.2.0.zip",
+                "sha256": "<64 lowercase hex of the zip bytes>", "size": 48213, "released": "2026-12-01" }
+  }]
+}
+```
+
+Rules: https URLs on GitHub hosts only; `sha256` is checked (fixed-time) against the downloaded zip; the zip's
+`plugin.json` must have the same `id` and `version` and may not request permissions the listing doesn't show. The
+registry is at most 1 MB and 500 entries; invalid entries are skipped. Nothing is ever installed without the usual
+permission review, and the Microsoft Store edition never downloads plugin code (it shows **Get plugin…**).
+
+### Declarative icon packs: the `cloud-icons` example
+
+A plugin with only `iconPacks` contributions needs no `entry` and no permissions:
+
+```json
+{
+  "id": "com.mermaiddiagram.cloud-icons", "tier": "web", "activation": "onUse", "permissions": [],
+  "contributes": { "iconPacks": [ { "id": "aws-arch", "label": "AWS Architecture", "folder": "packs/aws" } ] }
+}
+```
+
+Each pack folder has a `pack.json` (`id`, `name`, `icons[]` with `file`, `name`, `title`, `keywords`, `category`,
+and optional `macros[]`) plus its SVGs (`viewBox="0 0 48 48"`, no scripts, styles, ids or external references).
+Use an icon with `%% @icon fn aws-arch:lambda`. Installed (non-bundled) plugins get a `plg-<8 hex>` pack id.
+
