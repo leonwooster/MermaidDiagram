@@ -57,6 +57,8 @@ namespace MermaidDiagramApp
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             _logger.Log(LogLevel.Information, "Application launching");
+            _logger.Log(LogLevel.Information, MermaidDiagramApp.Services.PackageIdentity.DescribeEdition(
+                MermaidDiagramApp.Services.PackageIdentity.Current, MermaidDiagramApp.Services.AppStoragePaths.Current.DataRootKind));
 
             // CLI headless modes (no window): "--diff-pr …" writes a PR diagram diff / drift report
             // (App.CliPrDiff.cs; checked first so "--diff-pr … --export" is rejected by its parser),
@@ -274,6 +276,16 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => PublishMetadataService.CreateDefault());
             services.AddSingleton(_ => new PublishSettingsService());
             services.AddSingleton(_ => new CoEditSettingsService());
+
+            // v1.9 Two-Tier Plugin SDK + Plugin Manager (MainWindow.Plugins.cs) and Command Palette
+            // (MainWindow.CommandPalette.cs). Plugin state, secrets and data live under IAppStoragePaths.
+            services.AddSingleton(_ => new PluginSettingsService());
+            services.AddSingleton(_ => new PluginStateStore(AppStoragePaths.Current.PluginStateFile));
+            services.AddSingleton<IPluginSecretStore>(_ => PluginSecretStoreFactory.CreateDefault(AppStoragePaths.Current.PluginSecretsFile));
+            services.AddSingleton(_ => new PluginStorageService(AppStoragePaths.Current.PluginDataFolder));
+            services.AddSingleton(_ => new PluginRegistry());
+            services.AddSingleton(_ => new PluginRuntimeCoordinator());
+            services.AddSingleton(sp => new CommandPaletteService(sp.GetRequiredService<PluginSettingsService>()));
 
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();

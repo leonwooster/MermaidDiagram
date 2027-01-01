@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 300" width="620" height="300">
+  <!-- Mermaid Diagram splash art (master, v1.9): AppLogo.svg centred on a transparent 620x300 canvas
+       (the splash background comes from the manifest). -->
+  <g transform="translate(230 70) scale(0.625)">
+  <g id="logo-sticker">
+    <path d="M64 14 H166 L216 64 V222 A20 20 0 0 1 196 242 H64 A20 20 0 0 1 44 222 V34 A20 20 0 0 1 64 14 Z"
+          fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+  <path id="logo-sheet" d="M68 24 H160 L206 70 V218 A14 14 0 0 1 192 232 H68 A14 14 0 0 1 54 218 V38 A14 14 0 0 1 68 24 Z"
+        fill="#FFFFFF" stroke="#1F2937" stroke-width="12" stroke-linejoin="round"/>
+  <path id="logo-fold" d="M160 24 V58 A12 12 0 0 0 172 70 H206" fill="none" stroke="#1F2937" stroke-width="12" stroke-linejoin="round"/>
+  <g class="detail" stroke="#1F2937" stroke-width="11" stroke-linecap="round">
+    <line x1="84" y1="60" x2="136" y2="60"/>
+    <line x1="84" y1="87" x2="176" y2="87"/>
+    <line x1="84" y1="114" x2="150" y2="114"/>
+  </g>
+  <!-- mermaid tail: a tapering body that sweeps down into a two-lobed fluke -->
+  <g id="logo-tailGlyph" transform="translate(2 -12)">
+  <path id="logo-tail" d="M78 150 C120 138 164 148 162 178 C161 192 154 200 146 206 L134 206 C138 196 140 186 132 179 C121 169 100 168 78 174 Z"
+        fill="#0EA5E9" stroke="#0EA5E9" stroke-width="4" stroke-linejoin="round"/>
+  <path id="logo-fluke" d="M140 204 C126 204 110 212 100 228 C118 227 132 222 140 213 C148 222 162 227 180 228 C170 212 154 204 140 204 Z"
+        fill="#0EA5E9" stroke="#0EA5E9" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+
+  </g>
+</svg>

@@ -14,9 +14,9 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <!-- App version: keep in sync with installer\MermaidDiagramApp.iss (MyAppVersion) and
          Package.appxmanifest (Identity Version); VersionConsistencyTests checks all three. -->
-    <Version>1.8.0</Version>
-    <AssemblyVersion>1.8.0.0</AssemblyVersion>
-    <FileVersion>1.8.0.0</FileVersion>
+    <Version>1.9.0</Version>
+    <AssemblyVersion>1.9.0.0</AssemblyVersion>
+    <FileVersion>1.9.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,13 +24,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\SplashScreen.scale-200.png" />
-    <Content Include="Assets\LockScreenLogo.scale-200.png" />
-    <Content Include="Assets\Square150x150Logo.scale-200.png" />
-    <Content Include="Assets\Square44x44Logo.scale-200.png" />
-    <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
-    <Content Include="Assets\StoreLogo.png" />
-    <Content Include="Assets\Wide310x150Logo.scale-200.png" />
+    <!-- v1.9 Store/MSIX images: generated at exact sizes by scripts\generate-store-assets.mjs from Assets\Branding\*.svg
+         (spec §6.4). Packaged as MSIX payload; the SVG masters are source art only. -->
+    <Content Include="Assets\*.png" />
+    <Content Include="Assets\FileIcons\*.png" />
+    <None Update="Assets\Branding\*.svg" CopyToOutputDirectory="Never" />
+    <!-- v1.9 plugins: bundled plugins are read-only app content (C29) and ship next to the exe (portable, Inno installer)
+         and in the MSIX payload; the manifest schema is documentation + editor IntelliSense for plugin authors. -->
+    <Content Include="bundled-plugins\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\plugin-manifest.schema.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="Assets\css\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

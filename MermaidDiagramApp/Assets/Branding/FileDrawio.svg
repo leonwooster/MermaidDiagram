@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- draw.io (.drawio) file-type icon (v1.9, Package.appxmanifest FileTypeAssociation logo). Same sheet as AppLogo.svg. -->
+  <path id="sheet" d="M68 24 H160 L206 70 V218 A14 14 0 0 1 192 232 H68 A14 14 0 0 1 54 218 V38 A14 14 0 0 1 68 24 Z"
+        fill="#FFFFFF" stroke="#1F2937" stroke-width="12" stroke-linejoin="round"/>
+  <path id="fold" d="M160 24 V58 A12 12 0 0 0 172 70 H206" fill="none" stroke="#1F2937" stroke-width="12" stroke-linejoin="round"/>
+  <g class="detail" stroke="#1F2937" stroke-width="8" fill="none" stroke-linejoin="round">
+    <rect x="80" y="48" width="44" height="30" rx="5" fill="#FFE0B2"/>
+    <rect x="136" y="96" width="44" height="30" rx="5" fill="#FFE0B2"/>
+    <path d="M102 78 V111 H136"/>
+  </g>
+  <rect x="30" y="150" width="150" height="66" rx="12" fill="#E8710A"/>
+  <text x="105" y="197" text-anchor="middle" font-family="'Segoe UI',Inter,'Noto Sans',sans-serif" font-size="40"
+        font-weight="700" fill="#FFFFFF">DIO</text>
+</svg>

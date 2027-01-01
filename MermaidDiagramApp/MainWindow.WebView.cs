@@ -120,10 +120,10 @@ namespace MermaidDiagramApp
                 _logger.LogInformation($"Initializing WebView with assets from: {assetsPath}");
 
                 // Decide which Mermaid.js to load (file checks) while WebView2 starts up
-                var mermaidLocationTask = Task.Run(() => _mermaidUpdateService.ResolveMermaidScript());
+                var mermaidLocationTask = Task.Run(() => _mermaidUpdateService.ResolveMermaidScript(allowUserData: DistributionPolicy.Current.AllowsMermaidRuntimeUpdates));
 
                 // Ensure WebView2 is initialized
-                var webView2Environment = await CoreWebView2Environment.CreateAsync();
+                var webView2Environment = await WebView2EnvironmentFactory.CreateAsync();
                 await PreviewBrowser.EnsureCoreWebView2Async(webView2Environment);
 
                 var coreWebView2 = PreviewBrowser.CoreWebView2;
@@ -149,6 +149,8 @@ namespace MermaidDiagramApp
                 // forwarded shortcuts, click-to-navigate, diagram actions, logs).
                 coreWebView2.WebMessageReceived += CoreWebView2_WebMessageReceived;
                 coreWebView2.NavigationStarting += PreviewBrowser_NavigationStarting;
+                // v1.9: plugin sandbox frames may only ever show about:srcdoc / about:blank (C12)
+                coreWebView2.FrameNavigationStarting += PreviewBrowser_FrameNavigationStarting;
                 coreWebView2.NewWindowRequested += PreviewBrowser_NewWindowRequested;
 
                 // Handle navigation results (errors are logged; success double-checks readiness)
@@ -308,6 +310,14 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // v1.9 (C13): only the renderer page itself may talk to the host. Plugin traffic arrives as
+            // renderer-relayed plugin* messages; anything posted from another document is dropped.
+            if (!IsRendererMessageSource(e))
+            {
+                _logger.LogDebug("Ignoring a WebView2 message from another document");
+                return;
+            }
+
             if (!WebMessageParser.TryParse(json, out var message) || message == null)
             {
                 _logger.LogDebug($"Ignoring unrecognized WebView2 message: {Truncate(json, 200)}");
@@ -316,6 +326,7 @@ namespace MermaidDiagramApp
 
             try
             {
+                _lastWebMessageJson = json;
                 HandleWebMessage(message);
             }
             catch (Exception ex)
@@ -520,6 +531,18 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => HandleCreateSubDiagramRequest(message));
                     break;
 
+                // v1.9 plugin runtime (MainWindow.Plugins.cs); the structured readers use the raw JSON
+                case WebMessageTypes.PluginRuntimeReady:
+                case WebMessageTypes.PluginActivated:
+                case WebMessageTypes.PluginActivationFailed:
+                case WebMessageTypes.PluginResult:
+                case WebMessageTypes.PluginHostRequest:
+                case WebMessageTypes.PluginFault:
+                case WebMessageTypes.PluginLog:
+                case WebMessageTypes.PluginOverlayState:
+                    HandlePluginWebMessage(message, _lastWebMessageJson);
+                    break;
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -528,6 +551,43 @@ namespace MermaidDiagramApp
                     _logger.LogDebug($"Unhandled WebView2 message type: {message.Type}");
                     break;
             }
+        }
+
+        /// <summary>
+        /// True when the message was posted by the renderer page (https://appassets/UnifiedRenderer.html…).
+        /// Iframe messages normally arrive on CoreWebView2Frame events the host never subscribes to (C13).
+        /// </summary>
+        private static bool IsRendererMessageSource(CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string? source;
+            try
+            {
+                source = e.Source;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            return source != null
+                && source.StartsWith($"https://{AssetsVirtualHost}/UnifiedRenderer.html", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Plugin sandbox frames are srcdoc documents; any other frame navigation (a plugin trying to
+        /// exfiltrate through a URL, C12) is cancelled and counted against the running web plugins.
+        /// </summary>
+        private void PreviewBrowser_FrameNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
+        {
+            var uri = args.Uri ?? string.Empty;
+            if (string.Equals(uri, "about:srcdoc", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri, "about:blank", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            args.Cancel = true;
+            OnPluginFrameNavigationBlocked(uri);
         }
 
         /// <summary>
@@ -702,6 +762,16 @@ namespace MermaidDiagramApp
 
                 case "P" when key.CtrlKey && !key.ShiftKey && !key.AltKey:
                     DispatcherQueue.TryEnqueue(ShowQuickOpen);
+                    break;
+
+                case "P" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Command Palette (MainWindow.CommandPalette.cs)
+                    DispatcherQueue.TryEnqueue(ToggleCommandPalette);
+                    break;
+
+                case "X" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    // Plugin Manager (MainWindow.Plugins.cs)
+                    DispatcherQueue.TryEnqueue(() => _ = OpenPluginManagerAsync());
                     break;
 
                 case "F" when key.CtrlKey && key.ShiftKey && !key.AltKey:

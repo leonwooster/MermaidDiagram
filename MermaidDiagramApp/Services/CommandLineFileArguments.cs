@@ -29,7 +29,7 @@ namespace MermaidDiagramApp.Services
             CommandLineFileErrorKind.NotFound =>
                 $"'{DisplayName}' could not be found.\n{FullPath ?? Argument}",
             CommandLineFileErrorKind.UnsupportedType =>
-                $"'{DisplayName}' is not a supported file type ({string.Join(", ", CommandLineFileArguments.SupportedExtensions)}).",
+                $"'{DisplayName}' is not a supported file type ({string.Join(", ", CommandLineFileArguments.AllSupportedSuffixes)}).",
             _ =>
                 $"'{Argument}' is not a valid file path."
         };
@@ -111,9 +111,77 @@ namespace MermaidDiagramApp.Services
     public static class CommandLineFileArguments
     {
         /// <summary>
-        /// File extensions the app can open.
+        /// File extensions the app can open (v1.9 adds <c>.mermaid</c> and <c>.drawio</c>, C16).
         /// </summary>
-        public static IReadOnlyList<string> SupportedExtensions { get; } = new[] { ".md", ".markdown", ".mmd", ".mmdx" };
+        public static IReadOnlyList<string> SupportedExtensions { get; } = new[] { ".md", ".markdown", ".mmd", ".mmdx", ".mermaid", ".drawio" };
+
+        /// <summary>
+        /// Multi-part suffixes accepted by full-name match (they can't be Windows file-type associations:
+        /// <c>.svg</c>/<c>.xml</c> alone are never claimed).
+        /// </summary>
+        public static IReadOnlyList<string> SupportedCompoundExtensions { get; } = new[] { ".drawio.svg", ".drawio.xml" };
+
+        /// <summary>
+        /// Files that are imported from draw.io into a new untitled tab instead of being opened (C16).
+        /// </summary>
+        public static IReadOnlyList<string> DrawioSuffixes { get; } = new[] { ".drawio", ".drawio.svg", ".drawio.xml" };
+
+        /// <summary>
+        /// Every accepted extension/suffix, for messages and pickers.
+        /// </summary>
+        public static IReadOnlyList<string> AllSupportedSuffixes { get; } = SupportedExtensions.Concat(SupportedCompoundExtensions).ToArray();
+
+        /// <summary>
+        /// True when <paramref name="path"/> has a supported extension or compound suffix (case-insensitive).
+        /// </summary>
+        public static bool IsSupportedFile(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            var name = FileNameOf(path);
+            if (name.Length == 0)
+            {
+                return false;
+            }
+
+            if (SupportedCompoundExtensions.Any(s => HasSuffix(name, s)))
+            {
+                return true;
+            }
+
+            var dot = name.LastIndexOf('.');
+            return dot >= 0 && SupportedExtensions.Contains(name.Substring(dot), StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True for <c>.drawio</c>, <c>.drawio.svg</c> and <c>.drawio.xml</c> files (case-insensitive),
+        /// which are imported rather than opened.
+        /// </summary>
+        public static bool IsDrawioFile(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            var name = FileNameOf(path);
+            return DrawioSuffixes.Any(s => HasSuffix(name, s));
+        }
+
+        // Accepts both separator styles on every platform.
+        private static string FileNameOf(string path)
+        {
+            var trimmed = path.Trim();
+            var cut = trimmed.LastIndexOfAny(new[] { '/', '\\' });
+            return cut >= 0 ? trimmed.Substring(cut + 1) : trimmed;
+        }
+
+        // The suffix must be preceded by a non-empty base name ("x.drawio.svg", not ".drawio.svg").
+        private static bool HasSuffix(string name, string suffix) =>
+            name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase);
 
         private static readonly string[] NewWindowSwitches = { "--new-window", "-n" };
         private static readonly string[] ExecutableExtensions = { ".exe", ".dll" };
@@ -211,7 +279,7 @@ namespace MermaidDiagramApp.Services
 
                 requested.Add(fullPath);
 
-                if (!SupportedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                if (!IsSupportedFile(fullPath))
                 {
                     errors.Add(new CommandLineFileError(arg, fullPath, CommandLineFileErrorKind.UnsupportedType));
                 }

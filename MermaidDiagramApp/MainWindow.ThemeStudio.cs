@@ -931,7 +931,7 @@ namespace MermaidDiagramApp
         /// </summary>
         private async Task InitializeSecondaryRendererAsync(WebView2 browser, Windows.Foundation.TypedEventHandler<CoreWebView2, CoreWebView2WebMessageReceivedEventArgs> onMessage)
         {
-            var environment = PreviewBrowser?.CoreWebView2?.Environment ?? await CoreWebView2Environment.CreateAsync();
+            var environment = PreviewBrowser?.CoreWebView2?.Environment ?? await WebView2EnvironmentFactory.CreateAsync();
             await browser.EnsureCoreWebView2Async(environment);
 
             var core = browser.CoreWebView2;

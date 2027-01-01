@@ -1,3 +1,5 @@
+> **Superseded by MICROSOFT-STORE-SUBMISSION.md (v1.9).** Use [MICROSOFT-STORE-SUBMISSION.md](MICROSOFT-STORE-SUBMISSION.md) and `scripts\build-msix.ps1`; this page describes the pre-1.9 manual process and is kept for history.
+
 # Publishing MermaidDiagramApp to the Microsoft Store
 
 This guide walks through publishing the app as an MSIX package to the Microsoft Store via Partner Center.

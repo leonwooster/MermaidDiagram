@@ -1,0 +1,5 @@
+<mxGraphModel dx="800" dy="600" grid="1"><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="v1" value="Bare" style="rounded=0;html=1;" vertex="1" parent="1"><mxGeometry x="10" y="20" width="80" height="40" as="geometry"/></mxCell>
+<mxCell id="v2" value="Model" style="rhombus;html=1;" vertex="1" parent="1"><mxGeometry x="10" y="120" width="80" height="80" as="geometry"/></mxCell>
+<mxCell id="x1" style="endArrow=classic;" edge="1" parent="1" source="v1" target="v2"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel>

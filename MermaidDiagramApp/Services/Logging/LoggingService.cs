@@ -46,7 +46,9 @@ namespace MermaidDiagramApp.Services.Logging
                 {
                     var targetDirectory = !string.IsNullOrWhiteSpace(configuration.CustomLogDirectory)
                         ? configuration.CustomLogDirectory!
-                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), configuration.LogsFolderName);
+                        : configuration.LogsFolderName == AppStoragePaths.LogsFolderName
+                            ? AppStoragePaths.Current.LogsFolder
+                            : Path.Combine(AppStoragePaths.Current.DataRoot, configuration.LogsFolderName);
 
                     Directory.CreateDirectory(targetDirectory);
                     sinkList.Add(new RollingFileLogSink(targetDirectory, configuration.LogFileName, configuration.FileSizeLimitBytes, configuration.MaxRetainedFiles));

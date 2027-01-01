@@ -4,6 +4,8 @@
 // quiet) and Help > Check for App Updates… (always checks, always reports). Results appear in a
 // non-blocking InfoBar with Download (installer or release page), Release notes and
 // "Skip this version". Network, parsing, throttling and the skip list live in AppUpdateService.
+// v1.9 (C8): the Microsoft Store edition (packaged) never checks GitHub; Help shows
+// "Updates from the Microsoft Store…" instead, gated by DistributionPolicy.
 
 using System;
 using System.Threading.Tasks;
@@ -25,14 +27,35 @@ namespace MermaidDiagramApp
         private AppReleaseInfo? _availableAppRelease;
         private bool _isCheckingForAppUpdates;
 
+        /// <summary>Opens the Microsoft Store's Downloads and updates page (C8, Store edition only).</summary>
+        internal const string StoreUpdatesUri = "ms-windows-store://downloadsandupdates";
+
+        /// <summary>Shown when an update check is requested in the Store edition.</summary>
+        internal const string StoreUpdatesMessage = "The Microsoft Store keeps this edition up to date. Open the Store's Downloads and updates page to check now.";
+
         private AppUpdateService AppUpdates => _appUpdateService ??= new AppUpdateService(_logger);
+
+        /// <summary>
+        /// Help menu swap (C8): packaged → "Updates from the Microsoft Store…" visible and
+        /// "Check for App Updates…" collapsed; standalone → unchanged v1.8 menu.
+        /// </summary>
+        private void ApplyDistributionPolicyToUpdateMenus()
+        {
+            var policy = DistributionPolicy.Current;
+            CheckAppUpdatesMenuItem.Visibility = policy.AllowsInAppAppUpdates ? Visibility.Visible : Visibility.Collapsed;
+            StoreUpdatesMenuItem.Visibility = policy.AllowsInAppAppUpdates ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         /// <summary>Throttled automatic check; only an available (not skipped) update is shown.</summary>
         private async Task CheckForAppUpdatesOnStartupAsync()
         {
             try
             {
+                // Runs synchronously on the UI thread up to the first await (called from the window setup).
+                ApplyDistributionPolicyToUpdateMenus();
+
                 await Task.Delay(AppUpdateStartupDelay);
+                if (!DistributionPolicy.Current.AllowsInAppAppUpdates) return;
                 if (_isClosed || _isCheckingForAppUpdates) return;
 
                 _isCheckingForAppUpdates = true;
@@ -61,6 +84,13 @@ namespace MermaidDiagramApp
         /// <summary>Help > Check for App Updates…: always fetches and reports the outcome.</summary>
         private async void CheckAppUpdates_Click(object sender, RoutedEventArgs e)
         {
+            if (!DistributionPolicy.Current.AllowsInAppAppUpdates)
+            {
+                // Defensive: the item is collapsed in the Store edition.
+                ShowToast(StoreUpdatesMessage);
+                return;
+            }
+
             if (_isCheckingForAppUpdates) return;
 
             _isCheckingForAppUpdates = true;
@@ -83,8 +113,29 @@ namespace MermaidDiagramApp
             }
         }
 
+        /// <summary>Help > Updates from the Microsoft Store… (Store edition only, C8).</summary>
+        private async void StoreUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var launched = await Windows.System.Launcher.LaunchUriAsync(new Uri(StoreUpdatesUri));
+                if (!launched)
+                {
+                    _logger.LogWarning("The Microsoft Store could not be opened");
+                    ShowToast(StoreUpdatesMessage);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to open the Microsoft Store: {ex.Message}", ex);
+            }
+        }
+
         private void ShowAppUpdateResult(AppUpdateCheckResult result)
         {
+            // The Store edition never shows the GitHub update InfoBar (C8).
+            if (!DistributionPolicy.Current.AllowsInAppAppUpdates) return;
+
             var hasUpdate = result.Status is AppUpdateStatus.UpdateAvailable or AppUpdateStatus.SkippedByUser
                             && result.Release != null;
             _availableAppRelease = hasUpdate ? result.Release : null;

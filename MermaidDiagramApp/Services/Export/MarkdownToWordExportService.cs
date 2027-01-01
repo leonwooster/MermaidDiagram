@@ -291,7 +291,7 @@ public class MarkdownToWordExportService
 
             try
             {
-                var tempPath = Path.Combine(Path.GetTempPath(), $"mermaid_{Guid.NewGuid()}.png");
+                var tempPath = Path.Combine(AppStoragePaths.Current.EnsureFolder(AppStoragePaths.Current.TempFolder), $"mermaid_{Guid.NewGuid()}.png");
                 _temporaryFiles.Add(tempPath);
 
                 var renderedPath = await _mermaidRenderer.RenderToImageAsync(

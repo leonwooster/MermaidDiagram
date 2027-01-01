@@ -1,0 +1,35 @@
+{
+  "$schema": "../../Assets/plugin-manifest.schema.json",
+  "manifestVersion": 1,
+  "id": "com.mermaiddiagram.drawio-interop",
+  "name": "draw.io Interop",
+  "version": "1.0.0",
+  "publisher": "MermaidDiagram",
+  "description": "Export Mermaid diagrams to editable draw.io files and import draw.io diagrams back to Mermaid.",
+  "license": "MIT",
+  "homepage": "https://github.com/leonwooster/MermaidDiagram/blob/main/docs/PLUGIN_SDK.md",
+  "icon": "icon.svg",
+  "tier": "web",
+  "entry": "main.js",
+  "activation": "onUse",
+  "minAppVersion": "1.9.0",
+  "permissions": ["document.read", "document.write", "files.import", "files.export", "clipboard.write", "ui.notify", "host.drawio"],
+  "contributes": {
+    "importers": [
+      { "id": "drawio", "label": "draw.io Diagram", "extensions": [".drawio", ".drawio.xml", ".drawio.svg", ".xml"], "sniff": true }
+    ],
+    "exporters": [
+      { "id": "drawio", "label": "draw.io Diagram", "extension": ".drawio", "diagramTypes": ["flowchart", "sequence", "er", "class", "state"] },
+      { "id": "drawio-svg", "label": "Editable SVG for draw.io", "extension": ".drawio.svg", "diagramTypes": ["flowchart", "sequence", "er", "class", "state"] }
+    ],
+    "linters": [
+      { "id": "drawio-compat", "label": "draw.io compatibility", "diagramTypes": ["*"], "runOn": "check" }
+    ],
+    "commands": [
+      { "id": "open-desktop", "title": "Open in draw.io", "category": "draw.io", "when": "diagram" },
+      { "id": "open-web", "title": "Open in draw.io (web)", "category": "draw.io", "when": "diagram" },
+      { "id": "reimport", "title": "Re-import from draw.io", "category": "draw.io", "when": "bridgeActive" },
+      { "id": "copy-xml", "title": "Copy as draw.io XML", "category": "draw.io", "when": "diagram" }
+    ]
+  }
+}

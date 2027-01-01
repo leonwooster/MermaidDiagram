@@ -1,0 +1,36 @@
+<mxfile host="Electron" agent="draw.io desktop" version="24.7.0" type="device">
+  <diagram id="wrapped" name="Wrapped &amp; escaped">
+    <mxGraphModel dx="1000" dy="800" grid="1" gridSize="10" page="1" pageWidth="850" pageHeight="1100">
+      <root>
+        <object label="" mdd-version="1" mdd-type="flowchart" mdd-source="flowchart TD&#xa;    A --&gt; B" id="0">
+          <mxCell />
+        </object>
+        <mxCell id="1" parent="0" />
+        <object label="Tom &amp;amp; &lt;b&gt;Jerry&lt;/b&gt;" mdd-id="A" mdd-kind="node" link="https://example.com/?a=1&amp;b=2" id="n-A">
+          <mxCell style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+            <mxGeometry x="40" y="40" width="120" height="60" as="geometry" />
+          </mxCell>
+        </object>
+        <UserObject label="Line 1&lt;br&gt;Line 2" tooltip="tip &quot;quoted&quot;" placeholders="1" id="n-B">
+          <mxCell style="ellipse;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+            <mxGeometry x="40" y="160" width="120" height="60" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="e-0" value="plain&#xa;two lines" style="endArrow=classic;html=0;" edge="1" parent="1" source="n-A" target="n-B">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="100" y="110" as="sourcePoint" />
+            <mxPoint x="100" y="150" as="targetPoint" />
+            <Array as="points">
+              <mxPoint x="100" y="120" />
+              <mxPoint x="110.5" y="130" />
+            </Array>
+            <mxPoint x="-5" y="3" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lbl" value="edge label" style="edgeLabel;html=1;" vertex="1" connectable="0" parent="e-0">
+          <mxGeometry x="-0.2" relative="1" as="geometry"><mxPoint as="offset" /></mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -44,7 +44,15 @@ public interface IMermaidUpdateService
     /// <summary>
     /// Resolves which mermaid.min.js the preview loads: the newer (by SemVer) of a usable
     /// <c>Data\Mermaid</c> download and the bundled <c>Assets</c> copy; see
-    /// <see cref="MermaidVersionResolver.Resolve"/>.
+    /// <see cref="MermaidVersionResolver.Resolve(string, string)"/>.
     /// </summary>
     MermaidScriptLocation ResolveMermaidScript();
+
+    /// <summary>
+    /// Same as <see cref="ResolveMermaidScript()"/>, but with <paramref name="allowUserData"/> false the
+    /// <c>Data\Mermaid</c> download is ignored and the bundled copy is always used (Microsoft Store
+    /// edition, C9: <c>DistributionPolicy.AllowsMermaidRuntimeUpdates</c>).
+    /// </summary>
+    MermaidScriptLocation ResolveMermaidScript(bool allowUserData) =>
+        allowUserData ? ResolveMermaidScript() : MermaidVersionResolver.ResolveBundled(AppEnvironment.AssetsPath);
 }

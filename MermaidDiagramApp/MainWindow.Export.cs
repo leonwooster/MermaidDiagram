@@ -562,6 +562,8 @@ namespace MermaidDiagramApp
         private async Task CheckForMermaidUpdatesAsync()
         {
             await Task.Delay(TimeSpan.FromSeconds(5));
+            // C9: the Microsoft Store edition never downloads Mermaid.js; new versions ship with Store updates.
+            if (!MermaidDiagramApp.Services.DistributionPolicy.Current.AllowsMermaidRuntimeUpdates) return;
 
             try
             {
@@ -812,7 +814,7 @@ namespace MermaidDiagramApp
             try
             {
                 // Prefer what the renderer actually loaded; otherwise what it is configured to load
-                var location = _mermaidLocation ?? await Task.Run(() => _mermaidUpdateService.ResolveMermaidScript());
+                var location = _mermaidLocation ?? await Task.Run(() => _mermaidUpdateService.ResolveMermaidScript(allowUserData: MermaidDiagramApp.Services.DistributionPolicy.Current.AllowsMermaidRuntimeUpdates));
                 var version = _loadedMermaidVersion ?? location.DisplayVersion;
                 var source = _loadedMermaidSource ?? location.SourceName;
                 mermaidVersionString = $"Mermaid.js Version: {version} ({source})";
@@ -890,7 +892,8 @@ namespace MermaidDiagramApp
                 katexVersionString = "KaTeX Version: 0.16.9";
             }
 
-            VersionTextBlock.Text = versionString;
+            // v1.9: edition line ("Microsoft Store edition" / "Standalone edition").
+            VersionTextBlock.Text = $"{versionString} · {MermaidDiagramApp.Services.DistributionPolicy.Current.EditionLabel}";
             InstallDateTextBlock.Text = installDateString;
             MermaidVersionTextBlock.Text = mermaidVersionString;
             MarkdownVersionTextBlock.Text = markdownVersionString;

@@ -37,8 +37,8 @@ public sealed record MermaidScriptLocation(MermaidScriptSource Source, string Di
 /// <summary>
 /// Chooses which Mermaid.js the preview loads: the downloaded update in <c>Data\Mermaid</c> or the
 /// copy bundled in <c>Assets</c>, whichever has the higher semantic version (see
-/// <see cref="Resolve"/> for the exact rules). Pure file-system logic with explicit directories so
-/// it can be unit tested; <see cref="ResolveDefault"/> uses the app paths.
+/// <see cref="Resolve(string, string)"/> for the exact rules). Pure file-system logic with explicit directories so
+/// it can be unit tested; <see cref="ResolveDefault()"/> uses the app paths.
 /// </summary>
 public static class MermaidVersionResolver
 {
@@ -73,6 +73,26 @@ public static class MermaidVersionResolver
     /// </summary>
     public static MermaidScriptLocation ResolveDefault() =>
         Resolve(GetUserDataDirectory(AppEnvironment.LocalDataPath), AppEnvironment.AssetsPath);
+
+    /// <summary>
+    /// Resolves the Mermaid.js script using the app's folders; with <paramref name="allowUserData"/>
+    /// false (Microsoft Store edition, C9) <c>Data\Mermaid</c> is ignored and the bundled copy is used.
+    /// </summary>
+    public static MermaidScriptLocation ResolveDefault(bool allowUserData) =>
+        allowUserData ? ResolveDefault() : ResolveBundled(AppEnvironment.AssetsPath);
+
+    /// <summary>
+    /// Like <see cref="Resolve(string, string)"/>, but with <paramref name="allowUserData"/> false the
+    /// downloaded copy in <paramref name="userDataDirectory"/> is never read or returned.
+    /// </summary>
+    public static MermaidScriptLocation Resolve(string? userDataDirectory, string bundledDirectory, bool allowUserData) =>
+        Resolve(allowUserData ? userDataDirectory : null, bundledDirectory);
+
+    /// <summary>
+    /// The bundled copy in <paramref name="bundledDirectory"/> (version from its <c>mermaid-version.txt</c>). Never throws.
+    /// </summary>
+    public static MermaidScriptLocation ResolveBundled(string bundledDirectory) =>
+        Resolve(null, bundledDirectory);
 
     /// <summary>
     /// Picks the newer of the downloaded update in <paramref name="userDataDirectory"/> and the

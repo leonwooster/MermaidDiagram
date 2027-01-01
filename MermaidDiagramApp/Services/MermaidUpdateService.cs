@@ -95,6 +95,33 @@ public class MermaidUpdateService : IMermaidUpdateService
         }
     }
 
+    /// <summary>
+    /// With <paramref name="allowUserData"/> false (Microsoft Store edition, C9) the downloaded
+    /// <c>Data\Mermaid</c> copy is never considered; true is identical to <see cref="ResolveMermaidScript()"/>.
+    /// </summary>
+    public MermaidScriptLocation ResolveMermaidScript(bool allowUserData)
+    {
+        if (allowUserData)
+        {
+            return ResolveMermaidScript();
+        }
+
+        try
+        {
+            return MermaidVersionResolver.ResolveBundled(_bundledDirectoryFactory());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to resolve the bundled Mermaid.js location: {ex.Message}");
+            var bundled = SafeBundledDirectory();
+            return new MermaidScriptLocation(
+                MermaidScriptSource.Bundled,
+                bundled,
+                Path.Combine(bundled, MermaidVersionResolver.ScriptFileName),
+                null);
+        }
+    }
+
     public string GetCurrentVersion()
     {
         var location = ResolveMermaidScript();

@@ -14,14 +14,14 @@
 ; Output: installer\Output\MermaidDiagramApp-Setup-<version>.exe
 
 #define MyAppName "Mermaid Diagram App"
-#define MyAppVersion "1.8.0"
+#define MyAppVersion "1.9.0"
 #define MyAppPublisher "Mermaid Diagram App"
 #define MyAppExeName "MermaidDiagramApp.exe"
 ; ProgId used for the optional .md file association (same as scripts\register-md-association.ps1).
 #define MyProgId "MermaidDiagram.Markdown"
 ; Folder that contains the published portable build (the output of build-portable.ps1).
 ; Everything in it is packaged recursively, including the bundled Assets (mermaid.min.js,
-; markdown-it.min.js, highlight.min.js, KaTeX, UnifiedRenderer.html, ...).
+; markdown-it.min.js, highlight.min.js, KaTeX, UnifiedRenderer.html, ...) and bundled-plugins\.
 ; Can be overridden with ISCC.exe /DSourceDir=...
 #ifndef SourceDir
   #define SourceDir "D:\Tools\MermaidDiagram"
@@ -61,6 +61,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 Name: "associatemd"; Description: "Associate .md files with {#MyAppName}"; GroupDescription: "File associations:"; Flags: checkedonce
+
+[InstallDelete]
+; v1.9: bundled plugins are read-only app content (shipped in {app}\bundled-plugins). Remove the old copy before
+; installing so files dropped from a bundled plugin don't linger after an upgrade. User plugins live in Data\plugins
+; and are never touched.
+Type: filesandordirs; Name: "{app}\bundled-plugins"
 
 [Files]
 ; Recursively include the entire published portable build. The Data folder is excluded: it holds

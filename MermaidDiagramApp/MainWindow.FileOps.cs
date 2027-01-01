@@ -40,9 +40,21 @@ namespace MermaidDiagramApp
                 openPicker.FileTypeFilter.Add(".mmd");
                 openPicker.FileTypeFilter.Add(".md");
                 openPicker.FileTypeFilter.Add(".markdown");
+                // v1.9: .mermaid, and draw.io files (.drawio, .drawio.svg, .drawio.xml) which are imported into a new tab
+                openPicker.FileTypeFilter.Add(".mermaid");
+                openPicker.FileTypeFilter.Add(".drawio");
+                openPicker.FileTypeFilter.Add(".svg");
+                openPicker.FileTypeFilter.Add(".xml");
 
                 var file = await openPicker.PickSingleFileAsync();
                 if (file == null) return;
+
+                // .svg / .xml without the .drawio suffix are only accepted when they contain a draw.io diagram
+                if (DrawioInteropService.NeedsSniff(file.Name))
+                {
+                    await ImportDrawioFileAsync(file.Path);
+                    return;
+                }
 
                 try
                 {
@@ -144,6 +156,11 @@ namespace MermaidDiagramApp
             if (tab != null && !string.IsNullOrEmpty(tab.FilePath))
             {
                 savePicker.SuggestedFileName = Path.GetFileNameWithoutExtension(tab.FilePath);
+            }
+            else if (TryGetSuggestedSaveName(tab, out var importedName))
+            {
+                // v1.9: a tab imported from draw.io suggests "<stem>" (MainWindow.Drawio.cs)
+                savePicker.SuggestedFileName = importedName;
             }
 
             var file = await savePicker.PickSaveFileAsync();
@@ -525,13 +542,22 @@ namespace MermaidDiagramApp
 
         /// <summary>
         /// Opens a file from disk into the editor and preview, reusing the existing tab if the file
-        /// is already open. Shared by File &gt; Open, Recent Files and command-line / Explorer activation.
+        /// is already open. Shared by File &gt; Open, Recent Files, drag-and-drop and command-line / Explorer
+        /// activation (draw.io files are imported instead).
         /// Reopening an open file switches to its tab: unsaved edits are kept (never replaced by the
         /// file on disk); a clean tab is refreshed from disk. Throws on failure so each caller can
         /// decide how to report it.
         /// </summary>
         private async Task OpenFileInTabAsync(string filePath)
         {
+            // v1.9 (C16): .drawio / .drawio.svg / .drawio.xml are imported into a new untitled tab, never opened
+            // for editing (the source file is never overwritten): MainWindow.Drawio.cs
+            if (CommandLineFileArguments.IsDrawioFile(filePath))
+            {
+                await ImportDrawioFileAsync(filePath);
+                return;
+            }
+
             // Keep the outgoing tab's editor text and scroll position before anything changes
             await SaveActiveTabStateAsync();
 

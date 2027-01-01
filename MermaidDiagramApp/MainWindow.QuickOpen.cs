@@ -5,7 +5,8 @@
 // case / Whole word / Regex toggles (Alt+C / W / R, saved as Search.*), results grouped by file
 // (collapsible header rows, then line + excerpt rows) that open the file and jump to the line.
 // Ranking and searching live in WorkspaceIndexService / WorkspaceSearchQuery; the workspace file
-// list comes from MainWindow.Workspace.cs.
+// list comes from MainWindow.Workspace.cs. v1.9: the overlay also hosts the Command Palette card
+// (MainWindow.CommandPalette.cs); ">" typed first in Quick Open switches to it.
 
 using System;
 using System.Collections.Generic;
@@ -129,6 +130,7 @@ namespace MermaidDiagramApp
         private void ShowCommandOverlay(Border card)
         {
             QuickOpenCard.Visibility = card == QuickOpenCard ? Visibility.Visible : Visibility.Collapsed;
+            CommandPaletteCard.Visibility = card == CommandPaletteCard ? Visibility.Visible : Visibility.Collapsed;
             CommandOverlay.Visibility = Visibility.Visible;
         }
 
@@ -148,6 +150,7 @@ namespace MermaidDiagramApp
 
             CommandOverlay.Visibility = Visibility.Collapsed;
             QuickOpenCard.Visibility = Visibility.Collapsed;
+            CommandPaletteCard.Visibility = Visibility.Collapsed;
 
             if (_panelLayout.IsEditorVisible && !_focusMode.IsActive && !_isFullScreen && !_isBuilderVisible)
             {
@@ -162,7 +165,17 @@ namespace MermaidDiagramApp
 
         #region Quick Open
 
-        private void QuickOpenTextBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateQuickOpenResults();
+        private void QuickOpenTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            // v1.9: ">" typed first switches to the Command Palette with the rest of the text (MainWindow.CommandPalette.cs)
+            var text = QuickOpenTextBox.Text ?? string.Empty;
+            if (text.StartsWith(">", StringComparison.Ordinal) && QuickOpenCard.Visibility == Visibility.Visible)
+            {
+                ShowCommandPalette(text.Substring(1).TrimStart());
+                return;
+            }
+            UpdateQuickOpenResults();
+        }
 
         /// <summary>Ranks workspace files and open tabs for the current query and selects the best match.</summary>
         private void UpdateQuickOpenResults()

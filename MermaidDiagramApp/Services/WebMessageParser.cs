@@ -148,6 +148,30 @@ public static class WebMessageTypes
     /// <summary>v1.8: canvas "Sub-diagram" tool on one selected node. docId, diagramIndex, nodeId.</summary>
     public const string CreateSubDiagramRequest = "createSubDiagramRequest";
 
+    /// <summary>v1.9: the page's plugin runtime started. protocol (must be 1).</summary>
+    public const string PluginRuntimeReady = "pluginRuntimeReady";
+
+    /// <summary>v1.9: a web plugin finished top-level code. pluginId, registrations [{kind, id}], ms.</summary>
+    public const string PluginActivated = "pluginActivated";
+
+    /// <summary>v1.9: a web plugin failed to activate. pluginId, code (timeout|exception|undeclared|protocol|load), message.</summary>
+    public const string PluginActivationFailed = "pluginActivationFailed";
+
+    /// <summary>v1.9: result of a host-started plugin call. callId, pluginId, ok, value?, error? {code, message}.</summary>
+    public const string PluginResult = "pluginResult";
+
+    /// <summary>v1.9: a plugin asks the host for something. requestId, pluginId, invocationId?, method, params.</summary>
+    public const string PluginHostRequest = "pluginHostRequest";
+
+    /// <summary>v1.9: the page terminated or flagged a plugin. pluginId, code (timeout|protocol|crash|navigation|quota), message.</summary>
+    public const string PluginFault = "pluginFault";
+
+    /// <summary>v1.9: a plugin log line. pluginId, level (info|warn|error), message (≤ 500).</summary>
+    public const string PluginLog = "pluginLog";
+
+    /// <summary>v1.9: overlay status for one diagram. pluginId, overlayId, diagramIndex, count (0–500).</summary>
+    public const string PluginOverlayState = "pluginOverlayState";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.

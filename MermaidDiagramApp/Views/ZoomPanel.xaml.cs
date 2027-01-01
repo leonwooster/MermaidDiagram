@@ -52,7 +52,7 @@ public sealed partial class ZoomPanel : UserControl
 
         var assetsPath = MermaidDiagramApp.Services.AppEnvironment.AssetsPath;
 
-        var env = await CoreWebView2Environment.CreateAsync();
+        var env = await WebView2EnvironmentFactory.CreateAsync();
         await ZoomBrowser.EnsureCoreWebView2Async(env);
 
         var core = ZoomBrowser.CoreWebView2;

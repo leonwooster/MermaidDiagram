@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using MermaidDiagramApp.Commands;
+using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Export;
 using MermaidDiagramApp.Services.Logging;
 
@@ -257,7 +258,7 @@ namespace MermaidDiagramApp.ViewModels
                 // Use a temporary file path if no file is loaded (for pasted content)
                 var markdownPath = !string.IsNullOrWhiteSpace(MarkdownFilePath) 
                     ? MarkdownFilePath 
-                    : Path.Combine(Path.GetTempPath(), "temp_export.md");
+                    : Path.Combine(AppStoragePaths.Current.TempFolder, "temp_export.md");
 
                 // Perform export using current content
                 var result = await _exportService.ExportToWordAsync(

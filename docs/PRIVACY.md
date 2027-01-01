@@ -1,0 +1,63 @@
+# Privacy policy: Mermaid Diagram
+
+_Last updated: 2027-01-01 (version 1.9.0). Applies to the Standalone edition (GitHub, installer or portable) and the
+Microsoft Store edition._
+
+Mermaid Diagram is a desktop editor for Mermaid diagrams and Markdown. It has **no telemetry, analytics, advertising
+or tracking**, no user accounts, and no server operated by the developer. Your documents stay on your computer
+unless you choose to send them somewhere with one of the features below.
+
+## What is stored on your computer
+
+- Your documents, wherever you save them.
+- App settings, open tabs, recent files, window layout, themes, snippets and logs:
+  - Standalone edition: the `Data` folder next to the app (or `%LocalAppData%\MermaidDiagramApp` when that folder
+    is read-only).
+  - Microsoft Store edition: the app's private folder `%LocalAppData%\Packages\<package>\LocalState`, removed when
+    you uninstall the app.
+- Plugins you install and their data (`plugins`, `plugin-data`, `plugins-state.json`).
+- Secrets you enter (AI provider keys, publish tokens, native plugin secrets) are encrypted with Windows DPAPI for
+  your Windows account (`ai-secrets.dat`, `publish-secrets.dat`, `plugin-secrets.dat`). They are never written to
+  settings files or logs.
+- Log files record app events and errors. Secrets and tokens are redacted before anything is logged.
+
+Nothing in these folders is uploaded by the app.
+
+## When the app connects to the network
+
+The app only connects to a service when you use a feature that needs it:
+
+| Feature | Connects to | What is sent |
+|---|---|---|
+| App update check (Standalone edition only; not in the Store edition) | `api.github.com` | A request for the latest release information. No personal data |
+| Mermaid.js update check (Standalone edition only) | `registry.npmjs.org`, `cdn.jsdelivr.net` | A request for the latest Mermaid version and, if you accept, its download. No personal data |
+| AI Copilot (only after you configure a provider) | The provider you choose: OpenAI, Anthropic, Google Gemini, or an Ollama server you run (local or on your network) | Your prompt and the diagram or text you ask about, with your API key |
+| Publish & Sync (only after you configure a target) | Confluence, GitHub or Notion, as configured | The diagram you publish (source and rendered image) with your token |
+| LAN Co-Edit (only while you host or join) | Other computers on your network (or only this computer) | The shared document and cursor positions, to the peers in the session |
+| Open in draw.io (web) | Your browser opens `app.diagrams.net` | The diagram, inside the URL fragment (`#R…`), which browsers don't send to the server; draw.io's own privacy policy applies in the browser |
+| Links you click (help, release notes, "Get draw.io") | Your default browser | A normal web page request |
+
+Each provider's or service's own privacy policy applies to data you send to it.
+
+## Plugins
+
+- **Web plugins** run in a sandboxed frame with **no network access**. They can only use the permissions you grant
+  (shown before you enable or install a plugin).
+- **Native plugins** (Standalone edition only; disabled in the Microsoft Store edition) run as separate programs with
+  the permissions you grant. Network access, if granted, goes through the app, which blocks local-network and
+  loopback addresses.
+- The bundled draw.io plugin converts diagrams locally; it doesn't send anything anywhere.
+
+## Children
+
+The app doesn't collect personal information from anyone, including children.
+
+## Your choices
+
+- Don't configure AI, publish targets or co-editing, and the app makes no connections except the Standalone
+  edition's update checks.
+- Delete the data folder listed above (or uninstall the Store edition) to remove all app data.
+
+## Contact
+
+Questions or concerns: open an issue at <https://github.com/leonwooster/MermaidDiagram/issues>.

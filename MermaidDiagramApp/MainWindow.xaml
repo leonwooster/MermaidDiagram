@@ -1780,6 +1780,662 @@
             </Grid>
         </ContentDialog>
 
+        <!-- V190-U1 -->
+        <!-- Tools > Plugins… (Ctrl+Shift+X), toolbar PluginManagerButton, palette "Plugins: Manage Plugins":
+             the v1.9 Plugin Manager. Two panes: the plugin list (search, filter, install, reload all,
+             developer mode) and the details pane, which the install review panel replaces while it is
+             shown. Confirmations are flyouts / panels inside this dialog (one ContentDialog at a time).
+             MainWindow.Plugins.cs -->
+        <ContentDialog x:Name="PluginManagerDialog"
+                       Title="Plugins"
+                       CloseButtonText="Close"
+                       DefaultButton="Close"
+                       AutomationProperties.Name="Plugins"
+                       KeyDown="PluginManagerDialog_KeyDown"
+                       Closing="PluginManagerDialog_Closing">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">1080</x:Double>
+                <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
+            </ContentDialog.Resources>
+            <Grid Width="1000" Height="600" RowDefinitions="Auto,Auto,*" ColumnDefinitions="340,*" ColumnSpacing="16" RowSpacing="8">
+                <InfoBar x:Name="PluginStoreEditionInfoBar"
+                         Grid.ColumnSpan="2"
+                         IsOpen="False"
+                         IsClosable="True"
+                         Severity="Informational"
+                         Title="Store edition"
+                         Message="Native (sidecar) plugins aren't available in the Microsoft Store edition. Web plugins work normally."
+                         AutomationProperties.Name="Native plugins aren't available in the Microsoft Store edition">
+                    <InfoBar.ActionButton>
+                        <HyperlinkButton x:Name="PluginStoreEditionLearnMoreButton"
+                                         Content="Learn more"
+                                         AutomationProperties.Name="Learn more about plugins in the Store edition"
+                                         Click="PluginSdkDocsLink_Click"/>
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <InfoBar x:Name="PluginManagerInfoBar"
+                         Grid.Row="1"
+                         Grid.ColumnSpan="2"
+                         IsOpen="False"
+                         IsClosable="True"
+                         Severity="Informational"
+                         AutomationProperties.Name="Plugin action result">
+                    <InfoBar.Content>
+                        <Expander x:Name="PluginManagerInfoDetailsExpander"
+                                  Header="Details"
+                                  Visibility="Collapsed"
+                                  Margin="0,0,0,12"
+                                  HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Install problem details">
+                            <TextBlock x:Name="PluginManagerInfoDetailsText"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True"/>
+                        </Expander>
+                    </InfoBar.Content>
+                </InfoBar>
+
+                <!-- List pane -->
+                <Grid Grid.Row="2"
+                      RowDefinitions="Auto,Auto,*,Auto,Auto"
+                      RowSpacing="8"
+                      Padding="12"
+                      CornerRadius="{ThemeResource OverlayCornerRadius}"
+                      Background="{ThemeResource LayerFillColorDefaultBrush}"
+                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                      BorderThickness="1">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <AutoSuggestBox x:Name="PluginSearchBox"
+                                        PlaceholderText="Search plugins…"
+                                        QueryIcon="Find"
+                                        AutomationProperties.Name="Search plugins"
+                                        TextChanged="PluginSearchBox_TextChanged"/>
+                        <DropDownButton x:Name="PluginInstallDropDown"
+                                        Grid.Column="1"
+                                        Content="Install"
+                                        ToolTipService.ToolTip="Install a plugin"
+                                        AutomationProperties.Name="Install a plugin">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem x:Name="PluginInstallFromFolderItem"
+                                                    Text="From folder…"
+                                                    AutomationProperties.Name="Install a plugin from a folder"
+                                                    Click="PluginInstallFromFolder_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE8B7;"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem x:Name="PluginInstallFromZipItem"
+                                                    Text="From .zip file…"
+                                                    AutomationProperties.Name="Install a plugin from a zip file"
+                                                    Click="PluginInstallFromZip_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xF012;"/>
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <Button x:Name="PluginReloadAllButton"
+                                Grid.Column="2"
+                                ToolTipService.ToolTip="Reload all plugins"
+                                AutomationProperties.Name="Reload all plugins"
+                                Click="PluginReloadAllButton_Click">
+                            <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                        </Button>
+                    </Grid>
+                    <StackPanel x:Name="PluginFilterSegmented"
+                                Grid.Row="1"
+                                Orientation="Horizontal"
+                                Spacing="2"
+                                AutomationProperties.Name="Filter plugins">
+                        <RadioButton x:Name="PluginFilterAllRadio" Content="All" Tag="all" GroupName="PluginFilter" MinWidth="0" Padding="6,0,0,0" IsChecked="True" AutomationProperties.Name="All plugins" Checked="PluginFilter_Checked"/>
+                        <RadioButton x:Name="PluginFilterEnabledRadio" Content="Enabled" Tag="enabled" GroupName="PluginFilter" MinWidth="0" Padding="6,0,0,0" AutomationProperties.Name="Enabled plugins" Checked="PluginFilter_Checked"/>
+                        <RadioButton x:Name="PluginFilterBuiltInRadio" Content="Built-in" Tag="builtin" GroupName="PluginFilter" MinWidth="0" Padding="6,0,0,0" AutomationProperties.Name="Built-in plugins" Checked="PluginFilter_Checked"/>
+                        <RadioButton x:Name="PluginFilterInstalledRadio" Content="Installed" Tag="installed" GroupName="PluginFilter" MinWidth="0" Padding="6,0,0,0" AutomationProperties.Name="Installed plugins" Checked="PluginFilter_Checked"/>
+                        <RadioButton x:Name="PluginFilterProblemsRadio" Content="Problems" Tag="problems" GroupName="PluginFilter" MinWidth="0" Padding="6,0,0,0" AutomationProperties.Name="Plugins with problems" Checked="PluginFilter_Checked"/>
+                    </StackPanel>
+                    <ListView x:Name="PluginListView"
+                              Grid.Row="2"
+                              SelectionMode="Single"
+                              AutomationProperties.Name="Plugins"
+                              SelectionChanged="PluginListView_SelectionChanged"
+                              KeyDown="PluginListView_KeyDown">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:PluginListItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,6" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <Border Width="36"
+                                            Height="36"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <TextBlock Text="{x:Bind Monogram}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind PublisherText}"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <Border Visibility="{x:Bind BuiltInBadgeVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                <TextBlock Text="Built-in" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind WebBadgeVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                <TextBlock Text="{x:Bind TierText}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind NativeBadgeVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                                <TextBlock Text="{x:Bind TierText}" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind OkChipVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+                                                <TextBlock Text="{x:Bind StateText}" FontSize="11" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind WarnChipVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                                <TextBlock Text="{x:Bind StateText}" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind ErrorChipVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}">
+                                                <TextBlock Text="{x:Bind StateText}" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind NeutralChipVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                                <TextBlock Text="{x:Bind StateText}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind AttentionChipVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorAttentionBackgroundBrush}">
+                                                <TextBlock Text="{x:Bind StateText}" FontSize="11" Foreground="{ThemeResource SystemFillColorAttentionBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="2"
+                                                  Width="40"
+                                                  MinWidth="40"
+                                                  OnContent=""
+                                                  OffContent=""
+                                                  VerticalAlignment="Center"
+                                                  IsOn="{x:Bind IsEnabled, Mode=TwoWay}"
+                                                  IsEnabled="{x:Bind CanToggle}"
+                                                  AutomationProperties.Name="{x:Bind ToggleAutomationName}"
+                                                  Toggled="PluginEnabledToggle_Toggled"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <StackPanel x:Name="PluginEmptyStatePanel"
+                                Grid.Row="2"
+                                Spacing="8"
+                                Padding="8,24"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed"
+                                AutomationProperties.Name="No plugins">
+                        <FontIcon Glyph="&#xEA86;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                        <TextBlock x:Name="PluginEmptyStateText"
+                                   Text="No plugins match this filter."
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <HyperlinkButton x:Name="PluginEmptyStateDocsLink"
+                                         Content="Plugin SDK documentation"
+                                         HorizontalAlignment="Center"
+                                         Visibility="Collapsed"
+                                         AutomationProperties.Name="Plugin SDK documentation"
+                                         Click="PluginSdkDocsLink_Click"/>
+                    </StackPanel>
+                    <ToggleSwitch x:Name="PluginDeveloperModeToggle"
+                                  Grid.Row="3"
+                                  Header="Developer mode (reload installed plugins when their files change)"
+                                  OnContent="On"
+                                  OffContent="Off"
+                                  AutomationProperties.Name="Developer mode: reload installed plugins when their files change"
+                                  Toggled="PluginDeveloperModeToggle_Toggled"/>
+                    <TextBlock x:Name="PluginManagerStatusText"
+                               Grid.Row="4"
+                               Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               AutomationProperties.Name="Plugin Manager status"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </Grid>
+
+                <!-- Details pane -->
+                <ScrollViewer x:Name="PluginDetailsPanel"
+                              Grid.Row="2"
+                              Grid.Column="1"
+                              Padding="16"
+                              CornerRadius="{ThemeResource OverlayCornerRadius}"
+                              Background="{ThemeResource LayerFillColorDefaultBrush}"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              BorderThickness="1"
+                              AutomationProperties.Name="Plugin details">
+                    <StackPanel Spacing="12" Padding="0,0,12,0">
+                        <TextBlock x:Name="PluginDetailsPlaceholderText"
+                                   Text="Select a plugin to see its details."
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <StackPanel x:Name="PluginDetailsContent" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                <Border Width="48"
+                                        Height="48"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                    <TextBlock x:Name="PluginDetailsMonogramText"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Style="{ThemeResource SubtitleTextBlockStyle}"
+                                               Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock x:Name="PluginDetailsNameText"
+                                               Style="{ThemeResource SubtitleTextBlockStyle}"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PluginDetailsIdText"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               FontSize="12"
+                                               IsTextSelectionEnabled="True"
+                                               TextWrapping="Wrap"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="PluginDetailsToggle"
+                                              Grid.Column="2"
+                                              OnContent="Enabled"
+                                              OffContent="Disabled"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="Enable the selected plugin"
+                                              Toggled="PluginDetailsToggle_Toggled"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border x:Name="PluginDetailsSourceBadge"
+                                        Padding="8,2"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE8F1;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="PluginDetailsSourceText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="PluginDetailsWebBadge"
+                                        Padding="8,2"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE774;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock Text="Web plugin" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="PluginDetailsNativeBadge"
+                                        Padding="8,2"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <FontIcon Glyph="&#xE7EF;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                        <TextBlock Text="Native plugin" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="PluginDetailsStateText"
+                                           VerticalAlignment="Center"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PluginDetailsDescriptionText" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="PluginDetailsStateReasonText"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Visibility="Collapsed"/>
+                            <StackPanel x:Name="PluginDetailsHomepagePanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                <TextBlock x:Name="PluginDetailsHomepageText"
+                                           VerticalAlignment="Center"
+                                           FontSize="12"
+                                           IsTextSelectionEnabled="True"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <HyperlinkButton x:Name="PluginDetailsHomepageButton"
+                                                 Content="Open"
+                                                 AutomationProperties.Name="Open the plugin homepage"
+                                                 Click="PluginHomepage_Click"/>
+                            </StackPanel>
+
+                            <TextBlock Text="Permissions" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <TextBlock x:Name="PluginNoPermissionsText"
+                                       Text="This plugin doesn't ask for any permissions."
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Visibility="Collapsed"/>
+                            <ItemsControl x:Name="PluginPermissionsList" IsTabStop="False" AutomationProperties.Name="Permissions">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:PluginPermissionItem">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{x:Bind Description}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                                                <Border Visibility="{x:Bind NewBadgeVisibility}"
+                                                        Padding="6,1"
+                                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                        Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                                    <TextBlock Text="New" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                                </Border>
+                                                <Border Visibility="{x:Bind HighRiskVisibility}"
+                                                        Padding="6,1"
+                                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                        Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}">
+                                                    <TextBlock Text="High risk" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <InfoBar x:Name="PluginNativeWarningBar"
+                                     IsOpen="False"
+                                     IsClosable="False"
+                                     Severity="Warning"
+                                     Title="Native plugin"
+                                     Message="Native plugins run with your Windows account's rights. MermaidDiagram can't stop them from reading files or using the network directly. Install only plugins you trust."
+                                     AutomationProperties.Name="Native plugin warning"/>
+
+                            <TextBlock x:Name="PluginContributionsHeader" Text="Adds" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <ItemsControl x:Name="PluginContributionsList" IsTabStop="False" AutomationProperties.Name="What this plugin adds">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="viewmodels:PluginContributionItem">
+                                        <Grid ColumnDefinitions="100,*" ColumnSpacing="8" Padding="0,2">
+                                            <TextBlock Text="{x:Bind KindLabel}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{x:Bind ItemsText}" TextWrapping="Wrap"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <StackPanel x:Name="PluginSecretsSection" Spacing="8" Visibility="Collapsed">
+                                <TextBlock Text="Secrets" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock Text="Stored encrypted for your Windows account. The plugin asks for each secret once per session."
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap"/>
+                                <ItemsControl x:Name="PluginSecretsList" IsTabStop="False" AutomationProperties.Name="Plugin secrets">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:PluginSecretItem">
+                                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Padding="0,2">
+                                                <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{x:Bind StatusText, Mode=OneWay}"
+                                                           VerticalAlignment="Center"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <Button Grid.Column="2"
+                                                        Content="Set…"
+                                                        AutomationProperties.Name="{x:Bind SetButtonName}"
+                                                        Click="PluginSecretSet_Click"/>
+                                                <Button Grid.Column="3"
+                                                        Content="Clear"
+                                                        AutomationProperties.Name="{x:Bind ClearButtonName}"
+                                                        Click="PluginSecretClear_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel x:Name="PluginSecretEditPanel" Spacing="8" Visibility="Collapsed">
+                                    <PasswordBox x:Name="PluginSecretPasswordBox"
+                                                 Header="Secret value"
+                                                 PlaceholderText="Paste or type the secret"
+                                                 AutomationProperties.Name="Secret value"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="PluginSecretSaveButton"
+                                                Content="Save"
+                                                Style="{ThemeResource AccentButtonStyle}"
+                                                AutomationProperties.Name="Save the secret"
+                                                Click="PluginSecretSave_Click"/>
+                                        <Button x:Name="PluginSecretCancelButton"
+                                                Content="Cancel"
+                                                AutomationProperties.Name="Cancel entering the secret"
+                                                Click="PluginSecretCancel_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel x:Name="PluginProblemsSection" Spacing="8" Visibility="Collapsed">
+                                <TextBlock Text="Problems" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock x:Name="PluginFaultText"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                           Visibility="Collapsed"/>
+                                <ItemsControl x:Name="PluginDiagnosticsList" IsTabStop="False" AutomationProperties.Name="Plugin problems">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:PluginDiagnosticItem">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Padding="0,2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                <Grid VerticalAlignment="Top" Margin="0,2,0,0">
+                                                    <FontIcon Glyph="{x:Bind SeverityGlyph}" FontSize="14" Visibility="{x:Bind ErrorVisibility}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                                    <FontIcon Glyph="{x:Bind SeverityGlyph}" FontSize="14" Visibility="{x:Bind WarningVisibility}" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                                </Grid>
+                                                <StackPanel Grid.Column="1" Spacing="1">
+                                                    <TextBlock Text="{x:Bind CodeAndPath}"
+                                                               FontFamily="Cascadia Mono, Consolas"
+                                                               FontSize="12"
+                                                               IsTextSelectionEnabled="True"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    <TextBlock Text="{x:Bind Message}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <TextBlock Text="Location" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock x:Name="PluginDetailsLocationText"
+                                           VerticalAlignment="Center"
+                                           FontSize="12"
+                                           IsTextSelectionEnabled="True"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <HyperlinkButton x:Name="PluginOpenFolderButton"
+                                                 Grid.Column="1"
+                                                 Content="Open folder"
+                                                 AutomationProperties.Name="Open the plugin folder"
+                                                 Click="PluginOpenFolder_Click"/>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="PluginReloadButton"
+                                        ToolTipService.ToolTip="Reload this plugin (Ctrl+R)"
+                                        AutomationProperties.Name="Reload this plugin"
+                                        Click="PluginReloadButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                        <TextBlock Text="Reload"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PluginResetDataButton"
+                                        Content="Reset data…"
+                                        AutomationProperties.Name="Reset this plugin's stored data">
+                                    <Button.Flyout>
+                                        <Flyout x:Name="PluginResetDataFlyout">
+                                            <StackPanel Spacing="12" MaxWidth="320">
+                                                <TextBlock Text="Delete this plugin's stored data?" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="Its settings, temporary files and saved secrets are removed. The plugin stays installed."
+                                                           TextWrapping="Wrap"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <Button x:Name="PluginResetDataConfirmButton"
+                                                        Content="Delete data"
+                                                        Style="{ThemeResource AccentButtonStyle}"
+                                                        AutomationProperties.Name="Delete this plugin's stored data"
+                                                        Click="PluginResetDataConfirm_Click"/>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                                <Button x:Name="PluginUninstallButton"
+                                        Content="Uninstall…"
+                                        AutomationProperties.Name="Uninstall this plugin">
+                                    <Button.Flyout>
+                                        <Flyout x:Name="PluginUninstallFlyout">
+                                            <StackPanel Spacing="12" MaxWidth="320">
+                                                <TextBlock x:Name="PluginUninstallPromptText"
+                                                           Text="Uninstall this plugin?"
+                                                           Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                           TextWrapping="Wrap"/>
+                                                <CheckBox x:Name="PluginUninstallDeleteDataCheckBox"
+                                                          Content="Also delete its data"
+                                                          AutomationProperties.Name="Also delete its data"/>
+                                                <Button x:Name="PluginUninstallConfirmButton"
+                                                        Content="Uninstall"
+                                                        Style="{ThemeResource AccentButtonStyle}"
+                                                        AutomationProperties.Name="Uninstall the plugin"
+                                                        Click="PluginUninstallConfirm_Click"/>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Install review panel: replaces the details pane while visible -->
+                <ScrollViewer x:Name="PluginInstallReviewPanel"
+                              Grid.Row="2"
+                              Grid.Column="1"
+                              Padding="16"
+                              Visibility="Collapsed"
+                              CornerRadius="{ThemeResource OverlayCornerRadius}"
+                              Background="{ThemeResource LayerFillColorDefaultBrush}"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              BorderThickness="1"
+                              AutomationProperties.Name="Review the plugin before installing">
+                    <StackPanel Spacing="12" Padding="0,0,12,0">
+                        <TextBlock x:Name="PluginReviewTitleText"
+                                   Style="{ThemeResource SubtitleTextBlockStyle}"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock x:Name="PluginReviewSourceText"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border x:Name="PluginReviewWebBadge"
+                                    Padding="8,2"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <TextBlock Text="Web plugin" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </Border>
+                            <Border x:Name="PluginReviewNativeBadge"
+                                    Padding="8,2"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                <TextBlock Text="Native plugin" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="PluginReviewUpgradeText"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                        <TextBlock x:Name="PluginReviewDescriptionText" TextWrapping="Wrap"/>
+                        <TextBlock Text="Permissions" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock x:Name="PluginReviewNoPermissionsText"
+                                   Text="This plugin doesn't ask for any permissions."
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Visibility="Collapsed"/>
+                        <ItemsControl x:Name="PluginReviewPermissionsList" IsTabStop="False" AutomationProperties.Name="Requested permissions">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="viewmodels:PluginPermissionItem">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                        <StackPanel Grid.Column="1" Spacing="1">
+                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{x:Bind Description}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                                            <Border Visibility="{x:Bind NewBadgeVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                                                <TextBlock Text="New" FontSize="11" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                            </Border>
+                                            <Border Visibility="{x:Bind HighRiskVisibility}"
+                                                    Padding="6,1"
+                                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                    Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}">
+                                                <TextBlock Text="High risk" FontSize="11" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <InfoBar x:Name="PluginReviewNativeWarningBar"
+                                 IsOpen="False"
+                                 IsClosable="False"
+                                 Severity="Warning"
+                                 Title="Native plugin"
+                                 Message="Native plugins run with your Windows account's rights. MermaidDiagram can't stop them from reading files or using the network directly. Install only plugins you trust."
+                                 AutomationProperties.Name="Native plugin warning"/>
+                        <TextBlock x:Name="PluginReviewContributionsHeader" Text="Adds" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock x:Name="PluginReviewContributionsText" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="PluginReviewProblemsSection" Spacing="4" Visibility="Collapsed">
+                            <TextBlock Text="Problems" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <TextBlock x:Name="PluginReviewProblemsText"
+                                       FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="PluginReviewInstallEnableButton"
+                                    Content="Install and enable"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    AutomationProperties.Name="Install and enable the plugin"
+                                    Click="PluginReviewInstallEnable_Click"/>
+                            <Button x:Name="PluginReviewInstallDisabledButton"
+                                    Content="Install disabled"
+                                    AutomationProperties.Name="Install the plugin disabled"
+                                    Click="PluginReviewInstallDisabled_Click"/>
+                            <Button x:Name="PluginReviewCancelButton"
+                                    Content="Cancel"
+                                    AutomationProperties.Name="Cancel the installation"
+                                    Click="PluginReviewCancel_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </ContentDialog>
+        <!-- /V190-U1 -->
+
         <!-- Row 0: update notices. Mermaid.js updates (MainWindow.Export.cs) and app releases from
              GitHub (Help > Check for App Updates…, MainWindow.AppUpdate.cs). Closed bars take no space. -->
         <StackPanel Grid.Row="0">
@@ -1814,6 +2470,103 @@
                     </StackPanel>
                 </InfoBar.Content>
             </InfoBar>
+
+            <!-- V190-U1 -->
+            <!-- Plugin consent requests (MainWindow.Plugins.cs): a native plugin asking to write a workspace
+                 file or to use a secret this session. Allow / Deny; closing the bar denies. -->
+            <InfoBar x:Name="PluginConsentInfoBar"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Warning"
+                     Margin="12,12,12,0"
+                     AutomationProperties.Name="Plugin permission request"
+                     Closed="PluginConsentInfoBar_Closed">
+                <InfoBar.ActionButton>
+                    <Button x:Name="PluginConsentAllowButton"
+                            Content="Allow"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            AutomationProperties.Name="Allow the plugin request"
+                            Click="PluginConsentAllow_Click"/>
+                </InfoBar.ActionButton>
+                <InfoBar.Content>
+                    <Button x:Name="PluginConsentDenyButton"
+                            Content="Deny"
+                            Margin="0,0,0,12"
+                            AutomationProperties.Name="Deny the plugin request"
+                            Click="PluginConsentDeny_Click"/>
+                </InfoBar.Content>
+            </InfoBar>
+            <!-- /V190-U1 -->
+
+            <!-- V190-U2: draw.io Desktop bridge (Tools ▸ draw.io ▸ Open in draw.io): "Editing '<stem>' in draw.io…", then
+                 "draw.io saved changes. Re-import?" (never auto-applied). MainWindow.Drawio.cs -->
+            <InfoBar x:Name="DrawioBridgeInfoBar"
+                     IsOpen="False"
+                     IsClosable="False"
+                     Severity="Informational"
+                     Title="draw.io"
+                     Margin="12,12,12,0"
+                     AutomationProperties.Name="draw.io bridge"
+                     AutomationProperties.LiveSetting="Polite">
+                <InfoBar.Content>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                        <Button x:Name="DrawioBridgeReimportButton"
+                                Content="Re-import"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                AutomationProperties.Name="Re-import from draw.io"
+                                Click="DrawioBridgeReimport_Click"/>
+                        <Button x:Name="DrawioBridgeNewTabButton"
+                                Content="Import as new tab"
+                                Visibility="Collapsed"
+                                AutomationProperties.Name="Import the draw.io diagram as a new tab"
+                                Click="DrawioBridgeNewTab_Click"/>
+                        <Button x:Name="DrawioBridgeStopButton"
+                                Content="Stop"
+                                AutomationProperties.Name="Stop editing in draw.io"
+                                Click="DrawioBridgeStop_Click"/>
+                    </StackPanel>
+                </InfoBar.Content>
+            </InfoBar>
+
+            <!-- V190-U2: draw.io import / export results (warnings with Details) and the "draw.io Desktop wasn't found" choices -->
+            <InfoBar x:Name="DrawioStatusInfoBar"
+                     IsOpen="False"
+                     IsClosable="True"
+                     Severity="Informational"
+                     Margin="12,12,12,0"
+                     AutomationProperties.Name="draw.io status"
+                     AutomationProperties.LiveSetting="Polite">
+                <InfoBar.Content>
+                    <StackPanel Spacing="8" Margin="0,0,0,12">
+                        <StackPanel x:Name="DrawioNotFoundActionsPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                            <HyperlinkButton x:Name="DrawioGetDesktopButton"
+                                             Content="Get draw.io"
+                                             AutomationProperties.Name="Get draw.io Desktop"
+                                             Click="DrawioGetDesktop_Click"/>
+                            <Button x:Name="DrawioOpenWebFallbackButton"
+                                    Content="Open in draw.io (web)"
+                                    AutomationProperties.Name="Open in draw.io (web)"
+                                    Click="DrawioOpenWebMenuItem_Click"/>
+                            <Button x:Name="DrawioSaveCopyButton"
+                                    Content="Save a copy…"
+                                    AutomationProperties.Name="Save a copy of the draw.io file"
+                                    Click="DrawioSaveCopy_Click"/>
+                        </StackPanel>
+                        <Expander x:Name="DrawioStatusDetailsExpander"
+                                  Header="Details"
+                                  Visibility="Collapsed"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch"
+                                  AutomationProperties.Name="draw.io conversion details">
+                            <TextBlock x:Name="DrawioStatusDetailsText"
+                                       TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        </Expander>
+                    </StackPanel>
+                </InfoBar.Content>
+            </InfoBar>
         </StackPanel>
 
         <InfoBar x:Name="LinterInfoBar" Grid.Row="1" IsOpen="False" Severity="Warning" Margin="12,0,12,0">
@@ -1825,6 +2578,51 @@
                 <Button Content="Don't show again" Click="DismissKeyboardTip_Click"/>
             </InfoBar.ActionButton>
         </InfoBar>
+
+        <!-- V190-U2: anchor of the draw.io multi-page import flyout ("This file has 3 pages: [Page ▾] Import page / Import all"),
+             shown from MainWindow.Drawio.cs below the menu bar -->
+        <Border x:Name="DrawioFlyoutAnchor"
+                Grid.Row="2"
+                Width="1"
+                Height="1"
+                Margin="12,0,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                AutomationProperties.Name="draw.io import options">
+            <FlyoutBase.AttachedFlyout>
+                <Flyout x:Name="DrawioImportPageFlyout"
+                        Placement="BottomEdgeAlignedLeft"
+                        Closed="DrawioImportPageFlyout_Closed">
+                    <StackPanel Spacing="8" MaxWidth="360" AutomationProperties.Name="Choose the draw.io page to import">
+                        <TextBlock x:Name="DrawioImportPageTitleText"
+                                   Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                   TextWrapping="Wrap"
+                                   Text="This file has several pages"/>
+                        <ComboBox x:Name="DrawioImportPageComboBox"
+                                  MinWidth="260"
+                                  HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="Page to import"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="DrawioImportPageButton"
+                                    Content="Import page"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    AutomationProperties.Name="Import the selected page"
+                                    Click="DrawioImportPageButton_Click"/>
+                            <Button x:Name="DrawioImportAllPagesButton"
+                                    Content="Import all"
+                                    AutomationProperties.Name="Import all pages into a Markdown document"
+                                    Click="DrawioImportAllPagesButton_Click"/>
+                        </StackPanel>
+                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Text="Import all puts one diagram per page into a Markdown document."/>
+                    </StackPanel>
+                </Flyout>
+            </FlyoutBase.AttachedFlyout>
+        </Border>
 
         <MenuBar x:Name="MainMenuBar" Grid.Row="2">
             <MenuBarItem Title="File">
@@ -1845,6 +2643,16 @@
                         <FontIcon Glyph="&#xE838;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- V190-U2: File ▸ Import: one item per enabled plugin importer, e.g. "draw.io Diagram (.drawio, .drawio.svg)…"
+                     (built in code, MainWindow.Drawio.cs); collapsed when no importer is enabled -->
+                <MenuFlyoutSubItem x:Name="ImportMenuSubItem"
+                                   Text="Import"
+                                   Visibility="Collapsed"
+                                   AutomationProperties.Name="Import">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE8B5;"/>
+                    </MenuFlyoutSubItem.Icon>
+                </MenuFlyoutSubItem>
                 <!-- Ctrl+P is handled in MainWindow_PreviewKeyDown (and forwarded from the preview) -->
                 <MenuFlyoutItem Text="Quick Open…" KeyboardAcceleratorTextOverride="Ctrl+P" Click="QuickOpen_Click"/>
                 <MenuFlyoutSubItem x:Name="RecentFilesMenu" Text="Recent Files">
@@ -1882,6 +2690,19 @@
                         <MenuFlyoutItem Text="3x" Tag="3" Click="ExportPng_Click"/>
                         <MenuFlyoutItem Text="Custom…" Tag="custom" Click="ExportPng_Click"/>
                     </MenuFlyoutSubItem>
+                    <!-- V190-U2: draw.io exporters of the bundled draw.io plugin (MainWindow.Drawio.cs; collapsed while the
+                         plugin is disabled), then other plugin exporters appended after PluginExportersSeparator in code -->
+                    <MenuFlyoutItem x:Name="ExportDrawioMenuItem"
+                                    Text="draw.io Diagram (.drawio)…"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Export draw.io diagram"
+                                    Click="ExportDrawio_Click"/>
+                    <MenuFlyoutItem x:Name="ExportDrawioSvgMenuItem"
+                                    Text="Editable SVG for draw.io (.drawio.svg)…"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="Export editable SVG for draw.io"
+                                    Click="ExportDrawioSvg_Click"/>
+                    <MenuFlyoutSeparator x:Name="PluginExportersSeparator" Visibility="Collapsed"/>
                     <MenuFlyoutSeparator/>
                     <MenuFlyoutItem x:Name="ExportToWordMenuItem" Text="Word document…" Click="ExportToWord_Click"/>
                 </MenuFlyoutSubItem>
@@ -2075,6 +2896,17 @@
                                     AutomationProperties.Name="Close sub-diagram tabs opened by drill-down"
                                     Click="CloseDrillTabsMenuItem_Click"/>
                 </MenuFlyoutSubItem>
+                <!-- V190-U2: Command Palette (Ctrl+Shift+P, handled in MainWindow_PreviewKeyDown / TryHandleV190Key and
+                     forwarded from the preview; also ">" in Quick Open): MainWindow.CommandPalette.cs -->
+                <MenuFlyoutItem x:Name="CommandPaletteMenuItem"
+                                Text="Command Palette…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+P"
+                                AutomationProperties.Name="Command Palette"
+                                Click="CommandPaletteMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE756;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <!-- Which view the sidebar shows; choosing one also opens the sidebar (MainWindow.Workspace.cs) -->
                 <MenuFlyoutSubItem Text="Sidebar View">
                     <RadioMenuFlyoutItem x:Name="FilesMenuItem"
@@ -2344,6 +3176,45 @@
                         <FontIcon Glyph="&#xE895;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- V190-U2: plugins. Ctrl+Shift+X is handled in MainWindow_PreviewKeyDown (TryHandleV190Key); the dialog is
+                     MainWindow.Plugins.cs. Plugin Commands (grouped by plugin) and draw.io are filled / shown from the plugin
+                     registry in MainWindow.Drawio.cs and collapsed while empty / while the draw.io plugin is disabled -->
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem x:Name="PluginManagerMenuItem"
+                                Text="Plugins…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+X"
+                                AutomationProperties.Name="Plugins"
+                                Click="PluginManagerMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xEA86;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSubItem x:Name="PluginCommandsMenuSubItem"
+                                   Text="Plugin Commands"
+                                   Visibility="Collapsed"
+                                   AutomationProperties.Name="Plugin Commands"/>
+                <MenuFlyoutSubItem x:Name="DrawioMenuSubItem"
+                                   Text="draw.io"
+                                   Visibility="Collapsed"
+                                   AutomationProperties.Name="draw.io">
+                    <MenuFlyoutItem x:Name="DrawioOpenDesktopMenuItem"
+                                    Text="Open in draw.io"
+                                    AutomationProperties.Name="Open in draw.io"
+                                    Click="DrawioOpenDesktopMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="DrawioOpenWebMenuItem"
+                                    Text="Open in draw.io (web)"
+                                    AutomationProperties.Name="Open in draw.io (web)"
+                                    Click="DrawioOpenWebMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="DrawioReimportMenuItem"
+                                    Text="Re-import from draw.io"
+                                    IsEnabled="False"
+                                    AutomationProperties.Name="Re-import from draw.io"
+                                    Click="DrawioReimportMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="DrawioCopyXmlMenuItem"
+                                    Text="Copy as draw.io XML"
+                                    AutomationProperties.Name="Copy as draw.io XML"
+                                    Click="DrawioCopyXmlMenuItem_Click"/>
+                </MenuFlyoutSubItem>
             </MenuBarItem>
             <MenuBarItem Title="Help">
                 <MenuFlyoutItem x:Name="AiSettingsMenuItem" Text="AI Copilot Settings…" Click="AiSettings_Click"
@@ -2351,6 +3222,21 @@
                 <MenuFlyoutItem x:Name="CheckAppUpdatesMenuItem" Text="Check for App Updates…" Click="CheckAppUpdates_Click">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE895;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <!-- V190-U2: Microsoft Store edition (C8): shown instead of Check for App Updates… when packaged
+                     (visibility from DistributionPolicy in MainWindow.AppUpdate.cs) -->
+                <MenuFlyoutItem x:Name="StoreUpdatesMenuItem" Text="Updates from the Microsoft Store…" Click="StoreUpdates_Click" Visibility="Collapsed" AutomationProperties.Name="Updates from the Microsoft Store">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE719;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="PluginSdkDocsMenuItem"
+                                Text="Plugin SDK Documentation"
+                                AutomationProperties.Name="Plugin SDK Documentation"
+                                Click="PluginSdkDocsMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xEA86;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
                 <MenuFlyoutItem Text="About" Click="About_Click"/>
@@ -2427,6 +3313,17 @@
                             <MenuFlyoutItem Text="3x" Tag="3" Click="ExportPng_Click"/>
                             <MenuFlyoutItem Text="Custom…" Tag="custom" Click="ExportPng_Click"/>
                         </MenuFlyoutSubItem>
+                        <!-- V190-U2: draw.io exporters (visible with the File ▸ Export items) -->
+                        <MenuFlyoutItem x:Name="ToolbarExportDrawioMenuItem"
+                                        Text="draw.io Diagram (.drawio)…"
+                                        Visibility="Collapsed"
+                                        AutomationProperties.Name="Export draw.io diagram"
+                                        Click="ExportDrawio_Click"/>
+                        <MenuFlyoutItem x:Name="ToolbarExportDrawioSvgMenuItem"
+                                        Text="Editable SVG for draw.io (.drawio.svg)…"
+                                        Visibility="Collapsed"
+                                        AutomationProperties.Name="Export editable SVG for draw.io"
+                                        Click="ExportDrawioSvg_Click"/>
                         <MenuFlyoutSeparator/>
                         <MenuFlyoutItem Text="Word document…" Click="ExportWordFromToolbar_Click">
                             <MenuFlyoutItem.Icon>
@@ -2457,6 +3354,31 @@
                        Margin="4,0"
                        VerticalAlignment="Center"
                        Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <!-- V190-U1 -->
+            <!-- v1.9 Plugin Manager (Ctrl+Shift+X): MainWindow.Plugins.cs. The dot shows when an enabled plugin is faulted/suspended. -->
+            <Button x:Name="PluginManagerButton"
+                    VerticalAlignment="Center"
+                    Padding="10,4"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="Plugins (Ctrl+Shift+X)"
+                    AutomationProperties.Name="Plugins"
+                    Click="PluginManagerButton_Click">
+                <Grid>
+                    <FontIcon Glyph="&#xEA86;" FontSize="16"/>
+                    <Border x:Name="PluginProblemsBadge"
+                            Width="8"
+                            Height="8"
+                            CornerRadius="4"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,-2,-4,0"
+                            Background="{ThemeResource SystemFillColorCriticalBrush}"
+                            Visibility="Collapsed"
+                            AutomationProperties.Name="A plugin has problems"/>
+                </Grid>
+            </Button>
+            <!-- /V190-U1 -->
             <!-- v1.8 Tool Drawer: Style, Icons & Publish (Ctrl+Shift+L / K / U): MainWindow.ToolDrawer.cs -->
             <ToggleButton x:Name="ToolDrawerToggleButton"
                           VerticalAlignment="Center"
@@ -6094,6 +7016,83 @@
                                Grid.Row="2"
                                Margin="8,0,8,2"
                                FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                </Grid>
+            </Border>
+
+            <!-- V190-U2: Command Palette (Ctrl+Shift+P, View ▸ Command Palette…, ">" in Quick Open): built-in commands and
+                 enabled plugin commands, fuzzy-ranked by CommandPaletteService. Up/Down/Enter/Esc like Quick Open;
+                 unavailable commands stay listed (dimmed) and the status says why. MainWindow.CommandPalette.cs -->
+            <Border x:Name="CommandPaletteCard"
+                    Style="{StaticResource OverlayCardStyle}"
+                    Width="640"
+                    MaxHeight="480"
+                    Visibility="Collapsed"
+                    AutomationProperties.Name="Command Palette"
+                    Tapped="OverlayCard_Tapped">
+                <Border.Shadow>
+                    <ThemeShadow/>
+                </Border.Shadow>
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                    <TextBox x:Name="CommandPaletteTextBox"
+                             PlaceholderText="Type a command"
+                             AutomationProperties.Name="Command Palette"
+                             TextChanged="CommandPaletteTextBox_TextChanged"
+                             PreviewKeyDown="CommandPaletteTextBox_PreviewKeyDown"/>
+                    <ListView x:Name="CommandPaletteListView"
+                              Grid.Row="1"
+                              SelectionMode="Single"
+                              IsItemClickEnabled="True"
+                              AutomationProperties.Name="Commands"
+                              ItemClick="CommandPaletteListView_ItemClick"
+                              SelectionChanged="CommandPaletteListView_SelectionChanged">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="MinHeight" Value="40"/>
+                                <Setter Property="Padding" Value="8,2"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:CommandPaletteItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto"
+                                      ColumnSpacing="10"
+                                      Opacity="{x:Bind ItemOpacity}"
+                                      AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <FontIcon Glyph="{x:Bind Glyph}"
+                                              FontSize="14"
+                                              VerticalAlignment="Center"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Title}"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind CategoryText}"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            Padding="6,1"
+                                            CornerRadius="{ThemeResource ControlCornerRadius}"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                            Visibility="{x:Bind ShortcutVisibility}">
+                                        <TextBlock Text="{x:Bind ShortcutText}"
+                                                   FontSize="12"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="CommandPaletteStatusText"
+                               Grid.Row="2"
+                               Margin="8,0,8,2"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 </Grid>
             </Border>

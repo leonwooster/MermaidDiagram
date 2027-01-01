@@ -370,3 +370,12 @@ FodyWeavers.xsd
 **/publish-secrets.dat
 **/publish-secrets.dat.*
 **/publish-targets.json
+
+# v1.9 plugin state, plugin secrets and plugin data (portable Data folder inside a checkout)
+**/plugin-secrets.dat
+**/plugin-secrets.dat.*
+**/plugins-state.json
+**/plugin-data/
+
+# v1.9 MSIX build output (scripts/build-msix.ps1)
+/artifacts/

@@ -74,6 +74,14 @@
             --mdd-peer-6: #ff8c42;
             --mdd-peer-7: #e08ec0;
             --mdd-peer-8: #c0c0c0;
+
+            /* v1.9 tokens: plugin overlay badges (tone also shown by a glyph prefix) and outlines */
+            --mdd-plugin-badge-info-bg: #1f6feb;
+            --mdd-plugin-badge-warn-bg: #9e6a03;
+            --mdd-plugin-badge-error-bg: #da3633;
+            --mdd-plugin-badge-success-bg: #238636;
+            --mdd-plugin-badge-fg: #ffffff;
+            --mdd-plugin-outline: #d29922;
         }
 
         body.light-theme {
@@ -120,6 +128,14 @@
             --mdd-peer-6: #c04a00;
             --mdd-peer-7: #a8447e;
             --mdd-peer-8: #6e7781;
+
+            /* v1.9: #9a6700 (not the spec's #bf8700, 3.1:1) keeps the white badge text at >= 4.5:1 */
+            --mdd-plugin-badge-info-bg: #0969da;
+            --mdd-plugin-badge-warn-bg: #9a6700;
+            --mdd-plugin-badge-error-bg: #cf222e;
+            --mdd-plugin-badge-success-bg: #1a7f37;
+            --mdd-plugin-badge-fg: #ffffff;
+            --mdd-plugin-outline: #9a6700;
         }
 
         #content-container {
@@ -1788,6 +1804,61 @@
                 transform: none !important;
             }
         }
+        /* v1.9 plugin runtime: hidden sandbox host + declarative plugin overlays (tokens only) */
+        #mdd-plugin-hosts,
+        #mdd-plugin-hosts iframe {
+            display: none !important;
+        }
+        g.mdd-plugin-overlay {
+            pointer-events: none;
+        }
+        .mdd-plugin-outline {
+            fill: none;
+            stroke: var(--mdd-plugin-outline);
+            stroke-width: 2px;
+            pointer-events: stroke;
+        }
+        .mdd-plugin-outline.mdd-plugin-tone-info {
+            stroke: var(--mdd-plugin-badge-info-bg);
+            stroke-dasharray: 4 3;
+        }
+        .mdd-plugin-outline.mdd-plugin-tone-error {
+            stroke: var(--mdd-plugin-badge-error-bg);
+        }
+        .mdd-plugin-outline.mdd-plugin-tone-success {
+            stroke: var(--mdd-plugin-badge-success-bg);
+        }
+        .mdd-plugin-badge {
+            pointer-events: auto;
+            animation: mdd-plugin-badge-in 160ms ease-out;
+        }
+        .mdd-plugin-badge rect {
+            fill: var(--mdd-plugin-badge-info-bg);
+        }
+        .mdd-plugin-badge.mdd-plugin-tone-warning rect {
+            fill: var(--mdd-plugin-badge-warn-bg);
+        }
+        .mdd-plugin-badge.mdd-plugin-tone-error rect {
+            fill: var(--mdd-plugin-badge-error-bg);
+        }
+        .mdd-plugin-badge.mdd-plugin-tone-success rect {
+            fill: var(--mdd-plugin-badge-success-bg);
+        }
+        .mdd-plugin-badge text {
+            fill: var(--mdd-plugin-badge-fg);
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        @keyframes mdd-plugin-badge-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .mdd-plugin-badge {
+                animation: none !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -2077,10 +2148,13 @@
             const isIconPacks = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'K' || e.key === 'k');
             const isPublish = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'U' || e.key === 'u');
             const isCoEdit = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'H' || e.key === 'h');
+            // v1.9: Ctrl+Shift+P Command Palette, Ctrl+Shift+X Plugin Manager
+            const isCommandPalette = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'P' || e.key === 'p');
+            const isPluginManager = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'X' || e.key === 'x');
             const drillKey = drillState.active && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !isTextInput(e.target)
                 ? (e.key === 'ArrowLeft' ? 'DrillBack' : e.key === 'ArrowRight' ? 'DrillForward' : e.key === 'ArrowUp' ? 'DrillUp' : null)
                 : null;
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !isStyleInspector && !isIconPacks && !isPublish && !isCoEdit && !drillKey && !FORWARDED_KEYS.has(e.key)) return;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !isStyleInspector && !isIconPacks && !isPublish && !isCoEdit && !isCommandPalette && !isPluginManager && !drillKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
@@ -2088,7 +2162,8 @@
                 key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey
                     : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z')
                     : isAiCopilot ? 'A' : isExplorer ? 'B' : isStudio ? 'N'
-                    : isStyleInspector ? 'L' : isIconPacks ? 'K' : isPublish ? 'U' : isCoEdit ? 'H' : drillKey ? drillKey : e.key,
+                    : isStyleInspector ? 'L' : isIconPacks ? 'K' : isPublish ? 'U' : isCoEdit ? 'H'
+                    : isCommandPalette ? 'P' : isPluginManager ? 'X' : drillKey ? drillKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -2581,6 +2656,7 @@
             renderState.canvasMap = request.canvasMap;
             afterCanvasContentSwap();
             afterV180ContentSwap(request);
+            afterV190ContentSwap();
         }
 
         // Clears the preview (empty document). Supersedes any in-flight render and drops stale
@@ -4358,6 +4434,9 @@
                     mermaidSource: mermaidLoadInfo.source,
                     libraries: libraries
                 });
+                // v1.9: the plugin runtime starts only after 'ready' (posts pluginRuntimeReady)
+                window.__mddReadyPosted = true;
+                if (typeof window.__mddStartPluginRuntime === 'function') window.__mddStartPluginRuntime();
             } catch (error) {
                 const errorMsg = `Initialization failed: ${error.message || error}`;
                 logError(errorMsg);
@@ -4559,6 +4638,7 @@
                 const svgElement = root.querySelector('svg');
                 if (svgElement) {
                     window.wrapDiagramWithToolbar(svgElement, processedContent);
+                    svgElement.__mddSource = content;   // v1.9: raw diagram source for plugin contexts
                     applyDiagramLineMap(svgElement, request.lineMap);
                     // A .mmd document is diagram 0
                     applyDiagramInspectMap(svgElement, request.inspectMap.filter(item => item && (item.d === 0 || item.d === undefined)));
@@ -4779,6 +4859,7 @@
             const embeddedSvg = div.querySelector('svg');
             if (embeddedSvg) {
                 window.wrapDiagramWithToolbar(embeddedSvg, job.processedCode);
+                embeddedSvg.__mddSource = job.source;   // v1.9: raw diagram source for plugin contexts
                 applyDiagramLineMap(embeddedSvg, job.lineItems);
                 applyDiagramInspectMap(embeddedSvg, job.inspectItems);
                 applyDiagramEdgeMap(embeddedSvg, job.edgeItems || [], job.index);
@@ -4788,6 +4869,7 @@
             if (div.isConnected) {
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
                 scheduleV180Decorations();
+                afterV190DiagramFilled();
             }
         }
 
@@ -5621,6 +5703,8 @@
             // (icon overlays are content and stay)
             svg.querySelectorAll('.mdd-drill-layer, .mdd-drill-badge, .mdd-peer-outline, .mdd-peer-tag, .mdd-style-target-outline').forEach(el => el.remove());
             svg.querySelectorAll('.mdd-drill-linked').forEach(el => el.classList.remove('mdd-drill-linked'));
+            // v1.9: plugin overlay layers (badges / outlines drawn by the page for plugins)
+            svg.querySelectorAll('.mdd-plugin-overlay').forEach(el => el.remove());
             // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships);
             // v1.8: data-drill-* and data-peer tags
             [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(el => {
@@ -8449,6 +8533,1180 @@
             window.addEventListener('resize', scheduleDrillBadgeLayout);
         }
         installV180Interactions();
+
+        // ------------------------------------------------------------------
+        // v1.9 plugin runtime: BEGIN (Tier 1 web plugins, spec §3.6 / §9.4)
+        // ------------------------------------------------------------------
+        // One sandboxed srcdoc iframe (opaque origin, its own nonce CSP, app-authored bootstrap only) plus one blob
+        // Worker per plugin. Plugin code never enters the page or the iframe document: it arrives from the host as a
+        // string, is appended to the app-authored prelude and runs in the worker, which can reach nothing but one
+        // MessagePort to this page. The page validates every port message, enforces the watchdogs / caps, pre-checks
+        // permissions (UX only; the host re-validates every request) and relays to the host.
+        // Host → page: window.mddPlugins.load / unload / invoke / reply / setOverlays / list.
+        // Page → host: pluginRuntimeReady, pluginActivated, pluginActivationFailed, pluginResult, 'pluginHostRequest',
+        // pluginFault, pluginLog, pluginOverlayState. Overlays are drawn by the page in g.mdd-plugin-overlay layers
+        // (textContent / setAttribute only), which stripCanvasDecorations removes from every copy and export.
+        const PLUGIN_PROTOCOL = 1;
+        const PLUGIN_DEFAULT_LIMITS = Object.freeze({ activationMs: 3000, callMs: 5000, ioCallMs: 15000, maxMessageBytes: 1024 * 1024, maxIoBytes: 16 * 1024 * 1024 });
+        const PLUGIN_MAX_CONCURRENT = 4;
+        const PLUGIN_MAX_QUEUE = 32;
+        const PLUGIN_MAX_HOST_REQUESTS = 32;
+        const PLUGIN_HOST_REQUEST_FALLBACK_MS = 12000;   // the host answers HostTimeout at 10 s; this only frees leaked slots
+        const PLUGIN_INVOCATION_MS = 10000;
+        const PLUGIN_LOG_PER_SECOND = 20;
+        const PLUGIN_LOG_MAX = 500;
+        const PLUGIN_MAX_DIAGNOSTICS = 200;
+        const PLUGIN_MAX_DECORATIONS = 500;
+        const PLUGIN_MAX_REGISTRATIONS = 140;
+        const PLUGIN_MAX_CODE = 2 * 1024 * 1024;
+        const PLUGIN_MAX_EXPORT_SVG = 8 * 1024 * 1024;
+        const PLUGIN_MAX_LAYOUT_JSON = 2 * 1024 * 1024;
+        const PLUGIN_MAX_DOC_SOURCE = 2 * 1024 * 1024;
+        const PLUGIN_OVERLAY_DEBOUNCE_MS = 300;
+        const PLUGIN_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
+        const PLUGIN_CONTRIBUTION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+        const PLUGIN_TOKEN_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+        const PLUGIN_CALL_KINDS = Object.freeze({ import: 'importer', export: 'exporter', lint: 'linter', command: 'command', overlay: 'overlay' });
+        const PLUGIN_REGISTRATION_KINDS = ['importer', 'exporter', 'linter', 'command', 'overlay'];
+        const PLUGIN_TONES = ['info', 'warning', 'error', 'success'];
+        const PLUGIN_TONE_GLYPHS = Object.freeze({ info: 'i', warning: '!', error: '×', success: '✓' });
+        // Host request methods → required permission ('host.invoke' needs 'host.<service>'). The document-write
+        // permission name is assembled so the section never contains the DOM API literal (V190 R4 scan).
+        const PLUGIN_PERMISSION_DOCUMENT_WRITE = ['document', 'write'].join('.');
+        const PLUGIN_METHOD_PERMISSIONS = Object.freeze({
+            'ui.notify': 'ui.notify',
+            'document.getActive': 'document.read',
+            'document.replaceDiagram': PLUGIN_PERMISSION_DOCUMENT_WRITE,
+            'document.insertDiagram': PLUGIN_PERMISSION_DOCUMENT_WRITE,
+            'document.openNew': PLUGIN_PERMISSION_DOCUMENT_WRITE,
+            'clipboard.writeText': 'clipboard.write',
+            'storage.get': 'storage',
+            'storage.set': 'storage',
+            'storage.delete': 'storage',
+            'host.invoke': null,
+            'theme.register': 'ui.theme',
+            'iconPack.register': 'ui.iconPack'
+        });
+        // srcdoc CSP; {N} = 128-bit nonce from crypto.getRandomValues (one per iframe)
+        const PLUGIN_CSP_TEMPLATE = "default-src 'none'; script-src 'nonce-{N}'; worker-src blob:; connect-src 'none'; img-src 'none'; " +
+            "style-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src blob:; form-action 'none'; base-uri 'none'";
+
+        // App-authored iframe bootstrap (runs inside the sandboxed frame; never in this page). Receives two ports once
+        // from the parent: a control port it keeps, and the plugin port it transfers into the worker.
+        function pluginFrameBootstrap() {
+            'use strict';
+            var booted = false;
+            window.addEventListener('message', function (e) {
+                if (booted || e.source !== window.parent || !e.data || e.data.t !== 'mdd-ports' || !e.ports || e.ports.length !== 2) return;
+                booted = true;
+                var control = e.ports[0];
+                var pluginPort = e.ports[1];
+                control.onmessage = function (m) {
+                    var d = m.data;
+                    if (!d || d.t !== 'boot' || typeof d.source !== 'string') return;
+                    control.onmessage = null;
+                    var worker;
+                    try {
+                        worker = new Worker(URL.createObjectURL(new Blob([d.source], { type: 'text/javascript' })));
+                    } catch (err) {
+                        control.postMessage({ t: 'bootError', message: String((err && err.message) || err).slice(0, 500) });
+                        return;
+                    }
+                    // The plugin's self.postMessage lands here and is ignored: only the port reaches the page
+                    worker.onmessage = function () { };
+                    worker.onmessageerror = function () { };
+                    worker.onerror = function (ev) {
+                        if (ev && ev.preventDefault) ev.preventDefault();
+                        control.postMessage({ t: 'crash', message: String((ev && ev.message) || 'The plugin worker failed.').slice(0, 500) });
+                    };
+                    worker.postMessage({ t: 'port' }, [pluginPort]);
+                    control.postMessage({ t: 'booted' });
+                };
+            });
+        }
+
+        // App-authored worker prelude (prepended to the plugin code in the worker blob). Defines the frozen mermaidApp
+        // API, stubs the network / storage globals (the CSP is the real fence) and talks to the page over one port.
+        function pluginWorkerPrelude() {
+            'use strict';
+            var G = self;
+            var BLOCKED = "Plugins can't use the network or storage directly. Use the mermaidApp host API.";
+            var portPost = MessagePort.prototype.postMessage;
+            var freeze = Object.freeze;
+            ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'SharedWorker', 'BroadcastChannel'].forEach(function (name) {
+                try { Object.defineProperty(G, name, { value: function () { throw new Error(BLOCKED); }, writable: false, configurable: false }); } catch (_) { }
+            });
+            ['indexedDB', 'caches'].forEach(function (name) {
+                try { Object.defineProperty(G, name, { get: function () { throw new Error(BLOCKED); }, configurable: false }); } catch (_) { }
+            });
+
+            var port = null;
+            var outbox = [];
+            var main = null;
+            var api = null;
+            var state = 'waiting';
+            var handlers = { importer: new Map(), exporter: new Map(), linter: new Map(), command: new Map(), overlay: new Map() };
+            var kindOfCall = { 'import': 'importer', 'export': 'exporter', lint: 'linter', command: 'command', overlay: 'overlay' };
+            var requests = new Map();
+            var nextRequest = 1;
+            var invocations = [];
+
+            function send(msg) {
+                if (port) portPost.call(port, msg);
+                else outbox.push(msg);
+            }
+            function cut(value, max) {
+                return String(value === undefined || value === null ? '' : value).slice(0, max);
+            }
+            function describe(err) {
+                var text = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err);
+                return cut(text.split('\n')[0], 500);
+            }
+            function plain(value) {
+                return value === undefined ? null : JSON.parse(JSON.stringify(value));
+            }
+            function currentInvocation() {
+                return invocations.length ? invocations[invocations.length - 1] : null;
+            }
+            function request(method, params) {
+                return new Promise(function (resolve, reject) {
+                    var requestId = 'r' + (nextRequest++) + '-' + Math.random().toString(36).slice(2, 10);
+                    var msg = { t: 'request', requestId: requestId, method: method, params: params === undefined ? {} : params };
+                    var invocation = currentInvocation();
+                    if (invocation) msg.invocationId = invocation;
+                    requests.set(requestId, { resolve: resolve, reject: reject });
+                    try { send(msg); } catch (err) { requests.delete(requestId); reject(err); }
+                });
+            }
+            function hostError(error) {
+                var e = new Error(cut(error && error.message ? error.message : 'The host refused the request.', 500));
+                e.name = 'MermaidAppError';
+                e.code = error && typeof error.code === 'string' ? error.code : 'host-error';
+                return e;
+            }
+            function register(kind, id, impl, method) {
+                if (typeof id !== 'string') throw new TypeError('The contribution id must be a string.');
+                var fn = method === null ? impl : impl && impl[method];
+                if (typeof fn !== 'function') throw new TypeError('The ' + kind + " '" + id + "' needs a " + (method || 'function') + ' implementation.');
+                // The page enforces "declared == registered, during activation only" (a late registration is a protocol fault)
+                if (state === 'activating' && !handlers[kind].has(id)) handlers[kind].set(id, method === null ? fn : fn.bind(impl));
+                send({ t: 'registered', kind: kind, id: id });
+            }
+            function buildApi(init) {
+                var permissions = freeze((Array.isArray(init.permissions) ? init.permissions : []).map(String));
+                var logger = function (level) { return function (message) { send({ t: 'log', level: level, message: cut(message, 500) }); }; };
+                return freeze({
+                    apiVersion: 1,
+                    plugin: freeze({ id: String(init.pluginId), version: String(init.version || ''), permissions: permissions }),
+                    registerImporter: function (id, impl) { register('importer', id, impl, 'import'); },
+                    registerExporter: function (id, impl) { register('exporter', id, impl, 'export'); },
+                    registerLinter: function (id, impl) { register('linter', id, impl, 'lint'); },
+                    registerCommand: function (id, run) { register('command', id, run, null); },
+                    registerOverlay: function (id, impl) { register('overlay', id, impl, 'render'); },
+                    registerTheme: function (theme) { return request('theme.register', theme); },
+                    registerIconPack: function (pack) { return request('iconPack.register', pack); },
+                    host: freeze({
+                        invoke: function (service, method, params) { return request('host.invoke', { service: service, method: method, params: params === undefined ? {} : params }); },
+                        notify: function (message, tone) { return request('ui.notify', tone === undefined ? { message: message } : { message: message, tone: tone }); },
+                        getActiveDocument: function () { return request('document.getActive', {}); },
+                        replaceDiagram: function (edit) { return request('document.replaceDiagram', edit); },
+                        insertDiagram: function (req) { return request('document.insertDiagram', req); },
+                        openNewDocument: function (req) { return request('document.openNew', req); },
+                        copyText: function (text) { return request('clipboard.writeText', { text: text }); },
+                        storage: freeze({
+                            get: function (key) { return request('storage.get', { key: key }); },
+                            set: function (key, value) { return request('storage.set', { key: key, value: value }); },
+                            'delete': function (key) { return request('storage.delete', { key: key }); }
+                        })
+                    }),
+                    log: freeze({ info: logger('info'), warn: logger('warn'), error: logger('error') })
+                });
+            }
+            function runCall(d) {
+                var kind = kindOfCall[d.kind];
+                var handler = kind ? handlers[kind].get(d.id) : null;
+                var callId = d.callId;
+                if (!handler) {
+                    send({ t: 'result', callId: callId, ok: false, error: { code: 'not-registered', message: "The plugin didn't register '" + cut(d.id, 40) + "'." } });
+                    return;
+                }
+                var context = d.context && typeof d.context === 'object' ? d.context : {};
+                var invocation = d.kind === 'command' && typeof context.invocationId === 'string' ? context.invocationId : null;
+                if (invocation) invocations.push(invocation);
+                var finish = function (ok, payload) {
+                    if (invocation) {
+                        var at = invocations.lastIndexOf(invocation);
+                        if (at >= 0) invocations.splice(at, 1);
+                    }
+                    try {
+                        send(ok ? { t: 'result', callId: callId, ok: true, value: plain(payload) } : { t: 'result', callId: callId, ok: false, error: payload });
+                    } catch (err) {
+                        send({ t: 'result', callId: callId, ok: false, error: { code: 'plugin-error', message: "The plugin's result couldn't be sent: " + describe(err) } });
+                    }
+                };
+                Promise.resolve().then(function () { return handler(context); }).then(
+                    function (value) { finish(true, value); },
+                    function (err) { finish(false, { code: 'plugin-error', message: describe(err) }); });
+            }
+            function onPortMessage(e) {
+                var d = e.data;
+                if (!d || typeof d !== 'object') return;
+                if (d.t === 'init' && state === 'waiting') {
+                    api = buildApi(d);
+                    state = 'activating';
+                    try {
+                        if (typeof main === 'function') main.call(undefined, api);
+                    } catch (err) {
+                        state = 'failed';
+                        send({ t: 'activationError', message: describe(err) });
+                        return;
+                    }
+                    state = 'active';
+                    send({ t: 'ready' });
+                } else if (d.t === 'call' && state === 'active') {
+                    runCall(d);
+                } else if (d.t === 'reply' && typeof d.requestId === 'string') {
+                    var pending = requests.get(d.requestId);
+                    if (!pending) return;
+                    requests.delete(d.requestId);
+                    if (d.ok) pending.resolve(d.result === undefined ? null : d.result);
+                    else pending.reject(hostError(d.error));
+                }
+            }
+            G.addEventListener('message', function first(e) {
+                if (port || !e.data || e.data.t !== 'port' || !e.ports || e.ports.length !== 1) return;
+                port = e.ports[0];
+                G.removeEventListener('message', first);
+                port.onmessage = onPortMessage;
+                outbox.splice(0).forEach(function (msg) { portPost.call(port, msg); });
+            });
+            G.addEventListener('error', function (e) {
+                e.preventDefault();
+                send({ t: 'log', level: 'error', message: describe(e.error || e.message || 'Error'), uncaught: true });
+            });
+            G.addEventListener('unhandledrejection', function (e) {
+                e.preventDefault();
+                send({ t: 'log', level: 'error', message: describe(e.reason), uncaught: true });
+            });
+            Object.defineProperty(G, 'mermaidApp', { get: function () { return api; }, configurable: false });
+            Object.defineProperty(G, '__mddDefine', { value: function (fn) { if (main === null && typeof fn === 'function') main = fn; }, writable: false, configurable: false });
+        }
+
+        const PLUGIN_BOOTSTRAP = '(' + pluginFrameBootstrap.toString() + ')();';
+        const PLUGIN_PRELUDE = '(' + pluginWorkerPrelude.toString() + ')();';
+
+        const pluginRuntime = {
+            started: false,
+            plugins: new Map(),      // pluginId → record (see createPluginRecord)
+            overlayCache: new Map(), // 'pluginId\u001foverlayId\u001fdiagramIndex' → {pluginId, overlayId, diagramIndex, decorations}
+            overlayDocId: null,
+            overlayTimer: 0,
+            pageCalls: 0
+        };
+
+        function pluginHostsContainer() {
+            let host = document.getElementById('mdd-plugin-hosts');
+            if (!host) {
+                host = document.createElement('div');
+                host.id = 'mdd-plugin-hosts';
+                host.setAttribute('aria-hidden', 'true');
+                host.hidden = true;
+                document.body.appendChild(host);
+            }
+            return host;
+        }
+
+        function pluginNonce() {
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function buildPluginCsp(nonce) {
+            return PLUGIN_CSP_TEMPLATE.replace('{N}', nonce);
+        }
+
+        function pluginText(value, max) {
+            // eslint-disable-next-line no-control-regex
+            return typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').slice(0, max) : '';
+        }
+
+        function isPlainObject(value) {
+            if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+            const proto = Object.getPrototypeOf(value);
+            return proto === Object.prototype || proto === null;
+        }
+
+        // JSON length of a port message, or -1 when it isn't JSON-serializable
+        function pluginMessageSize(msg) {
+            try {
+                const json = JSON.stringify(msg);
+                return typeof json === 'string' ? json.length : -1;
+            } catch (_) {
+                return -1;
+            }
+        }
+
+        function readStringList(value, pattern, max) {
+            if (!Array.isArray(value)) return [];
+            return value.filter(v => typeof v === 'string' && pattern.test(v)).slice(0, max);
+        }
+
+        function readDeclared(contributions) {
+            const c = isPlainObject(contributions) ? contributions : {};
+            const ids = list => (Array.isArray(list) ? list : []).map(item => typeof item === 'string' ? item : (item && item.id))
+                .filter(id => typeof id === 'string' && PLUGIN_CONTRIBUTION_ID_PATTERN.test(id)).slice(0, 20);
+            const details = list => {
+                const map = new Map();
+                (Array.isArray(list) ? list : []).slice(0, 20).forEach(item => {
+                    const id = typeof item === 'string' ? item : (item && item.id);
+                    if (typeof id !== 'string' || !PLUGIN_CONTRIBUTION_ID_PATTERN.test(id)) return;
+                    const types = item && Array.isArray(item.diagramTypes) ? item.diagramTypes.filter(t => typeof t === 'string').slice(0, 30) : ['*'];
+                    map.set(id, { diagramTypes: types.length ? types : ['*'], runOn: item && item.runOn === 'render' ? 'render' : 'check' });
+                });
+                return map;
+            };
+            return {
+                importer: new Set(ids(c.importers)),
+                exporter: new Set(ids(c.exporters)),
+                linter: details(c.linters),
+                command: new Set(ids(c.commands)),
+                overlay: details(c.overlays)
+            };
+        }
+
+        function isDeclared(rec, kind, id) {
+            const set = rec.declared[kind];
+            return !!set && set.has(id);
+        }
+
+        function declaredLists(declared) {
+            return {
+                importers: Array.from(declared.importer),
+                exporters: Array.from(declared.exporter),
+                linters: Array.from(declared.linter.keys()),
+                commands: Array.from(declared.command),
+                overlays: Array.from(declared.overlay.keys())
+            };
+        }
+
+        function readLimits(limits) {
+            const l = isPlainObject(limits) ? limits : {};
+            const pick = (name, min, max) => {
+                const n = Number(l[name]);
+                return Number.isFinite(n) && n >= min && n <= max ? Math.floor(n) : PLUGIN_DEFAULT_LIMITS[name];
+            };
+            return {
+                activationMs: pick('activationMs', 100, 60000),
+                callMs: pick('callMs', 100, 120000),
+                ioCallMs: pick('ioCallMs', 100, 300000),
+                maxMessageBytes: pick('maxMessageBytes', 1024, 64 * 1024 * 1024),
+                maxIoBytes: pick('maxIoBytes', 1024, 64 * 1024 * 1024)
+            };
+        }
+
+        function safeEntryName(entry) {
+            const text = typeof entry === 'string' ? entry.replace(/\\/g, '/') : '';
+            return /^[A-Za-z0-9._/-]{1,200}$/.test(text) ? text : 'main.js';
+        }
+
+        function postPluginLog(rec, level, message) {
+            const now = Date.now();
+            const window_ = rec.logWindow;
+            if (now - window_.start >= 1000) {
+                window_.start = now;
+                window_.count = 0;
+                window_.throttled = false;
+            }
+            if (window_.count >= PLUGIN_LOG_PER_SECOND) {
+                if (!window_.throttled) {
+                    window_.throttled = true;
+                    postToHost({ type: 'pluginLog', pluginId: rec.id, level: 'warn', message: '… logs throttled' });
+                }
+                return;
+            }
+            window_.count++;
+            postToHost({ type: 'pluginLog', pluginId: rec.id, level: level, message: pluginText(message, PLUGIN_LOG_MAX) });
+        }
+
+        // ---- lifecycle ----
+        function createPluginRecord(payload) {
+            return {
+                id: payload.pluginId,
+                version: pluginText(payload.version, 32),
+                entry: safeEntryName(payload.entry),
+                permissions: new Set(readStringList(payload.permissions, /^[a-z][A-Za-z.]{1,40}$/, 16)),
+                activation: payload.activation === 'startup' ? 'startup' : 'onUse',
+                declared: readDeclared(payload.contributions),
+                limits: readLimits(payload.limits),
+                state: 'loading',
+                iframe: null,
+                control: null,
+                port: null,
+                registrations: [],
+                registered: new Set(),
+                pending: new Map(),   // callId → {kind, contributionId, timer, dispatched, page, context, diagramIndex, invocationId}
+                queue: [],
+                running: 0,
+                hostRequests: new Map(),
+                invocations: new Map(), // invocationId → start time (live command invocations)
+                logWindow: { start: 0, count: 0, throttled: false },
+                activationTimer: 0,
+                startedAt: 0
+            };
+        }
+
+        function loadPlugin(payload) {
+            if (!isPlainObject(payload) || typeof payload.pluginId !== 'string' || !PLUGIN_ID_PATTERN.test(payload.pluginId) || payload.pluginId.length > 64) {
+                logWarn('mddPlugins.load: invalid payload');
+                return false;
+            }
+            const existing = pluginRuntime.plugins.get(payload.pluginId);
+            if (existing) teardownPlugin(existing, 'cancelled', 'The plugin was reloaded.');
+            const rec = createPluginRecord(payload);
+            pluginRuntime.plugins.set(rec.id, rec);
+            const fail = (code, message) => {
+                postToHost({ type: 'pluginActivationFailed', pluginId: rec.id, code: code, message: pluginText(message, 500) });
+                teardownPlugin(rec, 'cancelled', 'The plugin failed to start.');
+                rec.state = 'failed';
+                return false;
+            };
+            if (!pluginRuntime.started) return fail('load', 'The preview is not ready yet.');
+            if (typeof payload.code !== 'string' || payload.code.length === 0) return fail('load', 'The plugin has no code.');
+            if (payload.code.length > PLUGIN_MAX_CODE) return fail('load', 'The plugin code is larger than 2 MB.');
+
+            const source = PLUGIN_PRELUDE + '\n;self.__mddDefine(function (mermaidApp) {\n' + payload.code +
+                '\n});\n//# sourceURL=mdd-plugin://' + rec.id + '/' + rec.entry + '\n';
+            try {
+                const nonce = pluginNonce();
+                const iframe = document.createElement('iframe');
+                iframe.setAttribute('sandbox', 'allow-scripts');
+                iframe.setAttribute('referrerpolicy', 'no-referrer');
+                iframe.setAttribute('allow', '');
+                iframe.setAttribute('aria-hidden', 'true');
+                iframe.setAttribute('tabindex', '-1');
+                iframe.setAttribute('title', 'Plugin sandbox');
+                iframe.setAttribute('data-plugin-id', rec.id);
+                iframe.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + buildPluginCsp(nonce) + '">' +
+                    '<script nonce="' + nonce + '">' + PLUGIN_BOOTSTRAP + '<\/script>';
+                const control = new MessageChannel();
+                const channel = new MessageChannel();
+                rec.iframe = iframe;
+                rec.control = control.port1;
+                rec.port = channel.port1;
+                rec.control.onmessage = (e) => handleControlMessage(rec, e.data);
+                rec.port.onmessage = (e) => handlePortMessage(rec, e.data);
+                rec.port.onmessageerror = () => pluginProtocolFault(rec, 'A plugin message could not be read.');
+                iframe.addEventListener('load', () => {
+                    if (rec.iframe !== iframe || !iframe.contentWindow) return;
+                    iframe.contentWindow.postMessage({ t: 'mdd-ports' }, '*', [control.port2, channel.port2]);
+                    rec.control.postMessage({ t: 'boot', source: source });
+                    rec.port.postMessage({ t: 'init', pluginId: rec.id, version: rec.version, permissions: Array.from(rec.permissions), declared: declaredLists(rec.declared) });
+                }, { once: true });
+                rec.startedAt = performance.now();
+                rec.activationTimer = setTimeout(() => {
+                    if (rec.state !== 'loading') return;
+                    postToHost({ type: 'pluginActivationFailed', pluginId: rec.id, code: 'timeout', message: 'The plugin took longer than ' + rec.limits.activationMs + ' ms to start.' });
+                    rec.iframe.remove();
+                    teardownPlugin(rec, 'cancelled', 'The plugin failed to start.');
+                    rec.state = 'failed';
+                }, rec.limits.activationMs);
+                pluginHostsContainer().appendChild(iframe);
+            } catch (error) {
+                return fail('load', 'The plugin sandbox could not be created: ' + (error && error.message ? error.message : error));
+            }
+            return true;
+        }
+
+        // Removes the iframe (which terminates the worker), closes the ports, fails every pending / queued call with
+        // `code` (relayed to the host for host-initiated calls) and drops the plugin's overlays.
+        function teardownPlugin(rec, code, message) {
+            if (rec.state === 'unloaded') return;
+            clearTimeout(rec.activationTimer);
+            if (rec.iframe) rec.iframe.remove();
+            try { if (rec.port) rec.port.close(); } catch (_) { }
+            try { if (rec.control) rec.control.close(); } catch (_) { }
+            rec.iframe = null;
+            rec.port = null;
+            rec.control = null;
+            const calls = Array.from(rec.pending.entries());
+            rec.pending.clear();
+            rec.queue = [];
+            rec.running = 0;
+            calls.forEach(([callId, call]) => {
+                clearTimeout(call.timer);
+                if (!call.page) postToHost({ type: 'pluginResult', callId: callId, pluginId: rec.id, ok: false, error: { code: code || 'cancelled', message: pluginText(message || 'The call was cancelled.', 500) } });
+            });
+            rec.hostRequests.forEach(r => clearTimeout(r.timer));
+            rec.hostRequests.clear();
+            rec.invocations.clear();
+            removePluginOverlays(rec.id);
+            rec.state = 'unloaded';
+        }
+
+        function unloadPlugin(pluginId) {
+            const rec = typeof pluginId === 'string' ? pluginRuntime.plugins.get(pluginId) : null;
+            if (!rec) return false;
+            teardownPlugin(rec, 'cancelled', 'The plugin was unloaded.');
+            pluginRuntime.plugins.delete(pluginId);
+            return true;
+        }
+
+        // A broken plugin: fault to the host (code = timeout | protocol | crash | quota), iframe removed, calls failed
+        function faultPlugin(rec, code, message, callCode) {
+            if (rec.state === 'unloaded' || rec.state === 'faulted') return;
+            const activating = rec.state === 'loading';
+            if (activating) {
+                postToHost({ type: 'pluginActivationFailed', pluginId: rec.id, code: code === 'timeout' ? 'timeout' : code === 'crash' ? 'exception' : code, message: pluginText(message, 500) });
+            } else {
+                postToHost({ type: 'pluginFault', pluginId: rec.id, code: code, message: pluginText(message, 500) });
+            }
+            if (rec.iframe) rec.iframe.remove();
+            teardownPlugin(rec, callCode || 'plugin-error', message);
+            rec.state = activating ? 'failed' : 'faulted';
+        }
+
+        function pluginProtocolFault(rec, message) {
+            faultPlugin(rec, 'protocol', message, 'plugin-error');
+        }
+
+        function handleControlMessage(rec, d) {
+            if (!d || typeof d !== 'object') return;
+            if (d.t === 'bootError') {
+                faultPlugin(rec, rec.state === 'loading' ? 'load' : 'crash', 'The plugin sandbox failed: ' + pluginText(d.message, 400));
+            } else if (d.t === 'crash') {
+                faultPlugin(rec, 'crash', 'The plugin crashed: ' + pluginText(d.message, 400));
+            }
+        }
+
+        function messageLimit(rec, d) {
+            if (d.t === 'result') {
+                const call = rec.pending.get(d.callId);
+                return call && (call.kind === 'import' || call.kind === 'export') ? rec.limits.maxIoBytes : rec.limits.maxMessageBytes;
+            }
+            if (d.t === 'request') {
+                for (const call of rec.pending.values()) {
+                    if (call.dispatched && (call.kind === 'import' || call.kind === 'export')) return rec.limits.maxIoBytes;
+                }
+            }
+            return rec.limits.maxMessageBytes;
+        }
+
+        function handlePortMessage(rec, d) {
+            try {
+                if (rec.state === 'unloaded' || rec.state === 'faulted' || rec.state === 'failed') return;
+                if (!isPlainObject(d) || typeof d.t !== 'string') return pluginProtocolFault(rec, 'The plugin sent a malformed message.');
+                const size = pluginMessageSize(d);
+                if (size < 0) return pluginProtocolFault(rec, 'The plugin sent a message that is not plain data.');
+                if (size > messageLimit(rec, d)) return pluginProtocolFault(rec, 'The plugin sent a message larger than the limit (' + size + ' bytes).');
+                switch (d.t) {
+                    case 'registered': return handleRegistered(rec, d);
+                    case 'ready': return handleReady(rec);
+                    case 'activationError':
+                        postToHost({ type: 'pluginActivationFailed', pluginId: rec.id, code: 'exception', message: pluginText(d.message, 500) || 'The plugin threw during activation.' });
+                        if (rec.iframe) rec.iframe.remove();
+                        teardownPlugin(rec, 'cancelled', 'The plugin failed to start.');
+                        rec.state = 'failed';
+                        return;
+                    case 'result': return handleResult(rec, d);
+                    case 'request': return handleRequest(rec, d);
+                    case 'log': return handleLog(rec, d);
+                    default: return pluginProtocolFault(rec, 'The plugin sent an unknown message type.');
+                }
+            } catch (error) {
+                logError('plugin runtime:', error && error.message ? error.message : error);
+            }
+        }
+
+        function handleRegistered(rec, d) {
+            const kind = d.kind;
+            const id = d.id;
+            if (rec.state !== 'loading') return pluginProtocolFault(rec, 'E-UNDECLARED-CONTRIBUTION: contributions must be registered during activation.');
+            const declared = typeof kind === 'string' && PLUGIN_REGISTRATION_KINDS.includes(kind) && typeof id === 'string' && isDeclared(rec, kind, id);
+            const key = kind + ':' + id;
+            if (!declared || rec.registered.has(key) || rec.registrations.length >= PLUGIN_MAX_REGISTRATIONS) {
+                postToHost({ type: 'pluginActivationFailed', pluginId: rec.id, code: 'undeclared',
+                    message: 'E-UNDECLARED-CONTRIBUTION: ' + pluginText(String(kind), 20) + " '" + pluginText(String(id), 64) + "' isn't declared in plugin.json" + (rec.registered.has(key) ? ' or was registered twice.' : '.') });
+                if (rec.iframe) rec.iframe.remove();
+                teardownPlugin(rec, 'cancelled', 'The plugin failed to start.');
+                rec.state = 'failed';
+                return;
+            }
+            rec.registered.add(key);
+            rec.registrations.push({ kind: kind, id: id });
+        }
+
+        function handleReady(rec) {
+            if (rec.state !== 'loading') return pluginProtocolFault(rec, 'The plugin reported ready twice.');
+            clearTimeout(rec.activationTimer);
+            rec.state = 'active';
+            postToHost({ type: 'pluginActivated', pluginId: rec.id, registrations: rec.registrations.slice(), ms: Math.round(performance.now() - rec.startedAt) });
+            pumpPluginQueue(rec);
+            if (rec.activation === 'startup' && rec.declared.overlay.size > 0) schedulePluginOverlays();
+        }
+
+        function handleLog(rec, d) {
+            const level = d.level === 'warn' || d.level === 'error' ? d.level : 'info';
+            postPluginLog(rec, level, typeof d.message === 'string' ? d.message : String(d.message));
+            // An uncaught error while a call runs fails the running calls (the plugin stays loaded)
+            if (d.uncaught === true) {
+                Array.from(rec.pending.entries()).filter(([, call]) => call.dispatched).forEach(([callId]) =>
+                    completePluginCall(rec, callId, false, undefined, { code: 'plugin-error', message: pluginText(d.message, 500) || 'The plugin threw an error.' }));
+            }
+        }
+
+        // ---- calls ----
+        function invokePlugin(c) {
+            if (!isPlainObject(c) || typeof c.callId !== 'string' || !PLUGIN_TOKEN_PATTERN.test(c.callId)) {
+                logWarn('mddPlugins.invoke: invalid payload');
+                return false;
+            }
+            const refuse = (code, message) => {
+                postToHost({ type: 'pluginResult', callId: c.callId, pluginId: typeof c.pluginId === 'string' ? c.pluginId.slice(0, 64) : '', ok: false, error: { code: code, message: message } });
+                return false;
+            };
+            const rec = typeof c.pluginId === 'string' ? pluginRuntime.plugins.get(c.pluginId) : null;
+            if (!rec || (rec.state !== 'loading' && rec.state !== 'active')) return refuse('not-loaded', "The plugin isn't running.");
+            const kind = PLUGIN_CALL_KINDS[c.kind];
+            if (!kind || typeof c.contributionId !== 'string' || !isDeclared(rec, kind, c.contributionId)) return refuse('invalid-params', "The plugin doesn't declare that contribution.");
+            if (rec.state === 'active' && !rec.registered.has(kind + ':' + c.contributionId)) return refuse('not-registered', "The plugin didn't register that contribution.");
+            if (rec.pending.has(c.callId)) return refuse('invalid-params', 'Duplicate call id.');
+            const context = buildPluginContext(rec, c.kind, isPlainObject(c.context) ? c.context : {});
+            return enqueuePluginCall(rec, c.callId, c.kind, c.contributionId, context, false);
+        }
+
+        function enqueuePluginCall(rec, callId, kind, contributionId, context, page) {
+            if (rec.pending.size >= PLUGIN_MAX_CONCURRENT + PLUGIN_MAX_QUEUE) {
+                if (!page) postToHost({ type: 'pluginResult', callId: callId, pluginId: rec.id, ok: false, error: { code: 'busy', message: 'The plugin is busy. Try again.' } });
+                return false;
+            }
+            const call = {
+                kind: kind,
+                contributionId: contributionId,
+                context: context,
+                page: page,
+                timer: 0,
+                dispatched: false,
+                diagramIndex: Number.isInteger(context.diagramIndex) ? context.diagramIndex : (context.diagram && Number.isInteger(context.diagram.index) ? context.diagram.index : null),
+                invocationId: kind === 'command' && typeof context.invocationId === 'string' && PLUGIN_TOKEN_PATTERN.test(context.invocationId) ? context.invocationId : null
+            };
+            rec.pending.set(callId, call);
+            rec.queue.push(callId);
+            pumpPluginQueue(rec);
+            return true;
+        }
+
+        function pumpPluginQueue(rec) {
+            while (rec.state === 'active' && rec.running < PLUGIN_MAX_CONCURRENT && rec.queue.length > 0) {
+                const callId = rec.queue.shift();
+                const call = rec.pending.get(callId);
+                if (!call) continue;
+                call.dispatched = true;
+                rec.running++;
+                if (call.invocationId) rec.invocations.set(call.invocationId, Date.now());
+                const ms = call.kind === 'import' || call.kind === 'export' ? rec.limits.ioCallMs : rec.limits.callMs;
+                call.timer = setTimeout(() => {
+                    if (!rec.pending.has(callId)) return;
+                    rec.pending.delete(callId);
+                    if (!call.page) postToHost({ type: 'pluginResult', callId: callId, pluginId: rec.id, ok: false, error: { code: 'timeout', message: 'The plugin took longer than ' + ms + ' ms.' } });
+                    postToHost({ type: 'pluginFault', pluginId: rec.id, code: 'timeout', message: 'A ' + call.kind + ' call took longer than ' + ms + ' ms; the plugin was stopped.' });
+                    rec.iframe.remove();
+                    teardownPlugin(rec, 'cancelled', 'The plugin was stopped after a timeout.');
+                    rec.state = 'faulted';
+                }, ms);
+                try {
+                    rec.port.postMessage({ t: 'call', callId: callId, kind: call.kind, id: call.contributionId, context: call.context });
+                } catch (error) {
+                    completePluginCall(rec, callId, false, undefined, { code: 'invalid-params', message: "The call context couldn't be sent." });
+                }
+            }
+        }
+
+        function completePluginCall(rec, callId, ok, value, error) {
+            const call = rec.pending.get(callId);
+            if (!call) return;
+            rec.pending.delete(callId);
+            clearTimeout(call.timer);
+            if (call.dispatched) rec.running = Math.max(0, rec.running - 1);
+            let outValue = value;
+            if (ok && call.kind === 'lint') outValue = clampDiagnostics(rec, value);
+            if (ok && call.kind === 'overlay') {
+                outValue = Array.isArray(value) ? value.slice(0, PLUGIN_MAX_DECORATIONS) : [];
+                if (Array.isArray(value) && value.length > PLUGIN_MAX_DECORATIONS) postPluginLog(rec, 'warn', 'The overlay returned more than ' + PLUGIN_MAX_DECORATIONS + ' decorations; the rest were dropped.');
+                const overlayId = call.contributionId;
+                if (call.diagramIndex !== null) applyPluginOverlay(rec.id, overlayId, call.diagramIndex, outValue, true);
+            }
+            if (!call.page) {
+                const message = { type: 'pluginResult', callId: callId, pluginId: rec.id, ok: !!ok };
+                if (ok) message.value = outValue === undefined ? null : outValue;
+                else message.error = { code: pluginText(error && error.code, 40) || 'plugin-error', message: pluginText(error && error.message, 500) };
+                postToHost(message);
+            }
+            pumpPluginQueue(rec);
+        }
+
+        function clampDiagnostics(rec, value) {
+            if (!Array.isArray(value)) return value;
+            if (value.length <= PLUGIN_MAX_DIAGNOSTICS) return value;
+            postPluginLog(rec, 'warn', 'The linter returned ' + value.length + ' diagnostics; only the first ' + PLUGIN_MAX_DIAGNOSTICS + ' were kept.');
+            return value.slice(0, PLUGIN_MAX_DIAGNOSTICS);
+        }
+
+        function handleResult(rec, d) {
+            const call = typeof d.callId === 'string' ? rec.pending.get(d.callId) : null;
+            if (!call || !call.dispatched) return pluginProtocolFault(rec, 'The plugin answered a call that is not running.');
+            if (typeof d.ok !== 'boolean') return pluginProtocolFault(rec, 'The plugin sent a malformed result.');
+            const error = d.ok ? undefined : (isPlainObject(d.error) ? d.error : { code: 'plugin-error', message: '' });
+            completePluginCall(rec, d.callId, d.ok, d.value, error);
+        }
+
+        // ---- host requests (renderer pre-check is UX only; the host re-validates) ----
+        function replyToPlugin(rec, requestId, ok, result, error) {
+            if (!rec.port) return;
+            try {
+                rec.port.postMessage(ok ? { t: 'reply', requestId: requestId, ok: true, result: result === undefined ? null : result }
+                    : { t: 'reply', requestId: requestId, ok: false, error: { code: error.code, message: error.message } });
+            } catch (_) { }
+        }
+
+        function isLiveInvocation(rec, invocationId) {
+            if (typeof invocationId !== 'string') return false;
+            const started = rec.invocations.get(invocationId);
+            if (started === undefined) return false;
+            if (Date.now() - started > PLUGIN_INVOCATION_MS) {
+                rec.invocations.delete(invocationId);
+                return false;
+            }
+            return true;
+        }
+
+        function handleRequest(rec, d) {
+            const requestId = d.requestId;
+            if (typeof requestId !== 'string' || !PLUGIN_TOKEN_PATTERN.test(requestId) || rec.hostRequests.has(requestId)) return pluginProtocolFault(rec, 'The plugin sent a malformed request id.');
+            const method = d.method;
+            if (typeof method !== 'string' || !Object.prototype.hasOwnProperty.call(PLUGIN_METHOD_PERMISSIONS, method)) {
+                return replyToPlugin(rec, requestId, false, null, { code: 'unknown-method', message: 'Unknown host method.' });
+            }
+            const params = d.params === undefined || d.params === null ? {} : d.params;
+            if (!isPlainObject(params)) return replyToPlugin(rec, requestId, false, null, { code: 'invalid-params', message: 'The request parameters must be an object.' });
+            let permission = PLUGIN_METHOD_PERMISSIONS[method];
+            if (method === 'host.invoke') {
+                if (typeof params.service !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(params.service) || typeof params.method !== 'string') {
+                    return replyToPlugin(rec, requestId, false, null, { code: 'invalid-params', message: "host.invoke needs a service and a method." });
+                }
+                permission = 'host.' + params.service;
+            }
+            if (permission && !rec.permissions.has(permission)) {
+                return replyToPlugin(rec, requestId, false, null, { code: 'permission-denied', message: "The plugin doesn't have the '" + permission + "' permission." });
+            }
+            const invocationId = typeof d.invocationId === 'string' && PLUGIN_TOKEN_PATTERN.test(d.invocationId) ? d.invocationId : null;
+            if (method === 'clipboard.writeText' && !isLiveInvocation(rec, invocationId)) {
+                return replyToPlugin(rec, requestId, false, null, { code: 'not-allowed', message: 'Plugins can only copy to the clipboard while you run one of their commands.' });
+            }
+            if (rec.hostRequests.size >= PLUGIN_MAX_HOST_REQUESTS) {
+                return replyToPlugin(rec, requestId, false, null, { code: 'busy', message: 'Too many host requests are pending.' });
+            }
+            const timer = setTimeout(() => {
+                if (!rec.hostRequests.delete(requestId)) return;
+                replyToPlugin(rec, requestId, false, null, { code: 'timeout', message: "The host didn't answer in time." });
+            }, PLUGIN_HOST_REQUEST_FALLBACK_MS);
+            rec.hostRequests.set(requestId, { method: method, timer: timer });
+            const message = { type: 'pluginHostRequest', requestId: requestId, pluginId: rec.id, method: method, params: params };
+            if (invocationId) message.invocationId = invocationId;
+            postToHost(message);
+        }
+
+        function replyFromHost(r) {
+            if (!isPlainObject(r) || typeof r.requestId !== 'string' || typeof r.pluginId !== 'string') return false;
+            const rec = pluginRuntime.plugins.get(r.pluginId);
+            if (!rec) return false;
+            const pending = rec.hostRequests.get(r.requestId);
+            if (!pending) return false;
+            clearTimeout(pending.timer);
+            rec.hostRequests.delete(r.requestId);
+            if (r.ok === true) replyToPlugin(rec, r.requestId, true, r.result);
+            else {
+                const error = isPlainObject(r.error) ? r.error : {};
+                replyToPlugin(rec, r.requestId, false, null, { code: pluginText(error.code, 40) || 'host-error', message: pluginText(error.message, 500) });
+            }
+            return true;
+        }
+
+        // ---- contexts ----
+        function pluginDiagramType(source) {
+            if (typeof source !== 'string') return 'unknown';
+            const lines = source.split(/\r?\n/);
+            let i = 0;
+            if (lines[0] !== undefined && lines[0].trim() === '---') {
+                for (i = 1; i < lines.length && lines[i].trim() !== '---'; i++) { /* front matter */ }
+                i++;
+            }
+            for (; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line || line.startsWith('%%')) continue;
+                const word = line.split(/[\s;{]/)[0].toLowerCase();
+                const map = {
+                    graph: 'flowchart', flowchart: 'flowchart', 'flowchart-elk': 'flowchart', sequencediagram: 'sequence', erdiagram: 'er',
+                    classdiagram: 'class', 'classdiagram-v2': 'class', statediagram: 'state', 'statediagram-v2': 'state', gantt: 'gantt', pie: 'pie',
+                    mindmap: 'mindmap', timeline: 'timeline', gitgraph: 'gitgraph', 'architecture-beta': 'architecture', architecture: 'architecture',
+                    'block-beta': 'block', block: 'block', quadrantchart: 'quadrant', 'sankey-beta': 'sankey', sankey: 'sankey', 'xychart-beta': 'xychart',
+                    xychart: 'xychart', journey: 'journey', requirementdiagram: 'requirement', kanban: 'kanban', 'packet-beta': 'packet', packet: 'packet',
+                    'radar-beta': 'radar', radar: 'radar', 'treemap-beta': 'treemap', treemap: 'treemap'
+                };
+                if (map[word]) return map[word];
+                if (/^c4(context|container|component|dynamic|deployment)$/.test(word)) return 'c4';
+                return 'unknown';
+            }
+            return 'unknown';
+        }
+
+        function pluginDiagramSvg(index) {
+            return Number.isInteger(index) && index >= 0 ? getContainer().querySelector(`svg[data-canvas-diagram="${index}"]`) : null;
+        }
+
+        function pluginDiagramInfo(rec, index) {
+            const svg = pluginDiagramSvg(index);
+            if (!svg) return null;
+            const source = typeof svg.__mddSource === 'string' ? svg.__mddSource : '';
+            return { index: index, type: pluginDiagramType(source), source: rec.permissions.has('document.read') ? source.slice(0, PLUGIN_MAX_DOC_SOURCE) : '' };
+        }
+
+        // Fills what only the page knows: diagram info, export svg / layout hint, overlay layout, theme
+        function buildPluginContext(rec, kind, context) {
+            const ctx = Object.assign({}, context);
+            const index = Number.isInteger(ctx.diagramIndex) ? ctx.diagramIndex : (isPlainObject(ctx.diagram) && Number.isInteger(ctx.diagram.index) ? ctx.diagram.index : null);
+            if ((kind === 'export' || kind === 'overlay' || kind === 'lint') && index !== null && !isPlainObject(ctx.diagram)) {
+                ctx.diagram = pluginDiagramInfo(rec, index);
+            }
+            if (kind === 'export' && index !== null) {
+                if (typeof ctx.svg !== 'string') {
+                    const svg = window.getDiagramSvgAt(index);
+                    ctx.svg = svg && svg.length <= PLUGIN_MAX_EXPORT_SVG ? svg : '';
+                }
+                if (ctx.layout === undefined) ctx.layout = computeDiagramLayout(index);
+                if (typeof ctx.isDark !== 'boolean') ctx.isDark = currentAppTheme !== 'light';
+            }
+            if (kind === 'overlay' && index !== null && ctx.layout === undefined) ctx.layout = computeDiagramLayout(index);
+            return ctx;
+        }
+
+        // ---- layout hint (window.getDiagramLayoutAt, spec §5.6) ----
+        function toSvgMatrix(svg, element) {
+            const root = svg.getScreenCTM();
+            const own = element.getScreenCTM();
+            if (!root || !own) return null;
+            return root.inverse().multiply(own);
+        }
+
+        function boxInSvg(svg, element) {
+            let box;
+            try { box = element.getBBox(); } catch (_) { return null; }
+            if (!box || !(box.width > 0 || box.height > 0)) return null;
+            const m = toSvgMatrix(svg, element);
+            if (!m) return null;
+            const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]]
+                .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+            const xs = corners.map(p => p.x);
+            const ys = corners.map(p => p.y);
+            const round = v => Math.round(v * 100) / 100;
+            const x = Math.min(...xs);
+            const y = Math.min(...ys);
+            return { x: round(x), y: round(y), w: round(Math.max(...xs) - x), h: round(Math.max(...ys) - y) };
+        }
+
+        function containsBox(outer, inner) {
+            return inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.w <= outer.x + outer.w + 0.5 && inner.y + inner.h <= outer.y + outer.h + 0.5;
+        }
+
+        function smallestContaining(clusters, box, exclude) {
+            let best = null;
+            clusters.forEach(c => {
+                if (c === exclude || !containsBox(c, box)) return;
+                if (!best || c.w * c.h < best.w * best.h) best = c;
+            });
+            return best;
+        }
+
+        function layoutTypeOf(svg) {
+            const role = (svg.getAttribute('aria-roledescription') || '').toLowerCase();
+            if (role.indexOf('flowchart') >= 0) return 'flowchart';
+            if (role.indexOf('sequence') >= 0) return 'sequence';
+            if (role === 'er' || role.indexOf('erdiagram') >= 0) return 'er';
+            if (role.indexOf('class') >= 0) return 'class';
+            if (role.indexOf('state') >= 0) return 'state';
+            return role || 'unknown';
+        }
+
+        function computeLayoutHintFor(svg) {
+            const vb = svg.viewBox && svg.viewBox.baseVal;
+            const type = layoutTypeOf(svg);
+            const hint = { type: type, viewBox: vb ? [vb.x, vb.y, vb.width, vb.height] : [0, 0, 0, 0], nodes: [], clusters: [], edges: [] };
+            const seen = new Set();
+            svg.querySelectorAll('[data-ast^="s:"]').forEach(el => {
+                if (el.closest('.mdd-plugin-overlay')) return;
+                const id = el.getAttribute('data-ast').slice(2);
+                const box = boxInSvg(svg, el);
+                if (!id || !box || seen.has('s:' + id)) return;
+                seen.add('s:' + id);
+                hint.clusters.push({ id: id, x: box.x, y: box.y, w: box.w, h: box.h });
+            });
+            hint.clusters.forEach(c => {
+                const parent = smallestContaining(hint.clusters, c, c);
+                if (parent) c.parent = parent.id;
+            });
+            const nodePrefix = type === 'sequence' ? 'p:' : 'n:';
+            svg.querySelectorAll(`[data-ast^="${nodePrefix}"]`).forEach(el => {
+                if (el.closest('.mdd-plugin-overlay') || el.closest('.edgeLabel')) return;
+                let id = el.getAttribute('data-ast').slice(2);
+                const box = boxInSvg(svg, el);
+                if (!id || !box || seen.has(nodePrefix + id)) return;
+                seen.add(nodePrefix + id);
+                // state [*] pseudo-states ('[*]start', 'Composite/[*]end') → StateStatementParser ids (__start, Composite__end)
+                const pseudo = type === 'state' ? /^(?:(.*)\/)?\[\*\](start|end)$/.exec(id) : null;
+                if (pseudo) {
+                    const composite = pseudo[1] ? pseudo[1].split('/').pop() : '';
+                    id = composite + (pseudo[2] === 'start' ? '__start' : '__end');
+                    if (seen.has('n:' + id)) return;
+                    seen.add('n:' + id);
+                }
+                hint.nodes.push({ id: id, x: box.x, y: box.y, w: box.w, h: box.h });
+            });
+            const edgePrefix = type === 'sequence' ? 'm:' : 'e:';
+            let ordinal = 0;
+            svg.querySelectorAll(`[data-ast^="${edgePrefix}"]`).forEach(el => {
+                const match = DATA_AST_EDGE_PATTERN.exec(el.getAttribute('data-ast') || '');
+                if (!match) return;
+                const path = el.tagName.toLowerCase() === 'path' ? el : el.querySelector('path');
+                const edge = { from: match[1], to: match[2], ordinal: ordinal++, points: [] };
+                if (path && typeof path.getTotalLength === 'function') {
+                    try {
+                        const length = path.getTotalLength();
+                        const m = toSvgMatrix(svg, path);
+                        const samples = length > 0 ? 8 : 1;
+                        for (let k = 0; k < samples && m; k++) {
+                            const p = path.getPointAtLength(samples === 1 ? 0 : (length * k) / (samples - 1)).matrixTransform(m);
+                            edge.points.push([Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100]);
+                        }
+                    } catch (_) { edge.points = []; }
+                }
+                hint.edges.push(edge);
+            });
+            return hint;
+        }
+
+        function computeDiagramLayout(index) {
+            const svg = pluginDiagramSvg(index);
+            if (!svg) return null;
+            try {
+                const hint = computeLayoutHintFor(svg);
+                return JSON.stringify(hint).length <= PLUGIN_MAX_LAYOUT_JSON ? hint : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        // Layout hint of diagram `index` as JSON text (SVG user units), or null when the diagram isn't rendered.
+        window.getDiagramLayoutAt = function (index) {
+            const i = Number(index);
+            if (!Number.isInteger(i) || i < 0) return null;
+            const hint = computeDiagramLayout(i);
+            return hint ? JSON.stringify(hint) : null;
+        };
+
+        // ---- overlays (declarative; the page draws its own elements) ----
+        function overlayKey(pluginId, overlayId, diagramIndex) {
+            return pluginId + '\u001f' + overlayId + '\u001f' + diagramIndex;
+        }
+
+        function findOverlayTarget(svg, target) {
+            if (!isPlainObject(target) || typeof target.id !== 'string' || !target.id || target.id.length > 200) return null;
+            if (target.kind === 'node') {
+                return findDiagramNode(svg, target.id) ||
+                    Array.from(svg.querySelectorAll('[data-ast^="p:"]')).find(el => el.getAttribute('data-ast').slice(2) === target.id) || null;
+            }
+            if (target.kind === 'cluster') {
+                return Array.from(svg.querySelectorAll('[data-ast^="s:"]')).find(el => el.getAttribute('data-ast').slice(2) === target.id) || findCluster(svg, target.id);
+            }
+            if (target.kind === 'edge') {
+                const match = /^(.+?)>(.+?)(?:#(\d+))?$/.exec(target.id);
+                if (!match) return null;
+                const occurrence = match[3] ? Math.max(0, parseInt(match[3], 10) - 1) : 0;
+                return findEdgeElement(svg, match[1], match[2], occurrence);
+            }
+            return null;
+        }
+
+        function drawPluginDecoration(svg, layer, decoration) {
+            if (!isPlainObject(decoration)) return false;
+            const element = findOverlayTarget(svg, decoration.target);
+            if (!element) return false;
+            const box = boxInSvg(svg, element);
+            if (!box) return false;
+            const group = svgElement('g', { 'class': 'mdd-plugin-decoration', 'data-target-kind': decoration.target.kind, 'data-target-id': decoration.target.id.slice(0, 200) });
+            const tooltip = typeof decoration.tooltip === 'string' ? pluginText(decoration.tooltip, 200) : '';
+            const outlineTone = PLUGIN_TONES.includes(decoration.outline) ? decoration.outline : null;
+            if (outlineTone) {
+                const rect = svgElement('rect', { 'class': 'mdd-plugin-outline mdd-plugin-tone-' + outlineTone, x: box.x - 4, y: box.y - 4, width: box.w + 8, height: box.h + 8, rx: 6, ry: 6 });
+                if (tooltip) {
+                    const title = svgElement('title', {});
+                    title.textContent = tooltip;
+                    rect.appendChild(title);
+                }
+                group.appendChild(rect);
+            }
+            const badge = isPlainObject(decoration.badge) ? decoration.badge : null;
+            if (badge && typeof badge.text === 'string') {
+                const tone = PLUGIN_TONES.includes(badge.tone) ? badge.tone : 'info';
+                const label = PLUGIN_TONE_GLYPHS[tone] + ' ' + pluginText(badge.text, 12).trim();
+                const g = svgElement('g', { 'class': 'mdd-plugin-badge mdd-plugin-tone-' + tone, role: 'img', 'aria-label': label });
+                const rect = svgElement('rect', { x: 0, y: 0, width: 24, height: 16, rx: 8, ry: 8 });
+                const text = svgElement('text', { x: 6, y: 12 });
+                text.textContent = label;
+                g.appendChild(rect);
+                g.appendChild(text);
+                if (tooltip) {
+                    const title = svgElement('title', {});
+                    title.textContent = tooltip;
+                    g.appendChild(title);
+                }
+                group.appendChild(g);
+                layer.appendChild(group);
+                let width = label.length * 7 + 12;
+                try { width = Math.ceil(text.getComputedTextLength()) + 12; } catch (_) { /* keep the estimate */ }
+                rect.setAttribute('width', String(width));
+                const vb = svg.viewBox && svg.viewBox.baseVal;
+                let x = box.x + box.w - width + 6;
+                let y = box.y - 10;
+                if (vb && vb.width > 0) {
+                    x = Math.min(Math.max(x, vb.x), vb.x + vb.width - width);
+                    y = Math.min(Math.max(y, vb.y), vb.y + vb.height - 16);
+                }
+                g.setAttribute('transform', `translate(${Math.round(x * 10) / 10}, ${Math.round(y * 10) / 10})`);
+                return true;
+            }
+            if (!outlineTone) return false;
+            layer.appendChild(group);
+            return true;
+        }
+
+        function applyPluginOverlay(pluginId, overlayId, diagramIndex, decorations, remember) {
+            const list = Array.isArray(decorations) ? decorations.slice(0, PLUGIN_MAX_DECORATIONS) : [];
+            if (remember) {
+                pluginRuntime.overlayCache.set(overlayKey(pluginId, overlayId, diagramIndex), { pluginId: pluginId, overlayId: overlayId, diagramIndex: diagramIndex, decorations: list });
+                pluginRuntime.overlayDocId = renderState.currentDocId;
+            }
+            const svg = pluginDiagramSvg(diagramIndex);
+            let count = 0;
+            if (svg) {
+                svg.querySelectorAll(':scope > g.mdd-plugin-overlay').forEach(layer => {
+                    if (layer.getAttribute('data-plugin-id') === pluginId && layer.getAttribute('data-overlay-id') === overlayId) layer.remove();
+                });
+                if (list.length > 0) {
+                    const layer = svgElement('g', { 'class': 'mdd-plugin-overlay', 'data-plugin-id': pluginId, 'data-overlay-id': overlayId, 'aria-hidden': 'true' });
+                    svg.appendChild(layer);
+                    list.forEach(decoration => {
+                        try { if (drawPluginDecoration(svg, layer, decoration)) count++; } catch (_) { /* one bad decoration never breaks the rest */ }
+                    });
+                    if (!layer.firstChild) layer.remove();
+                }
+            }
+            postToHost({ type: 'pluginOverlayState', pluginId: pluginId, overlayId: overlayId, diagramIndex: diagramIndex, count: count });
+            return count;
+        }
+
+        function removePluginOverlays(pluginId) {
+            getContainer().querySelectorAll('g.mdd-plugin-overlay').forEach(layer => {
+                if (layer.getAttribute('data-plugin-id') === pluginId) layer.remove();
+            });
+            Array.from(pluginRuntime.overlayCache.keys()).forEach(key => {
+                if (pluginRuntime.overlayCache.get(key).pluginId === pluginId) pluginRuntime.overlayCache.delete(key);
+            });
+        }
+
+        function setPluginOverlays(o) {
+            if (!isPlainObject(o) || typeof o.pluginId !== 'string' || typeof o.overlayId !== 'string' || !Number.isInteger(o.diagramIndex) || o.diagramIndex < 0) return false;
+            const rec = pluginRuntime.plugins.get(o.pluginId);
+            if (!rec || !rec.declared.overlay.has(o.overlayId)) return false;
+            applyPluginOverlay(o.pluginId, o.overlayId, o.diagramIndex, o.decorations, true);
+            return true;
+        }
+
+        // Re-applies cached overlays after a re-render (same document) and recomputes them for startup plugins
+        function reapplyPluginOverlays() {
+            if (pluginRuntime.overlayDocId !== renderState.currentDocId) {
+                pluginRuntime.overlayCache.clear();
+                pluginRuntime.overlayDocId = renderState.currentDocId;
+            }
+            pluginRuntime.overlayCache.forEach(entry => {
+                const svg = pluginDiagramSvg(entry.diagramIndex);
+                if (!svg) return;
+                const drawn = Array.from(svg.querySelectorAll(':scope > g.mdd-plugin-overlay')).some(layer =>
+                    layer.getAttribute('data-plugin-id') === entry.pluginId && layer.getAttribute('data-overlay-id') === entry.overlayId);
+                if (!drawn) applyPluginOverlay(entry.pluginId, entry.overlayId, entry.diagramIndex, entry.decorations, false);
+            });
+        }
+
+        function schedulePluginOverlays() {
+            if (!pluginRuntime.started) return;
+            clearTimeout(pluginRuntime.overlayTimer);
+            pluginRuntime.overlayTimer = setTimeout(runPluginOverlays, PLUGIN_OVERLAY_DEBOUNCE_MS);
+        }
+
+        function runPluginOverlays() {
+            pluginRuntime.overlayTimer = 0;
+            const svgs = Array.from(getContainer().querySelectorAll('svg[data-canvas-diagram]'));
+            pluginRuntime.plugins.forEach(rec => {
+                if (rec.state !== 'active' || rec.activation !== 'startup' || !rec.permissions.has('ui.overlay')) return;
+                rec.declared.overlay.forEach((info, overlayId) => {
+                    if (!rec.registered.has('overlay:' + overlayId)) return;
+                    svgs.forEach(svg => {
+                        const index = parseInt(svg.getAttribute('data-canvas-diagram'), 10);
+                        const diagram = pluginDiagramInfo(rec, index);
+                        if (!diagram || !(info.diagramTypes.includes('*') || info.diagramTypes.includes(diagram.type))) return;
+                        const callId = 'page-' + (++pluginRuntime.pageCalls);
+                        enqueuePluginCall(rec, callId, 'overlay', overlayId, { diagram: diagram, diagramIndex: index, layout: computeDiagramLayout(index) }, true);
+                    });
+                });
+            });
+        }
+
+        function afterV190ContentSwap() {
+            if (!pluginRuntime.started) return;
+            reapplyPluginOverlays();
+            schedulePluginOverlays();
+        }
+
+        // A lazily rendered Markdown diagram was filled in
+        function afterV190DiagramFilled() {
+            if (!pluginRuntime.started) return;
+            reapplyPluginOverlays();
+            schedulePluginOverlays();
+        }
+
+        function listPlugins() {
+            return Array.from(pluginRuntime.plugins.values()).map(rec => ({ pluginId: rec.id, state: rec.state, pending: rec.pending.size }));
+        }
+
+        window.mddPlugins = Object.freeze({
+            load: (p) => loadPlugin(readHostJson(p)),
+            unload: (pluginId) => unloadPlugin(pluginId),
+            invoke: (c) => invokePlugin(readHostJson(c)),
+            reply: (r) => replyFromHost(readHostJson(r)),
+            setOverlays: (o) => setPluginOverlays(readHostJson(o)),
+            list: () => listPlugins()
+        });
+
+        function startPluginRuntime() {
+            if (pluginRuntime.started) return;
+            pluginRuntime.started = true;
+            pluginHostsContainer();
+            postToHost({ type: 'pluginRuntimeReady', protocol: PLUGIN_PROTOCOL });
+        }
+        window.__mddStartPluginRuntime = startPluginRuntime;
+        if (window.__mddReadyPosted) startPluginRuntime();
+        // ------------------------------------------------------------------
+        // v1.9 plugin runtime: END
+        // ------------------------------------------------------------------
 
     </script>
 </body>

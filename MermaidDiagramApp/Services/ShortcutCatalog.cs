@@ -110,6 +110,10 @@ namespace MermaidDiagramApp.Services
             W("Right", ShortcutModifiers.Alt, "View.DrillForward"),
             W("Up", ShortcutModifiers.Alt, "View.DrillUp"),
 
+            // v1.9: Command Palette and Plugin Manager (§2.1, C1). Plugins can't register shortcuts.
+            W("P", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.CommandPalette"),
+            W("X", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.PluginManager"),
+
             // Page-only
             new ShortcutEntry("D", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Preview.DebugPanel", ShortcutScope.Page),
 

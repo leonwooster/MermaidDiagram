@@ -57,7 +57,7 @@ public sealed class OffscreenWebView2Renderer : IDisposable
         var dispatcher = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("The offscreen renderer must be created on a UI thread.");
 
-        var environment = await CoreWebView2Environment.CreateAsync();
+        var environment = await WebView2EnvironmentFactory.CreateAsync();
         var controller = await environment.CreateCoreWebView2ControllerAsync(
             CoreWebView2ControllerWindowReference.CreateFromWindowHandle((ulong)parentWindow.ToInt64()));
         controller.IsVisible = false;
@@ -70,7 +70,7 @@ public sealed class OffscreenWebView2Renderer : IDisposable
         settings.IsStatusBarEnabled = false;
         settings.IsWebMessageEnabled = false;
 
-        var tempFolder = Path.Combine(Path.GetTempPath(), "MermaidDiagramApp", "export-" + Guid.NewGuid().ToString("N"));
+        var tempFolder = Path.Combine(AppStoragePaths.Current.TempFolder, "export-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempFolder);
 
         var path = !string.IsNullOrEmpty(mermaidScriptPath) && File.Exists(mermaidScriptPath) ? mermaidScriptPath : null;

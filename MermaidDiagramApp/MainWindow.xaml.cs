@@ -261,6 +261,11 @@ namespace MermaidDiagramApp
                 InitializeIconPacksAndPublish();
                 InitializeCoEditAndSnapshot();
 
+                // v1.9 plugins (discovery + registry; web plugins load when the page posts pluginRuntimeReady),
+                // then the Command Palette, plugin menus and draw.io flows (MainWindow.Plugins/CommandPalette/Drawio.cs)
+                InitializePlugins();
+                InitializeCommandPaletteAndDrawio();
+
                 // XamlRoot is now available, so command-line files may show dialogs. They load
                 // into the editor right away, in parallel with the WebView2 initialization below.
                 _contentLoadedTcs.TrySetResult();
@@ -349,6 +354,9 @@ namespace MermaidDiagramApp
             CleanupAutoExport();
             CleanupDiagramHistory();
             StopCoEditOnClose();
+            // v1.9: kill sidecars, unload the plugin runtime, then end the draw.io bridge
+            CleanupPlugins();
+            CleanupDrawio();
 
             // File watcher and pending reloads
             ShutdownFileWatching();
@@ -361,6 +369,7 @@ namespace MermaidDiagramApp
                 if (PreviewBrowser.CoreWebView2 != null)
                 {
                     PreviewBrowser.CoreWebView2.WebMessageReceived -= CoreWebView2_WebMessageReceived;
+                    PreviewBrowser.CoreWebView2.FrameNavigationStarting -= PreviewBrowser_FrameNavigationStarting;
                 }
             }
 

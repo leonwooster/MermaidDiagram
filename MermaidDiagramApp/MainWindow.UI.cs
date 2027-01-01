@@ -332,9 +332,17 @@ namespace MermaidDiagramApp
                 var currentCode = code;
                 var totalFixesApplied = 0;
 
+                // v1.9: enabled plugin linters (MainWindow.Plugins.cs). Their findings are listed with the
+                // first check only (their lines refer to that text) and are never auto-fixed.
+                var pluginIssues = await CollectPluginLintIssuesAsync(code);
+
                 while (true)
                 {
                     var issues = analyzer.Analyze(currentCode);
+                    if (totalFixesApplied == 0 && pluginIssues.Count > 0)
+                    {
+                        issues.AddRange(pluginIssues);
+                    }
 
                     var dialog = new SyntaxIssuesDialog
                     {
@@ -416,6 +424,37 @@ namespace MermaidDiagramApp
             }
         }
 
+        /// <summary>F7 merge: plugin linter findings as unselected, non-fixable <see cref="SyntaxIssue"/>s tagged with the plugin name.</summary>
+        private async Task<System.Collections.Generic.List<SyntaxIssue>> CollectPluginLintIssuesAsync(string code)
+        {
+            var result = new System.Collections.Generic.List<SyntaxIssue>();
+            if (PluginRegistryOrNull == null) return result;
+
+            var findings = await RunPluginLintersAsync(code, IsMarkdownContent(_currentContentType));
+            foreach (var finding in findings)
+            {
+                result.Add(new SyntaxIssue
+                {
+                    LineNumber = finding.Line,
+                    Column = finding.Column ?? 1,
+                    Length = 0,
+                    Description = string.IsNullOrEmpty(finding.Code)
+                        ? $"[{finding.PluginName}] {finding.Message}"
+                        : $"[{finding.PluginName}] {finding.Code}: {finding.Message}",
+                    Severity = finding.Severity switch
+                    {
+                        PluginLintSeverity.Error => IssueSeverity.Error,
+                        PluginLintSeverity.Warning => IssueSeverity.Warning,
+                        _ => IssueSeverity.Info,
+                    },
+                    Type = IssueType.Other,
+                    IsSelected = false,
+                });
+            }
+
+            return result;
+        }
+
         private async void RefreshPreview_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -431,7 +470,7 @@ namespace MermaidDiagramApp
 
         private void MainWindow_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            // Esc closes Quick Open / Search in Workspace wherever focus is inside the overlay
+            // Esc closes Quick Open / the Command Palette wherever focus is inside the overlay
             if (e.Key == Windows.System.VirtualKey.Escape && IsCommandOverlayOpen)
             {
                 CloseCommandOverlay();
@@ -491,6 +530,13 @@ namespace MermaidDiagramApp
             // Ctrl+Shift+L/K/U: Tool Drawer (Style / Icons / Publish); Ctrl+Shift+H: LAN Co-Edit;
             // Alt+Left/Right/Up: sub-diagram Back / Forward / Up while a drill trail is active (v1.8)
             if (TryHandleV180Key(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Ctrl+Shift+P: Command Palette; Ctrl+Shift+X: Plugin Manager (v1.9, MainWindow.CommandPalette.cs)
+            if (TryHandleV190Key(e))
             {
                 e.Handled = true;
                 return;

@@ -1486,3 +1486,122 @@ comments are shown as plain text.
 * **There is no recovery:** if the passphrase is lost, nobody (including the app) can open the
   snapshot. The passphrase is never stored, and both boxes are cleared after the export. Send the
   passphrase through a different channel than the file.
+
+## 19. New in Version 1.9.0
+
+Version 1.9.0 adds plugins, a Command Palette, two-way draw.io conversion and a Microsoft Store edition.
+**Tools** gains **Plugins…** (`Ctrl+Shift+X`), **Plugin Commands** and **draw.io** at the end. **View**
+gains **Command Palette…** (`Ctrl+Shift+P`). **File** gains **Import** and, under **Export**, **draw.io
+Diagram (.drawio)…** and **Editable SVG for draw.io (.drawio.svg)…**. **Help** gains **Plugin SDK
+Documentation**. Earlier "New in" sections still apply.
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Shift+P` | Open the Command Palette (again, while it is open: close it) |
+| `Ctrl+Shift+X` | Open the Plugin Manager |
+| `>` typed first in Quick Open | Switch to the Command Palette with the rest of the text |
+| `Space` on a plugin in the list | Enable or disable it |
+| `Delete` on an installed plugin | Ask to uninstall it |
+| `Ctrl+R` in the Plugin Manager | Reload the selected plugin |
+
+### Plugins & Plugin Manager
+
+Plugins add **importers**, **exporters**, **linters**, **diagram themes**, **icon packs** and
+**commands**. There are two kinds:
+
+* **Web plugins** are JavaScript that runs in a sandboxed frame inside the preview. They have no
+  network access and can only do what their permissions allow. They work in both editions.
+* **Native plugins** are separate programs that talk to the app over JSON-RPC. They run with your
+  Windows account's rights, so install only native plugins you trust. They're available in the
+  standalone edition only.
+
+Open the Plugin Manager with **Tools > Plugins…**, `Ctrl+Shift+X`, the toolbar button or the Command
+Palette ("Plugins: Manage Plugins"). The list on the left shows every plugin with its version,
+publisher, **Built-in** / **Web** / **Native** badges, a state chip (for example **Needs review**,
+**Invalid**, **Blocked (Store edition)**) and an on/off switch. Search by name and filter by **All**,
+**Enabled**, **Built-in**, **Installed** or **Problems**. The details pane on the right shows:
+
+* **Permissions**: what the plugin may do, such as "Read the active document and its diagrams" or
+  "Copy text to the clipboard when you run its commands". High-risk permissions are marked.
+* **Adds**: its importers, exporters, linters, themes, icon packs and commands.
+* **Secrets** (native plugins that declare them): **Set…** / **Clear**. A secret is typed into a
+  password box, saved encrypted and the box is cleared.
+* **Problems**: manifest errors and warnings, with the JSON path of each.
+* **Location**, with **Open folder**, and **Reload**, **Reset data…** and **Uninstall…**.
+
+**Installing:** **Install > From folder…** or **From .zip file…**. The app checks the plugin first
+and shows a review: name, version, publisher, every permission (high-risk first) and, for an update,
+which permissions are new. Choose **Install and enable**, **Install disabled** or **Cancel**. A
+plugin can never register anything its manifest doesn't declare, so the review shows everything
+before any plugin code runs.
+
+**Updates and consent:** your permission grant is tied to the plugin's files. If an update or an
+edit adds a permission, the plugin is disabled with **Needs review** until you look at it again.
+
+**Built-in plugins** (the draw.io plugin) are read-only: you can disable them but not uninstall
+them. **Developer Mode** (at the bottom of the list) reloads installed plugins automatically when
+their files change. A plugin that keeps failing is stopped ("Stopped after 3 errors in 10 minutes.
+Reload to try again."). Writing your own plugin is described in `docs/PLUGIN_SDK.md`.
+
+### Command Palette
+
+**View > Command Palette…** (`Ctrl+Shift+P`) lists the app's commands ("File: Export SVG", "Tools:
+Smart Layout: Compact", "Plugins: Install from Folder", …) and every enabled plugin command ("draw.io
+Interop: Open in draw.io"). Type to filter, use `Up` / `Down` and `Enter` to run, `Esc` to close.
+Recently used commands come first. In Quick Open (`Ctrl+P`), typing `>` as the first character
+switches to the palette.
+
+### draw.io import, export and round trip
+
+The bundled **draw.io Interop** plugin converts in both directions, entirely on your computer.
+
+**Export:** **File > Export > draw.io Diagram (.drawio)…** or **Editable SVG for draw.io
+(.drawio.svg)…** exports the diagram at the caret (in Markdown, the fenced block at or above the
+caret). Flowchart, sequence, ER, class and state diagrams are supported. A `.drawio.svg` file is a
+normal SVG image that draw.io opens as an editable diagram. Features without a draw.io equivalent are
+listed in an InfoBar.
+
+**Import:** **File > Import > draw.io Diagram (.drawio, .drawio.svg)…**, drag a `.drawio` /
+`.drawio.svg` file onto the editor, or open one from Explorer. The result opens in a **new untitled
+tab**; the draw.io file is never changed. For a file with several pages, pick one page or **Import
+all** (one diagram per page in a Markdown document). Shapes that have no Mermaid equivalent are
+listed in an InfoBar. `.drawio.png` files aren't supported: save as `.drawio` or `.drawio.svg` in
+draw.io.
+
+**Round trip:** **Tools > draw.io > Open in draw.io** opens the current diagram in draw.io Desktop and
+shows a bar: "Editing '<name>' in draw.io. Save in draw.io, then Re-import." When draw.io saves, the
+bar asks whether to re-import; nothing is applied automatically. **Re-import** replaces that diagram
+as one undoable edit. If you changed the diagram in the editor meanwhile, you're offered to import it
+as a new tab instead. **Stop** (or closing the tab) ends the round trip. If draw.io Desktop isn't
+installed, Windows lets you pick an app, or use **Open in draw.io (web)** (opens app.diagrams.net
+with the diagram in the link) or **Copy as draw.io XML** and paste it into draw.io.
+
+### Microsoft Store edition
+
+The app is also available from the Microsoft Store. The **Microsoft Store edition** differs from the
+standalone (installer / portable) edition in a few ways:
+
+* **Updates** come from the Store. **Help > Updates from the Microsoft Store…** opens the Store's
+  Downloads and updates page; **Check for App Updates…** and the update InfoBars don't appear.
+* **Mermaid.js** isn't downloaded separately; new versions arrive with app updates.
+* **Native plugins** are turned off (they're listed as **Blocked (Store edition)** and can't be
+  installed). Web plugins, including the draw.io plugin, work normally.
+* **Data** lives in the app's private folder, `%LocalAppData%\Packages\<package>\LocalState`, and is
+  removed when you uninstall the app. The standalone edition keeps using the `Data` folder next to the
+  app.
+* The **About** dialog shows "Microsoft Store edition" or "Standalone edition".
+
+### Plugin files: `plugins-state.json` and `plugin-secrets.dat`
+
+New files in the data folder (`Data\` in the standalone edition, `LocalState\` in the Store edition):
+
+| File / folder | Contents |
+|---------------|----------|
+| `plugins-state.json` | Which plugins are enabled, the permissions you granted and the fingerprint of the files you granted them for, install dates and recent faults. No secrets. |
+| `plugin-secrets.dat` | Secrets you entered for native plugins, encrypted with Windows DPAPI for your account. |
+| `plugins\` | Installed plugins (one folder per plugin id). |
+| `plugin-data\` | Each plugin's own stored settings. **Reset data…** clears it. |
+
+`settings.json` gains `Plugins.*`, `CommandPalette.Recent` and `Drawio.*` keys; `session.json` is
+unchanged. Deleting `plugins-state.json` re-enables the built-in plugins and marks installed plugins
+**Needs review**.
