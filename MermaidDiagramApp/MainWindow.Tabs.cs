@@ -105,6 +105,12 @@ namespace MermaidDiagramApp
             // Make sure the tab holds the latest editor text before deciding/saving
             SyncEditorToActiveTab();
 
+            // v1.8 co-edit: closing the shared tab stops (host) or leaves (guest) the session first
+            if (!await ConfirmCloseCoEditTabAsync(tab))
+            {
+                return false;
+            }
+
             if (tab.IsDirty && !await ConfirmSaveBeforeCloseAsync(tab))
             {
                 return false;
@@ -215,6 +221,7 @@ namespace MermaidDiagramApp
                 // put its caret / scroll back where the tab was left
                 SetEditorTextProgrammatically(tab.EditorContent);
                 RestoreEditorViewState(tab);
+                ApplyCoEditEditorState();
                 _currentContentType = tab.ContentType;
                 _currentFilePath = tab.FilePath;
 

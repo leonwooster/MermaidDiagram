@@ -64,7 +64,7 @@ namespace MermaidDiagramApp
         private void OnTabClosedForHistory(object? sender, TabChangedEventArgs e)
         {
             var tab = e.Tab;
-            if (tab == null || string.IsNullOrEmpty(tab.FilePath) || _isClosed || _isRestoringSession) return;
+            if (tab == null || string.IsNullOrEmpty(tab.FilePath) || tab.IsTransient || _isClosed || _isRestoringSession) return;
 
             try
             {

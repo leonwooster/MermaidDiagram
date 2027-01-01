@@ -61,7 +61,10 @@ public sealed class ShortcutCatalogTests
     [Fact]
     public void AltLetters_AreNotWindowShortcuts()
     {
-        Assert.DoesNotContain(ShortcutCatalog.InScope(ShortcutScope.Window), e => e.Modifiers == ShortcutModifiers.Alt);
+        // v1.8 adds Alt+Left/Right/Up (drill navigation); Alt+letter stays reserved for the search
+        // box toggles and menu access keys.
+        Assert.DoesNotContain(ShortcutCatalog.InScope(ShortcutScope.Window),
+            e => e.Modifiers == ShortcutModifiers.Alt && e.Key.Length == 1 && char.IsLetter(e.Key[0]));
     }
 
     [Fact]

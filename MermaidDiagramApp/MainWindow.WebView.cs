@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using MermaidDiagramApp.Models;
+using MermaidDiagramApp.ViewModels;
 using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Rendering;
 using MermaidDiagramApp.Services.Logging;
@@ -493,6 +494,32 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => HandleDiagramDiffPreferences(message));
                     break;
 
+                // v1.8 sub-diagram drill-down (MainWindow.SubDiagrams.cs), Visual Style Inspector and
+                // layout presets (MainWindow.StyleInspector.cs)
+                case WebMessageTypes.DrillRequest:
+                    DispatcherQueue.TryEnqueue(() => HandleDrillRequest(message));
+                    break;
+
+                case WebMessageTypes.DrillNavigate:
+                    DispatcherQueue.TryEnqueue(() => HandleDrillNavigate(message));
+                    break;
+
+                case WebMessageTypes.DrillBadgesVisibility:
+                    DispatcherQueue.TryEnqueue(() => HandleDrillBadgesVisibility(message));
+                    break;
+
+                case WebMessageTypes.StyleTargetSelected:
+                    DispatcherQueue.TryEnqueue(() => HandleStyleTargetSelected(message));
+                    break;
+
+                case WebMessageTypes.LayoutPresetRequest:
+                    DispatcherQueue.TryEnqueue(() => HandleLayoutPresetRequest(message));
+                    break;
+
+                case WebMessageTypes.CreateSubDiagramRequest:
+                    DispatcherQueue.TryEnqueue(() => HandleCreateSubDiagramRequest(message));
+                    break;
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -743,6 +770,36 @@ namespace MermaidDiagramApp
                 case "N" when key.CtrlKey && key.ShiftKey && !key.AltKey:
                     // Modern Diagram Studio (MainWindow.DiagramStudio.cs)
                     DispatcherQueue.TryEnqueue(() => _ = ShowModernDiagramStudioAsync());
+                    break;
+
+                // v1.8 Tool Drawer (MainWindow.ToolDrawer.cs), LAN Co-Edit (MainWindow.CoEdit.cs)
+                case "L" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => ToggleToolDrawer(ToolDrawerTab.Style));
+                    break;
+
+                case "K" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => ToggleToolDrawer(ToolDrawerTab.Icons));
+                    break;
+
+                case "U" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(() => ShowToolDrawer(ToolDrawerTab.Publish));
+                    break;
+
+                case "H" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(ShowCoEditPopover);
+                    break;
+
+                // Posted by the page only while a drill trail is active (Alt+Left/Right/Up, MainWindow.SubDiagrams.cs)
+                case "DrillBack":
+                    DispatcherQueue.TryEnqueue(() => _ = DrillNavigateAsync(DrillAction.Back));
+                    break;
+
+                case "DrillForward":
+                    DispatcherQueue.TryEnqueue(() => _ = DrillNavigateAsync(DrillAction.Forward));
+                    break;
+
+                case "DrillUp":
+                    DispatcherQueue.TryEnqueue(() => _ = DrillNavigateAsync(DrillAction.Up));
                     break;
 
                 case "Z" when key.CtrlKey && !key.AltKey:

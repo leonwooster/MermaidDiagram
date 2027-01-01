@@ -211,6 +211,9 @@ namespace MermaidDiagramApp
                     ? Visibility.Visible
                     : Visibility.Collapsed;
 
+                // v1.8 (C19): Drill In / Create & Link for link-capable nodes, Style… for flowchart nodes and subgraphs
+                UpdateInspectorV180Actions(location, diagramIndex, supportsLinks);
+
                 InspectorErrorText.Text = string.Empty;
                 InspectorErrorText.Visibility = Visibility.Collapsed;
                 InspectorApplyButton.IsEnabled = false;
@@ -240,6 +243,33 @@ namespace MermaidDiagramApp
                 Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
                 ShowMode = FlyoutShowMode.Standard
             });
+
+            // v1.8: a visible Style tab follows the inspected element (MainWindow.StyleInspector.cs)
+            FollowInspectedElementForStyle(location, diagramIndex);
+        }
+
+        /// <summary>
+        /// Shows InspectorV180ActionsPanel: "Drill In" when the node has a resolvable sub-diagram link,
+        /// "Create &amp; Link Sub-Diagram…" for flowchart / class nodes, "Style…" for flowchart nodes and
+        /// subgraphs (the handlers live in MainWindow.SubDiagrams.cs / MainWindow.StyleInspector.cs).
+        /// </summary>
+        private void UpdateInspectorV180Actions(ElementLocation location, int diagramIndex, bool supportsLinks)
+        {
+            try
+            {
+                var canStyle = location.DiagramType == "flowchart" && location.Kind is "node" or "subgraph";
+                InspectorDrillInButton.Visibility = supportsLinks && HasResolvableSubDiagramLink(diagramIndex, location.Id)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+                InspectorCreateLinkButton.Visibility = supportsLinks ? Visibility.Visible : Visibility.Collapsed;
+                InspectorStyleButton.Visibility = canStyle ? Visibility.Visible : Visibility.Collapsed;
+                InspectorV180ActionsPanel.Visibility = supportsLinks || canStyle ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Inspector v1.8 actions not updated: {ex.Message}");
+                InspectorV180ActionsPanel.Visibility = Visibility.Collapsed;
+            }
         }
 
         private static string DescribeInspectorKind(string? kind) => kind switch

@@ -552,15 +552,17 @@ namespace MermaidDiagramApp
 
             // Resolution is done by CrossFileLinkResolverService against the active file and the workspace root
             CrossFileLinkResolverService resolver = CrossFileLinkResolver;
-            _ = HandleExternalOrWorkspaceLinkAsync(link.Href, link.Source, resolver);
+            _ = HandleExternalOrWorkspaceLinkAsync(link.Href, link.Source, resolver, link.NodeId, link.DiagramIndex);
         }
 
         /// <summary>
         /// Resolves <paramref name="href"/> and acts on it: opens a workspace file (and its anchor),
         /// jumps within the current file, confirms and opens an http(s) URL in the browser, or explains
-        /// why the link can't be followed. Local files are never shell-launched.
+        /// why the link can't be followed. Local files are never shell-launched. v1.8 (C6): a clicked
+        /// Mermaid node link to a diagram file drills into it (the child tab gets the trail).
         /// </summary>
-        private async Task HandleExternalOrWorkspaceLinkAsync(string? href, string source, CrossFileLinkResolverService? resolver = null)
+        private async Task HandleExternalOrWorkspaceLinkAsync(string? href, string source, CrossFileLinkResolverService? resolver = null,
+            string? nodeId = null, int? diagramIndex = null)
         {
             try
             {
@@ -574,6 +576,14 @@ namespace MermaidDiagramApp
                 {
                     case CrossFileLinkKind.LocalFile:
                         if (string.IsNullOrEmpty(resolution.FullPath)) return;
+                        if (source == "mermaid" && !_presentation.IsActive
+                            && SubDiagramNavigationService.IsDiagramTarget(resolution, ReadSubDiagramCandidateText))
+                        {
+                            // The crumb title: the link's own title when the node has one, else the child's title
+                            var linkTitle = nodeId == null ? null : FindSubDiagramLink(diagramIndex ?? 0, nodeId)?.Title;
+                            await DrillIntoAsync(resolution.FullPath, resolution.DiagramIndex, linkTitle, nodeId, diagramIndex ?? 0);
+                            return;
+                        }
                         await OpenWorkspaceFileAsync(resolution.FullPath, lineNumber: null);
                         if (string.Equals(_currentFilePath, resolution.FullPath, StringComparison.OrdinalIgnoreCase))
                         {
@@ -611,6 +621,20 @@ namespace MermaidDiagramApp
             catch (Exception ex)
             {
                 _logger.LogWarning($"Preview link not followed: {ex.Message}");
+            }
+        }
+
+        /// <summary>A Markdown link target's text (at most 2 MB) to tell whether it contains a Mermaid diagram; null when unreadable.</summary>
+        private static string? ReadSubDiagramCandidateText(string path)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                return info.Exists && info.Length <= SubDiagramNavigationService.MaxReadBytes ? File.ReadAllText(path) : null;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

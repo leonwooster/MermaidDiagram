@@ -57,6 +57,23 @@
             --mdd-ai-accent: #a371f7;
             --mdd-ai-accent-fill: rgba(163, 113, 247, 0.16);
             --mdd-link-broken: #f85149;
+
+            /* v1.8 tokens: drill-down bar/badges, icon overlay tiles, style target, co-edit peers */
+            --mdd-drill-bar-bg: rgba(22, 27, 34, 0.92);
+            --mdd-drill-accent: #58a6ff;
+            --mdd-drill-badge-bg: #1f6feb;
+            --mdd-drill-badge-fg: #ffffff;
+            --mdd-icon-tile-bg: #0d1117;
+            --mdd-icon-tile-stroke: #30363d;
+            --mdd-style-target: #d29922;
+            --mdd-peer-1: #e69f00;
+            --mdd-peer-2: #56b4e9;
+            --mdd-peer-3: #2ec4a0;
+            --mdd-peer-4: #f0e442;
+            --mdd-peer-5: #4aa3ff;
+            --mdd-peer-6: #ff8c42;
+            --mdd-peer-7: #e08ec0;
+            --mdd-peer-8: #c0c0c0;
         }
 
         body.light-theme {
@@ -87,6 +104,22 @@
             --mdd-ai-accent: #8250df;
             --mdd-ai-accent-fill: rgba(130, 80, 223, 0.10);
             --mdd-link-broken: #cf222e;
+
+            --mdd-drill-bar-bg: rgba(246, 248, 250, 0.94);
+            --mdd-drill-accent: #0969da;
+            --mdd-drill-badge-bg: #0969da;
+            --mdd-drill-badge-fg: #ffffff;
+            --mdd-icon-tile-bg: #ffffff;
+            --mdd-icon-tile-stroke: #d0d7de;
+            --mdd-style-target: #9a6700;
+            --mdd-peer-1: #b76e00;
+            --mdd-peer-2: #1f78b4;
+            --mdd-peer-3: #00805f;
+            --mdd-peer-4: #8a7d00;
+            --mdd-peer-5: #0060a8;
+            --mdd-peer-6: #c04a00;
+            --mdd-peer-7: #a8447e;
+            --mdd-peer-8: #6e7781;
         }
 
         #content-container {
@@ -1437,9 +1470,329 @@
                 animation: none !important;
             }
         }
+
+        /* ------------------------------------------------------------------
+           v1.8: sub-diagram drill-down (badges, breadcrumb bar, transitions), icon overlays,
+           style target outline, Smart Layout pill, co-edit peer outlines. Colours: tokens only.
+           ------------------------------------------------------------------ */
+        #mdd-drill-bar {
+            position: sticky;
+            top: 0;
+            z-index: 900;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            height: 32px;
+            box-sizing: border-box;
+            margin: 0 0 8px;
+            padding: 0 6px;
+            border-radius: 8px;
+            background: var(--mdd-drill-bar-bg);
+            border: 1px solid var(--mdd-surface-stroke);
+            color: var(--text-color);
+            font: 12px 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        #mdd-drill-bar[hidden] {
+            display: none;
+        }
+
+        body:has(#presentation-root:not([hidden])) #mdd-drill-bar,
+        html.diagram-lightbox-open #mdd-drill-bar,
+        html.mdd-diff-open #mdd-drill-bar {
+            display: none !important;
+        }
+
+        #mdd-drill-bar button {
+            display: inline-flex;
+            align-items: center;
+            height: 24px;
+            padding: 0 8px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        #mdd-drill-bar button:hover:not(:disabled) {
+            background: var(--mdd-accent-subtle);
+        }
+
+        #mdd-drill-bar button:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        #mdd-drill-bar button:focus-visible {
+            outline: 2px solid var(--mdd-drill-accent);
+            outline-offset: -2px;
+        }
+
+        #mdd-drill-bar .mdd-drill-crumbs {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        #mdd-drill-bar .mdd-drill-crumb {
+            max-width: 220px;
+            min-width: 48px;
+            flex-shrink: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: inline-block;
+            line-height: 24px;
+        }
+
+        #mdd-drill-bar .mdd-drill-crumbs.mdd-measuring .mdd-drill-crumb {
+            flex-shrink: 0;
+        }
+
+        #mdd-drill-bar .mdd-drill-crumb[aria-current="page"] {
+            font-weight: 600;
+            color: var(--mdd-drill-accent);
+        }
+
+        #mdd-drill-bar .mdd-drill-sep {
+            color: var(--mdd-text-secondary);
+            padding: 0 2px;
+            flex-shrink: 0;
+        }
+
+        #mdd-drill-bar .mdd-drill-depth,
+        #mdd-drill-bar .mdd-drill-root {
+            color: var(--mdd-text-secondary);
+            padding: 0 6px;
+            flex-shrink: 0;
+        }
+
+        #mdd-drill-bar .mdd-drill-root {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .mdd-drill-layer {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 0;
+            height: 0;
+            overflow: visible;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .mdd-drill-layer[hidden] {
+            display: none;
+        }
+
+        .mdd-drill-badge {
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            margin: 0;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            border: 1.5px solid var(--mdd-drill-accent);
+            background: var(--mdd-drill-badge-bg);
+            color: var(--mdd-drill-badge-fg);
+            font: 700 11px 'Segoe UI', sans-serif;
+            line-height: 1;
+            cursor: pointer;
+            pointer-events: auto;
+            box-shadow: 0 1px 4px var(--mdd-canvas-shadow);
+            transition: transform 120ms ease-out;
+        }
+
+        .mdd-drill-badge svg {
+            width: 10px;
+            height: 10px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+
+        .mdd-drill-badge:hover {
+            transform: scale(1.15);
+        }
+
+        .mdd-drill-badge:focus-visible {
+            outline: 2px solid var(--mdd-drill-accent);
+            outline-offset: 2px;
+        }
+
+        .mdd-drill-badge.mdd-drill-broken {
+            background: var(--bg-color);
+            color: var(--mdd-link-broken);
+            border-color: var(--mdd-link-broken);
+        }
+
+        g.mdd-drill-linked {
+            cursor: pointer;
+        }
+
+        g.mdd-drill-linked:hover {
+            filter: drop-shadow(0 0 1.5px var(--mdd-drill-accent));
+            transition: filter 120ms ease-out;
+        }
+
+        .diagram-wrapper.drill-zoom-in,
+        .diagram-wrapper.drill-zoom-out {
+            transition: transform 240ms cubic-bezier(.2, .8, .2, 1), opacity 240ms cubic-bezier(.2, .8, .2, 1);
+            opacity: 0.35;
+            pointer-events: none;
+        }
+
+        .diagram-wrapper.drill-zoom-in {
+            transform: scale(1.6);
+        }
+
+        .diagram-wrapper.drill-zoom-out {
+            transform: scale(0.85);
+        }
+
+        .diagram-wrapper.drill-restore {
+            transition: transform 120ms ease-out, opacity 120ms ease-out;
+        }
+
+        .diagram-wrapper.drill-enter {
+            animation: mdd-drill-enter-in 200ms cubic-bezier(.2, .8, .2, 1);
+        }
+
+        .diagram-wrapper.drill-enter.drill-enter-out {
+            animation-name: mdd-drill-enter-out;
+        }
+
+        @keyframes mdd-drill-enter-in {
+            from { opacity: 0; transform: scale(0.92); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        @keyframes mdd-drill-enter-out {
+            from { opacity: 0; transform: scale(1.08); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Icon overlay tiles (content: kept in copies with inlined colours) */
+        .mdd-icon .mdd-icon-tile {
+            fill: var(--mdd-icon-tile-bg);
+            stroke: var(--mdd-icon-tile-stroke);
+            stroke-width: 1;
+        }
+
+        .mdd-icon {
+            pointer-events: none;
+        }
+
+        /* Style Inspector target and co-edit presence: outline rects drawn inside the element */
+        .mdd-style-target-outline {
+            fill: none;
+            stroke: var(--mdd-style-target);
+            stroke-width: 1.5px;
+            stroke-dasharray: 4 3;
+            pointer-events: none;
+        }
+
+        .mdd-peer-outline {
+            fill: none;
+            stroke-width: 2px;
+            pointer-events: none;
+        }
+
+        .mdd-peer-tag {
+            font: 600 10px 'Segoe UI', sans-serif;
+            pointer-events: none;
+        }
+
+        .mdd-peer-1 { stroke: var(--mdd-peer-1); fill: var(--mdd-peer-1); }
+        .mdd-peer-2 { stroke: var(--mdd-peer-2); fill: var(--mdd-peer-2); }
+        .mdd-peer-3 { stroke: var(--mdd-peer-3); fill: var(--mdd-peer-3); }
+        .mdd-peer-4 { stroke: var(--mdd-peer-4); fill: var(--mdd-peer-4); }
+        .mdd-peer-5 { stroke: var(--mdd-peer-5); fill: var(--mdd-peer-5); }
+        .mdd-peer-6 { stroke: var(--mdd-peer-6); fill: var(--mdd-peer-6); }
+        .mdd-peer-7 { stroke: var(--mdd-peer-7); fill: var(--mdd-peer-7); }
+        .mdd-peer-8 { stroke: var(--mdd-peer-8); fill: var(--mdd-peer-8); }
+
+        rect.mdd-peer-outline {
+            fill: none;
+        }
+
+        text.mdd-peer-tag {
+            stroke: none;
+        }
+
+        /* Smart Layout pill (canvas bar) and the hover toolbar "Layout" button */
+        #mdd-layout-pill {
+            display: inline-flex;
+        }
+
+        #mdd-layout-pill[hidden] {
+            display: none;
+        }
+
+        #mdd-layout-pill .mdd-layout-pill-label {
+            color: var(--mdd-accent);
+            max-width: 130px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #mdd-layout-menu .mdd-layout-note,
+        #mdd-drill-menu .mdd-layout-note {
+            color: var(--mdd-text-secondary);
+            font-size: 11px;
+            margin-left: 8px;
+        }
+
+        #mdd-layout-menu .mdd-layout-separator,
+        #mdd-drill-menu .mdd-layout-separator {
+            height: 1px;
+            margin: 4px 0;
+            background: var(--mdd-surface-stroke);
+        }
+
+        html.mdd-canvas-on .diagram-hover-toolbar button[data-action="layout"],
+        .diagram-hover-toolbar button[hidden],
+        #mdd-drill-bar [hidden],
+        .mdd-drill-badge[hidden] {
+            display: none !important;
+        }
+
+        html.mdd-drill-badges-off g.mdd-drill-linked:hover {
+            filter: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .diagram-wrapper.drill-zoom-in,
+            .diagram-wrapper.drill-zoom-out,
+            .diagram-wrapper.drill-restore,
+            .diagram-wrapper.drill-enter,
+            g.mdd-drill-linked:hover,
+            .mdd-drill-badge {
+                transition: none !important;
+                animation: none !important;
+                transform: none !important;
+            }
+        }
     </style>
 </head>
 <body>
+    <!-- v1.8 sub-diagram trail (window.setDrillTrail): Back / Forward, crumbs, depth, more menu -->
+    <nav id="mdd-drill-bar" class="mdd-drill-bar" role="navigation" aria-label="Sub-diagram trail" hidden></nav>
     <div id="content-container">
         <div id="loading-placeholder">Loading renderer...</div>
     </div>
@@ -1472,6 +1825,11 @@
         <span class="mdd-canvas-separator" aria-hidden="true"></span>
         <button type="button" data-tool="shape" aria-haspopup="menu" title="Change shape (S)" disabled><span class="glyph">&#xE7C2;</span>Shape &#x25BE;</button>
         <button type="button" data-tool="delete" title="Delete (Del)" disabled><span class="glyph">&#xE74D;</span>Delete</button>
+        <!-- v1.8: Create & Link Sub-Diagram (one node selected, saved file) and the Smart Layout pill -->
+        <button type="button" data-tool="subdiagram" title="Create &amp; link sub-diagram" aria-label="Create and link sub-diagram" disabled><span class="glyph">&#xE71B;</span>Sub-diagram</button>
+        <div id="mdd-layout-pill" class="mdd-layout-pill" hidden>
+            <button type="button" class="mdd-layout-pill-button" aria-haspopup="menu" aria-expanded="false" aria-label="Smart Layout" title="Smart Layout"><span class="glyph">&#xE8A1;</span>Layout: <span class="mdd-layout-pill-label">Custom</span>&#x25BE;</button>
+        </div>
         </div>
         <!-- v1.7 family tool sets (sequence / ER / class): data-xtool buttons, data-xmenu menus -->
         <div class="mdd-canvas-tools" data-tools="sequence" hidden>
@@ -1517,6 +1875,9 @@
     </div>
     <div id="mdd-canvas-status" class="mdd-canvas-status" role="status" aria-live="polite" hidden></div>
     <div id="mdd-canvas-menu" class="mdd-canvas-menu" role="menu" hidden></div>
+    <!-- v1.8 Smart Layout preset menu (canvas pill / hover toolbar) and the drill bar's more menu -->
+    <div id="mdd-layout-menu" class="mdd-canvas-menu" role="menu" aria-label="Smart Layout" hidden></div>
+    <div id="mdd-drill-menu" class="mdd-canvas-menu" role="menu" aria-label="Sub-diagram trail actions" hidden></div>
     <div id="mdd-canvas-prompt" class="mdd-canvas-prompt" role="dialog" aria-label="Label" hidden>
         <input type="text" maxlength="500" spellcheck="false" aria-label="Label">
         <button type="button" class="ok">Add</button>
@@ -1709,14 +2070,25 @@
             const isAiCopilot = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'A' || e.key === 'a');
             const isExplorer = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'B' || e.key === 'b');
             const isStudio = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'N' || e.key === 'n');
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !FORWARDED_KEYS.has(e.key)) return;
+            // v1.8: Ctrl+Shift+L Style Inspector, Ctrl+Shift+K Icon & Shape Packs, Ctrl+Shift+U Publish & Sync,
+            // Ctrl+Shift+H LAN Co-Edit; Alt+Left / Right / Up drill Back / Forward / Up only while a trail is
+            // active (otherwise Alt+Left keeps its default, which the host's navigation guard cancels)
+            const isStyleInspector = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'L' || e.key === 'l');
+            const isIconPacks = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'K' || e.key === 'k');
+            const isPublish = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'U' || e.key === 'u');
+            const isCoEdit = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'H' || e.key === 'h');
+            const drillKey = drillState.active && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !isTextInput(e.target)
+                ? (e.key === 'ArrowLeft' ? 'DrillBack' : e.key === 'ArrowRight' ? 'DrillForward' : e.key === 'ArrowUp' ? 'DrillUp' : null)
+                : null;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !isStyleInspector && !isIconPacks && !isPublish && !isCoEdit && !drillKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
                 type: 'keypress',
                 key: isCopyAsImage ? 'C' : isOutlineToggle ? 'O' : isExport ? 'E' : isQuickOpen ? 'P' : isWorkspaceSearch ? 'F' : isSnippetPicker ? 'K' : isReopenTab ? 'T' : isSplitCompare ? 'Backslash' : zoomKey ? zoomKey
                     : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z')
-                    : isAiCopilot ? 'A' : isExplorer ? 'B' : isStudio ? 'N' : e.key,
+                    : isAiCopilot ? 'A' : isExplorer ? 'B' : isStudio ? 'N'
+                    : isStyleInspector ? 'L' : isIconPacks ? 'K' : isPublish ? 'U' : isCoEdit ? 'H' : drillKey ? drillKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -1797,6 +2169,7 @@
             const value = Number(factor);
             const zoom = isFinite(value) && value > 0 ? Math.min(3, Math.max(0.5, value)) : 1;
             document.documentElement.style.zoom = zoom === 1 ? '' : String(zoom);
+            if (typeof scheduleDrillBadgeLayout === 'function') scheduleDrillBadgeLayout();
             return zoom;
         };
 
@@ -1810,6 +2183,8 @@
         function serializeSvg(svg) {
             const clone = svg.cloneNode(true);
             stripCanvasDecorations(clone);
+            // v1.8: icon tiles keep their look outside the page (token colours become attributes)
+            inlineIconTileColors(clone);
             if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
             // Explicit pixel size from the viewBox so rasterizers don't fall back to 100%/auto
             const viewBox = clone.viewBox && clone.viewBox.baseVal;
@@ -1846,6 +2221,10 @@
             const container = getContainer();
             const clone = container.cloneNode(true);
             clone.querySelectorAll('.diagram-hover-toolbar, .diagram-error-ai-fix, #loading-placeholder, script').forEach(el => el.remove());
+            // v1.8: no drill bar / badges, presence or style-target outlines in exports (icon tiles stay)
+            clone.querySelectorAll('#mdd-drill-bar, .mdd-drill-layer, .mdd-drill-badge, .mdd-peer-outline, .mdd-peer-tag, .mdd-style-target-outline').forEach(el => el.remove());
+            clone.querySelectorAll('.mdd-drill-linked').forEach(el => el.classList.remove('mdd-drill-linked'));
+            clone.querySelectorAll('svg').forEach(inlineIconTileColors);
             const cssParts = [];
             for (const sheet of Array.from(document.styleSheets)) {
                 let rules;
@@ -2096,7 +2475,9 @@
             generation: 0,          // bumped on every DOM swap; invalidates deferred jobs
             pendingJobs: [],        // deferred (not yet rendered) diagrams of the current content
             forceRenderAll: false,  // render every diagram eagerly (export/print)
-            canvasMap: null         // v1.7 canvas map of the content on screen (null = v1.6 payload)
+            canvasMap: null,        // v1.7 canvas map of the content on screen (null = v1.6 payload)
+            drillMap: [],           // v1.8 sub-diagram links of the content on screen
+            iconMap: null           // v1.8 icon overlays of the content on screen
         };
 
         function enqueueRender(task) {
@@ -2131,6 +2512,10 @@
                 // v1.7 Canvas Edit: sequence / ER / class items [{d, family, ...}] (MermaidExtendedCanvasEditService.SerializeCanvasMap).
                 // null when the host sent none (a v1.6 payload): the canvas then behaves exactly like v1.6.
                 canvasMap: Array.isArray(o.canvasMap) ? o.canvasMap : null,
+                // v1.8: sub-diagram links [{d, id, title, state, reason}] (SubDiagramNavigationService.BuildDrillMapJson)
+                drillMap: Array.isArray(o.drillMap) ? o.drillMap : [],
+                // v1.8: icon overlays {icons:{id:{vb, body}}, nodes:[{d, id, icon, dir}]} (IconPackCatalogService.BuildIconMapJson) or null
+                iconMap: (o.iconMap && typeof o.iconMap === 'object' && !Array.isArray(o.iconMap)) ? o.iconMap : null,
                 // Scroll position to restore when this render switches to another document (tab)
                 scroll: scroll,
                 forceRenderAll: !!o.forceRenderAll || renderState.forceRenderAll
@@ -2195,6 +2580,7 @@
             renderState.currentRenderId = request.renderId;
             renderState.canvasMap = request.canvasMap;
             afterCanvasContentSwap();
+            afterV180ContentSwap(request);
         }
 
         // Clears the preview (empty document). Supersedes any in-flight render and drops stale
@@ -2948,6 +3334,7 @@
 
         // Content swaps, lazily rendered diagrams, images, zoom and window resizes move the blocks.
         function schedulePreviewAnchorsUpdate() {
+            scheduleDrillBadgeLayout();   // v1.8: badges follow the same reflows
             if (scrollSyncState.anchorsTimer) clearTimeout(scrollSyncState.anchorsTimer);
             scrollSyncState.anchorsTimer = setTimeout(postPreviewAnchors, 250);
         }
@@ -3078,6 +3465,15 @@
                     return;
                 }
 
+                // v1.8 drill badge (overlay layer): drill in, or explain a broken / blocked link
+                const drillBadge = target.closest('.mdd-drill-badge');
+                if (drillBadge) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activateDrillBadge(drillBadge);
+                    return;
+                }
+
                 const actionButton = target.closest('.diagram-hover-toolbar button[data-action]');
                 if (actionButton) {
                     e.preventDefault();
@@ -3101,6 +3497,9 @@
 
                 // Click to Inspect: an inspectable diagram element posts diagramElementClick and
                 // skips the lightbox (the host jumps the editor and opens the Inspector)
+                // v1.8: the second click of a double-click on a drill-linked node belongs to the drill (dblclick)
+                const drillNode = findDrillNodeFromTarget(target);
+                if (drillNode && e.detail > 1) return;
                 if (clickToInspectEnabled && !insideLink) {
                     const inspectElement = target.closest('[data-inspect-id]');
                     if (inspectElement && getContainer().contains(inspectElement)) {
@@ -3110,8 +3509,9 @@
                 }
 
                 // Clicking a rendered diagram (not a link inside it) opens the pan/zoom lightbox
+                // (not on a drill-linked node: double-click drills there)
                 const clickedWrapper = target.closest('.diagram-wrapper');
-                if (clickedWrapper && !target.closest('a') && getContainer().contains(clickedWrapper)) {
+                if (clickedWrapper && !drillNode && !target.closest('a') && getContainer().contains(clickedWrapper)) {
                     openDiagramLightbox(clickedWrapper);
                 }
 
@@ -3134,6 +3534,11 @@
             if (!svgElement) return;
 
             const action = button.getAttribute('data-action');
+            if (action === 'layout') {
+                const d = parseInt(svgElement.getAttribute('data-canvas-diagram'), 10);
+                toggleLayoutMenu(button, d >= 0 ? d : 0);
+                return;
+            }
             if (action === 'expand') {
                 openDiagramLightbox(wrapper);
                 return;
@@ -3805,7 +4210,7 @@
                 null,
                 ['copyPng', '\uE8C8', 'PNG', 'Copy PNG (2x)'],
                 ['copySvg', '\uE8C8', 'SVG', 'Copy SVG']
-            ].forEach(item => {
+            ].concat(isFlowchartSvg(svgElement) ? [['layout', '\uE8A1', 'Layout', 'Smart Layout']] : []).forEach(item => {
                 if (!item) {
                     const separator = document.createElement('span');
                     separator.className = 'toolbar-separator';
@@ -4159,6 +4564,7 @@
                     applyDiagramInspectMap(svgElement, request.inspectMap.filter(item => item && (item.d === 0 || item.d === undefined)));
                     applyDiagramEdgeMap(svgElement, request.edgeMap.filter(item => item && (item.d === 0 || item.d === undefined)), 0);
                     if (request.canvasMap) applyExtendedCanvasMap(svgElement, request.canvasMap.find(item => item && item.d === 0) || null, 0);
+                    markV180Diagram(svgElement, 0, request);
                 }
                 swapContent(root, 'mermaid-mode', request);
 
@@ -4377,9 +4783,11 @@
                 applyDiagramInspectMap(embeddedSvg, job.inspectItems);
                 applyDiagramEdgeMap(embeddedSvg, job.edgeItems || [], job.index);
                 if (job.request.canvasMap) applyExtendedCanvasMap(embeddedSvg, job.canvasItem || null, job.index);
+                markV180Diagram(embeddedSvg, job.index, job.request);
             }
             if (div.isConnected) {
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
+                scheduleV180Decorations();
             }
         }
 
@@ -5181,7 +5589,9 @@
             classStereotype: null,
             memberIsMethod: false,
             participantKind: 'participant',
-            form: null               // {kind, d, spec}: the open inline form (openCanvasForm)
+            form: null,              // {kind, d, spec}: the open inline form (openCanvasForm)
+            // v1.8: the Sub-diagram tool needs a saved file (setCanvasEdit options.subdiagram)
+            subdiagram: false
         };
 
         function isTextInput(element) {
@@ -5207,11 +5617,16 @@
             svg.querySelectorAll('.mdd-canvas-selected, .mdd-canvas-source').forEach(el => {
                 el.classList.remove('mdd-canvas-selected', 'mdd-canvas-source');
             });
-            // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships)
+            // v1.8: drill layer / badges, co-edit presence outlines and the Style Inspector target outline
+            // (icon overlays are content and stay)
+            svg.querySelectorAll('.mdd-drill-layer, .mdd-drill-badge, .mdd-peer-outline, .mdd-peer-tag, .mdd-style-target-outline').forEach(el => el.remove());
+            svg.querySelectorAll('.mdd-drill-linked').forEach(el => el.classList.remove('mdd-drill-linked'));
+            // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships);
+            // v1.8: data-drill-* and data-peer tags
             [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(el => {
                 if (!el.attributes) return;
                 Array.from(el.attributes).forEach(attr => {
-                    if (attr.name.startsWith('data-canvas-')) el.removeAttribute(attr.name);
+                    if (attr.name.startsWith('data-canvas-') || attr.name.startsWith('data-drill') || attr.name.startsWith('data-peer')) el.removeAttribute(attr.name);
                 });
             });
             return svg;
@@ -5394,6 +5809,12 @@
             const selection = canvasState.selection;
             bar.querySelector('button[data-tool="shape"]').disabled = !flow || !selection || selection.kind !== 'node';
             bar.querySelector('button[data-tool="delete"]').disabled = !flow || !selection;
+            const subdiagramButton = bar.querySelector('button[data-tool="subdiagram"]');
+            if (subdiagramButton) {
+                subdiagramButton.disabled = !flow || !canvasState.subdiagram || !selection || selection.kind !== 'node';
+                subdiagramButton.title = canvasState.subdiagram ? 'Create & link sub-diagram (select one node)' : 'Save the file to create linked sub-diagrams';
+            }
+            updateLayoutPill();
             const swatch = bar.querySelector('button[data-menu="add-shape"] .mdd-canvas-swatch');
             if (swatch) swatch.setAttribute('data-shape', canvasState.addShape);
             const edgeGlyph = bar.querySelector('.mdd-canvas-edge-glyph');
@@ -5580,13 +6001,18 @@
             if (isCanvasSuppressed()) return;
             const target = e.target instanceof Element ? e.target : null;
             if (!target) return;
-            if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt, #mdd-canvas-form')) return;
+            if (target.closest('#mdd-canvas-bar, #mdd-canvas-menu, #mdd-canvas-prompt, #mdd-canvas-form, #mdd-layout-menu, #mdd-drill-menu, #mdd-drill-bar, .mdd-drill-layer')) return;
             closeCanvasMenu();
+            closeLayoutMenu();
             if (target.closest('.diagram-hover-toolbar, .diagram-error-banner, a')) return;
 
             const svg = target.closest('svg[data-canvas-diagram]');
             if (!svg || !getContainer().contains(svg)) {
-                if (canvasState.selection && getContainer().contains(target)) setCanvasSelection(null);
+                if (canvasState.selection && getContainer().contains(target)) {
+                    const cleared = canvasState.selection;
+                    setCanvasSelection(null);
+                    postStyleTargetNone(cleared);
+                }
                 return;
             }
 
@@ -5640,9 +6066,10 @@
                 return;
             }
 
-            // Select
+            // Select (v1.8: every selection change also retargets the Style Inspector: styleTargetSelected)
             if (node) {
                 setCanvasSelection({ kind: 'node', d: d, id: canvasNodeId(node) });
+                if (canvasState.selection) postStyleTarget({ kind: 'node', d: d, id: canvasState.selection.id });
                 if (clickToInspectEnabled && node.hasAttribute('data-inspect-id')) postDiagramElementClick(node, 'preview');
             } else if (edge) {
                 setCanvasSelection({
@@ -5650,8 +6077,13 @@
                     from: edge.getAttribute('data-edge-from'), to: edge.getAttribute('data-edge-to'),
                     occ: parseInt(edge.getAttribute('data-edge-occ'), 10) | 0
                 });
+                if (canvasState.selection) postStyleTarget({ kind: 'edge', d: d, from: canvasState.selection.from, to: canvasState.selection.to, occurrence: canvasState.selection.occ });
             } else {
+                const cleared = canvasState.selection;
                 setCanvasSelection(null);
+                const cluster = findClusterId(target);
+                if (cluster) postStyleTarget({ kind: 'subgraph', d: d, id: cluster });
+                else postStyleTargetNone(cleared || { d: d });
             }
         }
 
@@ -5663,15 +6095,16 @@
             if (e.key === 'Escape') {
                 const menu = getCanvasMenu();
                 if (menu && !menu.hidden) { closeCanvasMenu(); consume(); return; }
+                if (isLayoutMenuOpen()) { closeLayoutMenu(true); consume(); return; }
                 if (canvasState.form) { closeCanvasForm(); consume(); return; }
                 if (canvasState.prompt) { closeCanvasPrompt(); consume(); return; }
                 if (canvasState.tool !== 'select' || canvasState.connectFrom) { setCanvasTool('select'); consume(); return; }
-                if (canvasState.selection) { setCanvasSelection(null); consume(); return; }
+                if (canvasState.selection) { const cleared = canvasState.selection; setCanvasSelection(null); postStyleTargetNone(cleared); consume(); return; }
                 return; // nothing pending: the host gets Esc (full screen, presentation, Focus Mode)
             }
 
-            // Keys inside an inline form belong to the form (Enter submits, Tab cycles)
-            if (e.target instanceof Element && e.target.closest('#mdd-canvas-form')) return;
+            // Keys inside an inline form belong to the form (Enter submits, Tab cycles); v1.8 menus handle their own keys
+            if (e.target instanceof Element && e.target.closest('#mdd-canvas-form, #mdd-layout-menu, #mdd-drill-menu, #mdd-drill-bar')) return;
 
             if (isTextInput(e.target)) {
                 if (canvasState.prompt && e.key === 'Enter' && e.target.closest && e.target.closest('#mdd-canvas-prompt')) {
@@ -5718,6 +6151,7 @@
                 const menu = button.getAttribute('data-menu');
                 const xmenu = button.getAttribute('data-xmenu');
                 const xtool = button.getAttribute('data-xtool');
+                if (button.classList.contains('mdd-layout-pill-button')) { toggleLayoutMenu(button, layoutPillDiagramIndex()); return; }
                 if (xmenu) { openExtendedCanvasMenu(xmenu, button); return; }
                 if (xtool) { runExtendedCanvasTool(xtool); return; }
                 if (menu) { openCanvasMenu(menu, button); return; }
@@ -5725,6 +6159,7 @@
                     case 'select': case 'add': case 'connect': setCanvasTool(tool); break;
                     case 'shape': openCanvasMenu('node-shape', button); break;
                     case 'delete': deleteCanvasSelection(); break;
+                    case 'subdiagram': requestCreateSubDiagram(); break;
                     case 'close':
                         window.setCanvasEdit(false);
                         postToHost({ type: 'canvasExit' });
@@ -5773,6 +6208,8 @@
             if (ER_CARDINALITIES.includes(o.erRight)) canvasState.erRight = o.erRight;
             if (typeof o.erIdentifying === 'boolean') canvasState.erIdentifying = o.erIdentifying;
             if (CLASS_RELATIONS.includes(o.classRelation)) canvasState.classRelation = o.classRelation;
+            // v1.8: true when the active file is saved (Create & Link Sub-Diagram writes next to it)
+            if (typeof o.subdiagram === 'boolean') canvasState.subdiagram = o.subdiagram;
             const wasEnabled = canvasState.enabled;
             canvasState.enabled = !!enabled;
             if (canvasState.enabled) {
@@ -5787,6 +6224,7 @@
                 if (o.firstUse) showCanvasStatus(CANVAS_FIRST_USE_HINT, false);
             } else {
                 closeCanvasMenu();
+                closeLayoutMenu();
                 closeCanvasPrompt();
                 closeCanvasForm();
                 clearCanvasSelectionMarks();
@@ -6984,6 +7422,1034 @@
 
         // Start initialization
         init();
+        // ------------------------------------------------------------------
+        // v1.8: sub-diagram drill-down, icon overlays, Style Inspector target, Smart Layout pill,
+        // co-edit presence, and the per-diagram SVG hook (window.getDiagramSvgAt)
+        // ------------------------------------------------------------------
+        // Host → page: the render payload's drillMap / iconMap (normalizeRequest), window.setDrillTrail,
+        // cancelDrillTransition, playDrillTransition, setDrillBadgesVisible, setStyleTarget,
+        // setLayoutPresetState, setPeerCursors, getDiagramSvgAt. Page → host: drillRequest, drillNavigate,
+        // styleTargetSelected, layoutPresetRequest, createSubDiagramRequest (+ keypress L/K/U/H and
+        // DrillBack/DrillForward/DrillUp in the forwarder above). The host re-validates every value against
+        // the editor text; the page never sees link targets (drillMap carries ids, titles and states only).
+        const V180_SVG_NS = 'http://www.w3.org/2000/svg';
+        const DRILL_STATES = ['ok', 'broken', 'blocked', 'notADiagram'];
+        const DRILL_MAX_ITEMS = 50;
+        const DRILL_TRANSITION_TIMEOUT_MS = 4000;
+        const DRILL_ENTER_WINDOW_MS = 6000;
+        const ICON_TILE_SIZE = 22;
+        const ICON_GLYPH_SIZE = 16;
+        const ICON_MAX_BODY = 65536;
+        const ICON_VIEWBOX_PATTERN = /^-?\d+(\.\d+)?( -?\d+(\.\d+)?){3}$/;
+        // Defensive re-check of host icon bodies (already sanitized by SvgSanitizer on the host)
+        const ICON_ALLOWED_ELEMENTS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'title', 'desc',
+            'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'use', 'symbol', 'text', 'tspan']);
+        const PEER_MAX = 16;
+
+        const drillState = {
+            active: false,           // the active tab's trail has ≥ 2 items (setDrillTrail)
+            trail: null,             // {active, canBack, canForward, canUp, current, items:[{title, depth}]}
+            badgesVisible: true,     // Drill.ShowBadges (setDrillBadgesVisible)
+            barVisible: true,        // false only in Presentation Mode (setDrillBadgesVisible(false)); hidden badges use (false, true)
+            transition: null,        // {wrapper, timer}: zoom running until the next render or cancelDrillTransition
+            pendingEnter: null,      // 'in' | 'out': play drill-enter on the next content swap
+            pendingEnterUntil: 0,
+            layoutFrame: 0
+        };
+        const layoutState = { presets: [], active: {} };
+        const v180State = { styleTarget: null, peers: [], decorateFrame: 0, menu: null };
+
+        function readHostJson(value) {
+            if (typeof value === 'string') {
+                try { return JSON.parse(value); } catch (_) { return null; }
+            }
+            return value;
+        }
+
+        function cutText(value, max) {
+            if (typeof value !== 'string') return '';
+            // eslint-disable-next-line no-control-regex
+            return value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+        }
+
+        function nonNegativeInt(value, fallback) {
+            const n = Number(value);
+            return Number.isInteger(n) && n >= 0 ? n : fallback;
+        }
+
+        // ---- element lookup in a rendered diagram ----
+        function findDiagramNode(svg, id) {
+            if (!svg || typeof id !== 'string' || !id) return null;
+            for (const el of svg.querySelectorAll('[data-ast^="n:"]')) {
+                if (el.getAttribute('data-ast').slice(2) === id) return el;
+            }
+            for (const el of svg.querySelectorAll('[data-inspect-id]')) {
+                if (el.getAttribute('data-inspect-id') === id && !el.closest('.edgeLabel')) return el;
+            }
+            for (const el of svg.querySelectorAll('g.node')) {
+                if (el.getAttribute('data-id') === id) return el;
+            }
+            return null;
+        }
+
+        function clusterIdOf(cluster) {
+            const ast = cluster.getAttribute('data-ast') || '';
+            const match = /^[a-z]+:(.+)$/.exec(ast);
+            if (match) return match[1];
+            return cluster.getAttribute('data-id') || cluster.getAttribute('id') || '';
+        }
+
+        function findClusterId(target) {
+            const cluster = target && target.closest ? target.closest('g.cluster') : null;
+            if (!cluster || !getContainer().contains(cluster)) return null;
+            const id = clusterIdOf(cluster);
+            return id && id.length <= 200 ? id : null;
+        }
+
+        function findCluster(svg, id) {
+            if (!svg) return null;
+            return Array.from(svg.querySelectorAll('g.cluster')).find(c => clusterIdOf(c) === id) || null;
+        }
+
+        function findEdgeElement(svg, from, to, occurrence) {
+            if (!svg) return null;
+            const occ = nonNegativeInt(occurrence, 0);
+            const tagged = Array.from(svg.querySelectorAll('g[data-edge-from]')).find(g =>
+                g.getAttribute('data-edge-from') === from && g.getAttribute('data-edge-to') === to && g.getAttribute('data-edge-occ') === String(occ));
+            if (tagged) return tagged;
+            const wanted = occ > 0 ? `e:${from}>${to}#${occ + 1}` : null;
+            return Array.from(svg.querySelectorAll('[data-ast^="e:"]')).find(g => {
+                const ast = g.getAttribute('data-ast');
+                return wanted ? ast === wanted : (ast === `e:${from}>${to}` || ast === `e:${from}>${to}#1`);
+            }) || null;
+        }
+
+        const V180_DECORATIONS = '.mdd-icon, .mdd-peer-outline, .mdd-peer-tag, .mdd-style-target-outline';
+
+        // getBBox of an element without the page's own decorations (icons, outlines) inside it
+        function plainBBox(element) {
+            const decorations = Array.from(element.querySelectorAll(':scope > ' + V180_DECORATIONS.split(', ').join(', :scope > ')));
+            const anchors = decorations.map(el => ({ el: el, next: el.nextSibling }));
+            decorations.forEach(el => el.remove());
+            let box = null;
+            try { box = element.getBBox(); } catch (_) { box = null; }
+            anchors.forEach(a => element.insertBefore(a.el, a.next && a.next.parentNode === element ? a.next : null));
+            return box;
+        }
+
+        // Visible box of a node's shape (viewport px): the first shape child, else the node
+        function nodeShapeRect(node) {
+            const shape = node.querySelector(':scope > rect, :scope > polygon, :scope > circle, :scope > ellipse, :scope > path, :scope > g.label-container, :scope > g > rect');
+            const rect = (shape || node).getBoundingClientRect();
+            return rect.width > 0 || rect.height > 0 ? rect : node.getBoundingClientRect();
+        }
+
+        function svgElement(name, attrs) {
+            const el = document.createElementNS(V180_SVG_NS, name);
+            Object.keys(attrs || {}).forEach(key => el.setAttribute(key, String(attrs[key])));
+            return el;
+        }
+
+        // ---- decoration pass (after every content swap and every lazily rendered diagram) ----
+        function markV180Diagram(svg, diagramIndex, request) {
+            if (!svg) return;
+            svg.__mddV180 = { d: Number.isInteger(diagramIndex) ? diagramIndex : 0, request: request, done: false };
+        }
+
+        function scheduleV180Decorations() {
+            if (v180State.decorateFrame) return;
+            const run = () => { v180State.decorateFrame = 0; runV180Decorations(); };
+            v180State.decorateFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16);
+        }
+
+        function runV180Decorations() {
+            if (v180State.decorateFrame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(v180State.decorateFrame);
+            v180State.decorateFrame = 0;
+            getContainer().querySelectorAll('svg[data-canvas-diagram]').forEach(svg => {
+                const info = svg.__mddV180;
+                if (!info || info.done || !svg.isConnected) return;
+                info.done = true;
+                applyIconOverlays(svg, info.d, info.request ? info.request.iconMap : null);
+                const wrapper = svg.closest('.diagram-wrapper');
+                if (wrapper) applyDrillBadges(wrapper, info.d);
+            });
+            applyStyleTargetOutline();
+            applyPeerOutlines();
+            updateLayoutHoverButtons();
+            scheduleDrillBadgeLayout();
+        }
+
+        function afterV180ContentSwap(request) {
+            renderState.drillMap = request.drillMap;
+            renderState.iconMap = request.iconMap;
+            closeV180Menu(false);
+            const transition = drillState.transition;
+            if (transition) {
+                clearTimeout(transition.timer);
+                drillState.transition = null;
+                if (transition.wrapper.isConnected) transition.wrapper.classList.remove('drill-zoom-in', 'drill-zoom-out');
+            }
+            const enter = drillState.pendingEnter;
+            drillState.pendingEnter = null;
+            if (enter && Date.now() <= drillState.pendingEnterUntil && !prefersReducedMotion()) {
+                getContainer().querySelectorAll('.diagram-wrapper').forEach(wrapper => {
+                    wrapper.classList.add('drill-enter');
+                    if (enter === 'out') wrapper.classList.add('drill-enter-out');
+                    const done = () => wrapper.classList.remove('drill-enter', 'drill-enter-out');
+                    wrapper.addEventListener('animationend', done, { once: true });
+                    setTimeout(done, 600);
+                });
+            }
+            renderDrillBar();
+            scheduleV180Decorations();
+        }
+
+        // ---- F1 drill badges ----
+        function drillEntries(map, diagramIndex) {
+            if (!Array.isArray(map)) return [];
+            const seen = new Set();
+            const list = [];
+            for (const raw of map) {
+                if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id || raw.id.length > 200) continue;
+                const d = nonNegativeInt(raw.d, 0);
+                if (diagramIndex !== undefined && d !== diagramIndex) continue;
+                const key = d + '\u001f' + raw.id;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                list.push({
+                    d: d,
+                    id: raw.id,
+                    title: cutText(raw.title, 120) || raw.id,
+                    state: DRILL_STATES.includes(raw.state) ? raw.state : 'broken',
+                    reason: cutText(raw.reason, 500)
+                });
+                if (list.length >= 500) break;
+            }
+            return list;
+        }
+
+        function drillMapOfSvg(svg) {
+            const info = svg && svg.__mddV180;
+            return info && info.request ? info.request.drillMap : renderState.drillMap;
+        }
+
+        function findDrillEntry(svg, diagramIndex, id) {
+            return drillEntries(drillMapOfSvg(svg), diagramIndex).find(entry => entry.id === id) || null;
+        }
+
+        function drillStateText(entry) {
+            if (entry.reason) return entry.reason;
+            return entry.state === 'notADiagram' ? 'The linked file has no Mermaid diagram'
+                : entry.state === 'blocked' ? 'This link is blocked' : 'The linked file was not found';
+        }
+
+        function createDrillBadge(entry) {
+            const ok = entry.state === 'ok';
+            const badge = document.createElement('button');
+            badge.type = 'button';
+            badge.className = ok ? 'mdd-drill-badge' : 'mdd-drill-badge mdd-drill-broken';
+            badge.setAttribute('data-drill-node', entry.id);
+            badge.setAttribute('data-drill-diagram', String(entry.d));
+            badge.setAttribute('data-drill-state', entry.state);
+            const label = ok ? `Open sub-diagram: ${entry.title}` : `Sub-diagram link problem (${entry.title}): ${drillStateText(entry)}`;
+            badge.title = label;
+            badge.setAttribute('aria-label', label);
+            if (ok) {
+                const glyph = svgElement('svg', { viewBox: '0 0 10 10', 'aria-hidden': 'true', focusable: 'false' });
+                glyph.appendChild(svgElement('path', { d: 'M2 2 L8 8 M8 3.5 V8 H3.5' }));
+                badge.appendChild(glyph);
+            } else {
+                badge.textContent = '!';
+            }
+            return badge;
+        }
+
+        // Badges live in an overlay layer over the SVG (never inside it), positioned from the node boxes
+        function applyDrillBadges(wrapper, diagramIndex) {
+            const svg = wrapper ? wrapper.querySelector(':scope > svg') : null;
+            if (!svg) return 0;
+            svg.querySelectorAll('.mdd-drill-linked').forEach(el => { el.classList.remove('mdd-drill-linked'); el.removeAttribute('data-drill-node'); });
+            let layer = wrapper.querySelector(':scope > .mdd-drill-layer');
+            const entries = drillEntries(drillMapOfSvg(svg), diagramIndex);
+            if (entries.length === 0) {
+                if (layer) layer.remove();
+                return 0;
+            }
+            if (!layer) {
+                layer = document.createElement('div');
+                layer.className = 'mdd-drill-layer';
+                wrapper.appendChild(layer);
+            }
+            layer.replaceChildren();
+            let count = 0;
+            entries.forEach(entry => {
+                const node = findDiagramNode(svg, entry.id);
+                if (!node) return;
+                node.classList.add('mdd-drill-linked');
+                node.setAttribute('data-drill-node', entry.id);
+                layer.appendChild(createDrillBadge(entry));
+                count++;
+            });
+            layer.hidden = !drillState.badgesVisible || count === 0;
+            positionDrillBadges(wrapper);
+            return count;
+        }
+
+        function positionDrillBadges(wrapper) {
+            const layer = wrapper.querySelector(':scope > .mdd-drill-layer');
+            const svg = wrapper.querySelector(':scope > svg');
+            if (!layer || layer.hidden || !svg) return;
+            if (wrapper.classList.contains('drill-zoom-in') || wrapper.classList.contains('drill-zoom-out')) return;
+            const box = wrapper.getBoundingClientRect();
+            const scale = wrapper.offsetWidth > 0 && box.width > 0 ? box.width / wrapper.offsetWidth : 1;
+            layer.querySelectorAll('.mdd-drill-badge').forEach(badge => {
+                const node = findDiagramNode(svg, badge.getAttribute('data-drill-node'));
+                if (!node) { badge.hidden = true; return; }
+                const r = nodeShapeRect(node);
+                badge.hidden = false;
+                badge.style.left = Math.round((r.right - box.left) / scale - 9) + 'px';
+                badge.style.top = Math.round((r.top - box.top) / scale - 9) + 'px';
+            });
+        }
+
+        function scheduleDrillBadgeLayout() {
+            if (drillState.layoutFrame) return;
+            const run = () => {
+                drillState.layoutFrame = 0;
+                getContainer().querySelectorAll('.diagram-wrapper').forEach(wrapper => {
+                    if (wrapper.querySelector(':scope > .mdd-drill-layer')) positionDrillBadges(wrapper);
+                });
+            };
+            drillState.layoutFrame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16);
+        }
+
+        function findDrillNodeFromTarget(target) {
+            const node = target && target.closest ? target.closest('.mdd-drill-linked') : null;
+            return node && getContainer().contains(node) ? node : null;
+        }
+
+        function drillTargetOfNode(node) {
+            const svg = node.closest('svg[data-canvas-diagram]');
+            if (!svg) return null;
+            const d = parseInt(svg.getAttribute('data-canvas-diagram'), 10) | 0;
+            const entry = findDrillEntry(svg, d, node.getAttribute('data-drill-node'));
+            return entry ? { svg: svg, d: d, entry: entry } : null;
+        }
+
+        function showDrillMessage(message, isError) {
+            showCanvasStatus(message, isError);
+        }
+
+        function activateDrillBadge(badge) {
+            const wrapper = badge.closest('.diagram-wrapper');
+            const svg = wrapper ? wrapper.querySelector(':scope > svg') : null;
+            if (!svg) return;
+            const d = nonNegativeInt(parseInt(badge.getAttribute('data-drill-diagram'), 10), 0);
+            const entry = findDrillEntry(svg, d, badge.getAttribute('data-drill-node'));
+            if (!entry) return;
+            if (entry.state !== 'ok') {
+                showDrillMessage(drillStateText(entry), true);
+                return;
+            }
+            startDrill(d, entry.id, findDiagramNode(svg, entry.id));
+        }
+
+        function startDrill(diagramIndex, nodeId, node) {
+            if (presentationState.active) return false;
+            const wrapper = node ? node.closest('.diagram-wrapper') : null;
+            playDrillZoom(wrapper, 'in', node);
+            postToHost({ type: 'drillRequest', docId: renderState.currentDocId, diagramIndex: diagramIndex, nodeId: nodeId });
+            return true;
+        }
+
+        // Zoom the diagram toward the node (or its centre); the host's next render plays drill-enter
+        function playDrillZoom(wrapper, direction, node) {
+            const reduced = prefersReducedMotion();
+            if (drillState.transition) {
+                clearTimeout(drillState.transition.timer);
+                const old = drillState.transition.wrapper;
+                old.classList.remove('drill-zoom-in', 'drill-zoom-out');
+                drillState.transition = null;
+            }
+            drillState.pendingEnter = reduced ? null : direction;
+            drillState.pendingEnterUntil = Date.now() + DRILL_ENTER_WINDOW_MS;
+            if (!wrapper || reduced) return false;
+            const box = wrapper.getBoundingClientRect();
+            const scale = wrapper.offsetWidth > 0 && box.width > 0 ? box.width / wrapper.offsetWidth : 1;
+            let x = box.width / 2, y = box.height / 2;
+            if (node) {
+                const r = nodeShapeRect(node);
+                x = r.left + r.width / 2 - box.left;
+                y = r.top + r.height / 2 - box.top;
+            }
+            wrapper.style.transformOrigin = `${Math.round(x / scale)}px ${Math.round(y / scale)}px`;
+            wrapper.classList.remove('drill-restore', 'drill-enter', 'drill-enter-out');
+            void wrapper.offsetWidth;   // restart the transition
+            wrapper.classList.add(direction === 'out' ? 'drill-zoom-out' : 'drill-zoom-in');
+            drillState.transition = { wrapper: wrapper, timer: setTimeout(() => window.cancelDrillTransition(), DRILL_TRANSITION_TIMEOUT_MS) };
+            return true;
+        }
+
+        // Host: the drill was refused (broken link, stale, depth limit) → restore in 120 ms
+        window.cancelDrillTransition = function () {
+            const transition = drillState.transition;
+            drillState.transition = null;
+            drillState.pendingEnter = null;
+            if (!transition) return false;
+            clearTimeout(transition.timer);
+            const wrapper = transition.wrapper;
+            if (wrapper.isConnected) {
+                wrapper.classList.add('drill-restore');
+                wrapper.classList.remove('drill-zoom-in', 'drill-zoom-out');
+                setTimeout(() => {
+                    wrapper.classList.remove('drill-restore');
+                    wrapper.style.transformOrigin = '';
+                    scheduleDrillBadgeLayout();
+                }, 140);
+            }
+            return true;
+        };
+
+        // Host-initiated Back / Up / breadcrumb jump ('out') or Inspector "Drill In" ('in'), before the tab switch
+        window.playDrillTransition = function (direction) {
+            if (presentationState.active) return false;
+            return playDrillZoom(findPrimaryDiagramWrapper(), direction === 'out' ? 'out' : 'in', null);
+        };
+
+        // false hides the badges (and, unless barVisible is true, the breadcrumb bar: Presentation Mode)
+        window.setDrillBadgesVisible = function (visible, barVisible) {
+            drillState.badgesVisible = !!visible;
+            drillState.barVisible = barVisible === undefined ? !!visible : !!barVisible;
+            document.documentElement.classList.toggle('mdd-drill-badges-off', !drillState.badgesVisible);
+            getContainer().querySelectorAll('.mdd-drill-layer').forEach(layer => {
+                layer.hidden = !drillState.badgesVisible || !layer.querySelector('.mdd-drill-badge');
+            });
+            renderDrillBar();
+            scheduleDrillBadgeLayout();
+            return drillState.badgesVisible;
+        };
+
+        window.setDrillTrail = function (json) {
+            const o = readHostJson(json);
+            const src = o && typeof o === 'object' ? o : {};
+            const items = Array.isArray(src.items) ? src.items.slice(0, DRILL_MAX_ITEMS).map((item, i) => ({
+                title: cutText(item && item.title, 120) || 'Untitled diagram',
+                depth: nonNegativeInt(item && item.depth, i)
+            })) : [];
+            const current = nonNegativeInt(src.current, items.length - 1);
+            drillState.trail = {
+                active: !!src.active && items.length >= 2,
+                canBack: !!src.canBack,
+                canForward: !!src.canForward,
+                canUp: !!src.canUp,
+                current: Math.min(Math.max(current, 0), Math.max(items.length - 1, 0)),
+                items: items
+            };
+            drillState.active = drillState.trail.active;
+            renderDrillBar();
+            return drillState.active;
+        };
+
+        function postDrillNavigate(action, index) {
+            const message = { type: 'drillNavigate', docId: renderState.currentDocId, action: action };
+            if (action === 'jump') message.index = index;
+            postToHost(message);
+        }
+
+        function drillBarButton(text, label, attrs) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = text;
+            if (label) { button.setAttribute('aria-label', label); button.title = label; }
+            Object.keys(attrs || {}).forEach(key => button.setAttribute(key, attrs[key]));
+            return button;
+        }
+
+        // Breadcrumb bar: the trail (≥ 2 items), else a collapsed root chip when the document has links
+        function renderDrillBar() {
+            const bar = document.getElementById('mdd-drill-bar');
+            if (!bar) return;
+            if (v180State.menu && v180State.menu.kind !== 'layout') closeV180Menu(false);
+            const trail = drillState.trail;
+            const items = trail ? trail.items : [];
+            const linkCount = drillEntries(renderState.drillMap).length;
+            const show = drillState.barVisible && !presentationState.active && (drillState.active || linkCount > 0);
+            bar.replaceChildren();
+            bar.hidden = !show;
+            bar.removeAttribute('data-collapsed');
+            if (!show) return;
+            if (!drillState.active) {
+                const chip = document.createElement('span');
+                chip.className = 'mdd-drill-root';
+                const rootTitle = items.length > 0 ? items[0].title : 'This diagram';
+                chip.textContent = `Root: ${rootTitle} · ${linkCount} linked node${linkCount === 1 ? '' : 's'}`;
+                bar.setAttribute('data-mode', 'root');
+                bar.appendChild(chip);
+                return;
+            }
+            bar.setAttribute('data-mode', 'trail');
+            const back = drillBarButton('←', 'Back (Alt+Left)', { 'data-drill-action': 'back', class: 'mdd-drill-back' });
+            back.disabled = !trail.canBack;
+            const forward = drillBarButton('→', 'Forward (Alt+Right)', { 'data-drill-action': 'forward', class: 'mdd-drill-forward' });
+            forward.disabled = !trail.canForward;
+            const crumbs = document.createElement('div');
+            crumbs.className = 'mdd-drill-crumbs';
+            items.forEach((item, i) => {
+                if (i > 0) {
+                    const sep = document.createElement('span');
+                    sep.className = 'mdd-drill-sep';
+                    sep.setAttribute('aria-hidden', 'true');
+                    sep.setAttribute('data-drill-sep', String(i));
+                    sep.textContent = '›';
+                    crumbs.appendChild(sep);
+                }
+                const crumb = drillBarButton(item.title, null, { class: 'mdd-drill-crumb', 'data-drill-index': String(i) });
+                crumb.title = item.title;
+                if (i === trail.current) crumb.setAttribute('aria-current', 'page');
+                crumbs.appendChild(crumb);
+            });
+            const depth = document.createElement('span');
+            depth.className = 'mdd-drill-depth';
+            depth.textContent = `depth ${trail.current + 1}`;
+            const more = drillBarButton('⋯', 'More trail actions', { 'data-drill-action': 'more', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'mdd-drill-more' });
+            bar.append(back, forward, crumbs, depth, more);
+            collapseDrillCrumbs(crumbs, items, trail.current);
+        }
+
+        // Long trails: hide middle crumbs behind a "…" button (a menu of the hidden crumbs) until the bar fits
+        function collapseDrillCrumbs(crumbs, items, current) {
+            // Measured at natural crumb widths; afterwards crumbs may shrink (ellipsis) to fit what's left
+            crumbs.classList.add('mdd-measuring');
+            try { collapseDrillCrumbsMeasured(crumbs, items, current); } finally { crumbs.classList.remove('mdd-measuring'); }
+        }
+
+        function collapseDrillCrumbsMeasured(crumbs, items, current) {
+            if (items.length <= 2 || crumbs.scrollWidth <= crumbs.clientWidth + 1) return;
+            const last = items.length - 1;
+            const middle = [];
+            for (let i = 1; i < last; i++) if (i !== current) middle.push(i);
+            const ellipsis = drillBarButton('…', 'Show hidden crumbs', { 'data-drill-action': 'hidden', 'aria-haspopup': 'menu', 'aria-expanded': 'false', class: 'mdd-drill-ellipsis' });
+            const hidden = [];
+            for (const i of middle) {
+                const crumb = crumbs.querySelector(`[data-drill-index="${i}"]`);
+                const sep = crumbs.querySelector(`[data-drill-sep="${i}"]`);
+                if (crumb) crumb.hidden = true;
+                if (sep) sep.hidden = true;
+                hidden.push(i);
+                if (!ellipsis.isConnected) {
+                    const first = crumbs.querySelector('[data-drill-index="0"]');
+                    const sep = document.createElement('span');
+                    sep.className = 'mdd-drill-sep';
+                    sep.setAttribute('aria-hidden', 'true');
+                    sep.textContent = '›';
+                    first.after(sep, ellipsis);
+                }
+                if (crumbs.scrollWidth <= crumbs.clientWidth + 1) break;
+            }
+            ellipsis.setAttribute('data-hidden', hidden.join(','));
+            document.getElementById('mdd-drill-bar').setAttribute('data-collapsed', String(hidden.length));
+        }
+
+        function copyTextToClipboard(text) {
+            const fallback = () => {
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+                document.body.appendChild(area);
+                area.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+                area.remove();
+                return ok;
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                return navigator.clipboard.writeText(text).then(() => true, () => fallback());
+            }
+            return Promise.resolve(fallback());
+        }
+
+        function handleDrillBarClick(e) {
+            const button = e.target instanceof Element ? e.target.closest('button') : null;
+            if (!button || button.disabled) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const trail = drillState.trail;
+            const action = button.getAttribute('data-drill-action');
+            if (action === 'back' || action === 'forward') { postDrillNavigate(action); return; }
+            if (action === 'more') {
+                if (v180State.menu && v180State.menu.anchor === button) { closeV180Menu(true); return; }
+                openV180Menu(document.getElementById('mdd-drill-menu'), button, 'drill-more', [
+                    { label: 'Copy trail as Markdown', onChoose: () => {
+                        const text = (trail ? trail.items : []).map(item => item.title).join(' › ');
+                        Promise.resolve(copyTextToClipboard(text)).then(ok => showDrillMessage(ok ? 'Trail copied' : 'Could not copy the trail', !ok));
+                    } },
+                    { label: drillState.badgesVisible ? 'Hide badges' : 'Show badges', onChoose: () => {
+                        // same setting as View > Sub-Diagrams > Show Sub-Diagram Badges: the trail bar stays
+                        const visible = !drillState.badgesVisible;
+                        window.setDrillBadgesVisible(visible, true);
+                        postToHost({ type: 'drillBadgesVisibility', visible: visible });
+                    } }
+                ]);
+                return;
+            }
+            if (action === 'hidden') {
+                if (v180State.menu && v180State.menu.anchor === button) { closeV180Menu(true); return; }
+                const indices = (button.getAttribute('data-hidden') || '').split(',').filter(Boolean).map(Number);
+                openV180Menu(document.getElementById('mdd-drill-menu'), button, 'drill-hidden', indices.map(i => ({
+                    label: trail && trail.items[i] ? trail.items[i].title : String(i),
+                    onChoose: () => postDrillNavigate('jump', i)
+                })));
+                return;
+            }
+            const index = parseInt(button.getAttribute('data-drill-index'), 10);
+            if (Number.isInteger(index) && trail && index !== trail.current) postDrillNavigate('jump', index);
+        }
+
+        // ---- shared popup menus (Smart Layout, drill bar) ----
+        function openV180Menu(menu, anchor, kind, items, extra) {
+            closeV180Menu(false);
+            if (!menu || !anchor) return;
+            menu.replaceChildren();
+            items.forEach(item => {
+                if (item.separator) {
+                    const sep = document.createElement('div');
+                    sep.className = 'mdd-layout-separator';
+                    sep.setAttribute('role', 'separator');
+                    menu.appendChild(sep);
+                    return;
+                }
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('role', item.role || 'menuitem');
+                if (item.role === 'menuitemradio') button.setAttribute('aria-checked', String(!!item.checked));
+                if (item.value !== undefined) button.setAttribute('data-value', item.value);
+                if (item.title) button.title = item.title;
+                button.disabled = !!item.disabled;
+                if (item.disabled) button.setAttribute('aria-disabled', 'true');
+                button.appendChild(document.createTextNode(item.label));
+                if (item.note) {
+                    const note = document.createElement('span');
+                    note.className = 'mdd-layout-note';
+                    note.textContent = item.note;
+                    button.appendChild(note);
+                }
+                button.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (button.disabled) return;
+                    closeV180Menu(true);
+                    item.onChoose();
+                });
+                menu.appendChild(button);
+            });
+            const rect = anchor.getBoundingClientRect();
+            menu.style.left = Math.round(Math.max(4, Math.min(rect.left, window.innerWidth - 230))) + 'px';
+            menu.style.top = Math.round(rect.bottom + 6) + 'px';
+            menu.hidden = false;
+            anchor.setAttribute('aria-expanded', 'true');
+            v180State.menu = Object.assign({ menu: menu, anchor: anchor, kind: kind }, extra || {});
+            const first = menu.querySelector('button[aria-checked="true"]:not(:disabled)') || menu.querySelector('button:not(:disabled)');
+            if (first) first.focus({ preventScroll: true });
+        }
+
+        function closeV180Menu(restoreFocus) {
+            const open = v180State.menu;
+            if (!open) return false;
+            v180State.menu = null;
+            open.menu.hidden = true;
+            open.menu.replaceChildren();
+            open.anchor.setAttribute('aria-expanded', 'false');
+            if (restoreFocus && open.anchor.isConnected) open.anchor.focus({ preventScroll: true });
+            return true;
+        }
+
+        function isLayoutMenuOpen() {
+            return !!v180State.menu && v180State.menu.kind === 'layout';
+        }
+
+        function closeLayoutMenu(restoreFocus) {
+            return isLayoutMenuOpen() ? closeV180Menu(!!restoreFocus) : false;
+        }
+
+        function handleV180MenuKeydown(e) {
+            const open = v180State.menu;
+            if (!open) return;
+            const inMenu = e.target instanceof Element && open.menu.contains(e.target);
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                closeV180Menu(true);
+                return;
+            }
+            if (!inMenu) return;
+            const buttons = Array.from(open.menu.querySelectorAll('button:not(:disabled)'));
+            const i = buttons.indexOf(document.activeElement);
+            let next = null;
+            if (e.key === 'ArrowDown') next = buttons[(i + 1) % buttons.length];
+            else if (e.key === 'ArrowUp') next = buttons[(i - 1 + buttons.length) % buttons.length];
+            else if (e.key === 'Home') next = buttons[0];
+            else if (e.key === 'End') next = buttons[buttons.length - 1];
+            else if (e.key === 'Tab') { closeV180Menu(false); return; }
+            if (next) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                next.focus({ preventScroll: true });
+            }
+        }
+
+        // ---- F2 Smart Layout presets ----
+        function hasLayoutKey(diagramIndex) {
+            return Number.isInteger(diagramIndex) && Object.prototype.hasOwnProperty.call(layoutState.active, String(diagramIndex));
+        }
+
+        function layoutPillDiagramIndex() {
+            const selection = canvasState.selection;
+            if (selection && hasLayoutKey(selection.d)) return selection.d;
+            if (hasLayoutKey(canvasState.lastDiagramIndex)) return canvasState.lastDiagramIndex;
+            const keys = Object.keys(layoutState.active).map(Number).filter(n => Number.isInteger(n)).sort((a, b) => a - b);
+            return keys.length > 0 ? keys[0] : 0;
+        }
+
+        function layoutPresetName(id) {
+            const preset = layoutState.presets.find(p => p.id === id);
+            return preset ? preset.name : null;
+        }
+
+        function updateLayoutPill() {
+            const pill = document.getElementById('mdd-layout-pill');
+            if (!pill) return;
+            const show = layoutState.presets.length > 0 && Object.keys(layoutState.active).length > 0;
+            pill.hidden = !show;
+            if (!show) return;
+            const d = layoutPillDiagramIndex();
+            const active = hasLayoutKey(d) ? layoutState.active[String(d)] : null;
+            const label = pill.querySelector('.mdd-layout-pill-label');
+            if (label) label.textContent = (active && layoutPresetName(active)) || 'Custom';
+            pill.setAttribute('data-diagram', String(d));
+        }
+
+        function updateLayoutHoverButtons() {
+            getContainer().querySelectorAll('.diagram-hover-toolbar button[data-action="layout"]').forEach(button => {
+                const wrapper = button.closest('.diagram-wrapper');
+                const svg = wrapper ? wrapper.querySelector(':scope > svg') : null;
+                const d = svg ? parseInt(svg.getAttribute('data-canvas-diagram'), 10) : NaN;
+                button.hidden = !(layoutState.presets.length > 0 && hasLayoutKey(d));
+            });
+        }
+
+        function toggleLayoutMenu(anchor, diagramIndex) {
+            if (v180State.menu && v180State.menu.anchor === anchor) { closeV180Menu(true); return; }
+            const d = nonNegativeInt(diagramIndex, 0);
+            const active = hasLayoutKey(d) ? layoutState.active[String(d)] : null;
+            const items = layoutState.presets.map(preset => ({
+                label: preset.name,
+                value: preset.id,
+                role: 'menuitemradio',
+                checked: preset.id === active,
+                disabled: !preset.available,
+                title: preset.note || preset.name,
+                note: preset.available ? '' : 'unavailable',
+                onChoose: () => postLayoutPreset(d, preset.id)
+            }));
+            items.push({ separator: true });
+            items.push({ label: 'Remove layout settings', value: 'remove', onChoose: () => postLayoutPreset(d, 'remove') });
+            openV180Menu(document.getElementById('mdd-layout-menu'), anchor, 'layout', items, { d: d });
+        }
+
+        function postLayoutPreset(diagramIndex, presetId) {
+            postToHost({ type: 'layoutPresetRequest', docId: renderState.currentDocId, diagramIndex: diagramIndex, presetId: presetId });
+        }
+
+        window.setLayoutPresetState = function (json) {
+            const o = readHostJson(json);
+            const src = o && typeof o === 'object' ? o : {};
+            layoutState.presets = (Array.isArray(src.presets) ? src.presets : []).slice(0, 20)
+                .filter(p => p && typeof p.id === 'string' && /^[a-z0-9-]{1,64}$/.test(p.id))
+                .map(p => ({ id: p.id, name: cutText(p.name, 80) || p.id, available: p.available !== false, note: cutText(p.note, 200) }));
+            const active = {};
+            if (src.active && typeof src.active === 'object' && !Array.isArray(src.active)) {
+                Object.keys(src.active).slice(0, 200).forEach(key => {
+                    if (!/^\d{1,4}$/.test(key)) return;
+                    const value = src.active[key];
+                    active[String(parseInt(key, 10))] = typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value) ? value : null;
+                });
+            }
+            layoutState.active = active;
+            if (isLayoutMenuOpen()) closeV180Menu(false);
+            updateLayoutPill();
+            updateLayoutHoverButtons();
+            return layoutState.presets.length;
+        };
+
+        // ---- F2 Style Inspector target ----
+        function postStyleTarget(target) {
+            const message = { type: 'styleTargetSelected', docId: renderState.currentDocId, diagramIndex: nonNegativeInt(target.d, 0), kind: target.kind };
+            if (target.kind === 'edge') {
+                message.from = target.from;
+                message.to = target.to;
+                message.occurrence = nonNegativeInt(target.occurrence, 0);
+            } else if (target.kind === 'node' || target.kind === 'subgraph') {
+                message.id = target.id;
+            }
+            postToHost(message);
+        }
+
+        function postStyleTargetNone(previous) {
+            postStyleTarget({ kind: 'none', d: previous && Number.isInteger(previous.d) ? previous.d : 0 });
+        }
+
+        function drawOutlineRect(element, className, pad, attrs) {
+            const box = plainBBox(element);
+            if (!box || !(box.width > 0 || box.height > 0)) return null;
+            const rect = svgElement('rect', Object.assign({
+                class: className, x: box.x - pad, y: box.y - pad, width: box.width + pad * 2, height: box.height + pad * 2, rx: 4, ry: 4, 'aria-hidden': 'true'
+            }, attrs || {}));
+            element.appendChild(rect);
+            return { rect: rect, box: box };
+        }
+
+        function styleTargetElement(target) {
+            const svg = findCanvasSvg(target.d);
+            if (!svg || !getContainer().contains(svg)) return null;
+            if (target.kind === 'node') return findDiagramNode(svg, target.id);
+            if (target.kind === 'subgraph') return findCluster(svg, target.id);
+            if (target.kind === 'edge') return findEdgeElement(svg, target.from, target.to, target.occurrence);
+            return null;
+        }
+
+        function applyStyleTargetOutline() {
+            getContainer().querySelectorAll('.mdd-style-target-outline').forEach(el => el.remove());
+            const target = v180State.styleTarget;
+            if (!target) return false;
+            const element = styleTargetElement(target);
+            if (!element) return false;
+            return !!drawOutlineRect(element, 'mdd-style-target-outline', 4);
+        }
+
+        window.setStyleTarget = function (json) {
+            const o = readHostJson(json);
+            let target = null;
+            if (o && typeof o === 'object') {
+                const d = nonNegativeInt(o.diagramIndex, 0);
+                const kind = String(o.kind || '').toLowerCase();
+                if ((kind === 'node' || kind === 'subgraph') && typeof o.id === 'string' && o.id && o.id.length <= 200) {
+                    target = { d: d, kind: kind, id: o.id };
+                } else if (kind === 'edge' && typeof o.from === 'string' && typeof o.to === 'string' && o.from && o.to) {
+                    target = { d: d, kind: 'edge', from: o.from.slice(0, 200), to: o.to.slice(0, 200), occurrence: nonNegativeInt(o.occurrence, 0) };
+                }
+            }
+            v180State.styleTarget = target;
+            return applyStyleTargetOutline();
+        };
+
+        // ---- F1 canvas tool: Create & Link Sub-Diagram ----
+        function requestCreateSubDiagram() {
+            const selection = canvasState.selection;
+            if (!canvasState.subdiagram || !selection || selection.kind !== 'node') return false;
+            postToHost({ type: 'createSubDiagramRequest', docId: renderState.currentDocId, diagramIndex: selection.d, nodeId: selection.id });
+            return true;
+        }
+
+        // ---- F3 icon overlays ----
+        function cleanIconTree(root) {
+            Array.from(root.querySelectorAll('*')).forEach(el => {
+                if (!root.contains(el)) return;   // inside an element removed above
+                if (el.namespaceURI !== V180_SVG_NS || !ICON_ALLOWED_ELEMENTS.has(el.localName.toLowerCase())) { el.remove(); return; }
+                Array.from(el.attributes).forEach(attr => {
+                    const name = attr.name.toLowerCase();
+                    const value = String(attr.value || '').replace(/[\s\u0000-\u001f]+/g, '').toLowerCase();
+                    const isHref = name === 'href' || name === 'xlink:href' || attr.localName === 'href';
+                    if (name.startsWith('on') || (isHref && !value.startsWith('#')) ||
+                        /javascript:|vbscript:|data:|expression\(|url\((?!#)/.test(value)) {
+                        el.removeAttributeNode(attr);
+                    }
+                });
+            });
+            Array.from(root.attributes).forEach(attr => { if (attr.name.toLowerCase().startsWith('on')) root.removeAttributeNode(attr); });
+            return root;
+        }
+
+        // Host bodies are sanitized SVG fragments: parsed as XML (never innerHTML), re-checked, imported
+        function parseIconGlyph(parser, viewBox, body) {
+            if (typeof body !== 'string' || body.length === 0 || body.length > ICON_MAX_BODY) return null;
+            const vb = typeof viewBox === 'string' && ICON_VIEWBOX_PATTERN.test(viewBox.trim()) ? viewBox.trim() : '0 0 24 24';
+            const doc = parser.parseFromString(`<svg xmlns="${V180_SVG_NS}" viewBox="${vb}">${body}</svg>`, 'image/svg+xml');
+            const root = doc.documentElement;
+            if (!root || root.localName !== 'svg' || root.namespaceURI !== V180_SVG_NS || doc.getElementsByTagName('parsererror').length > 0) return null;
+            cleanIconTree(root);
+            const glyph = document.importNode(root, true);
+            glyph.setAttribute('viewBox', vb);
+            return glyph;
+        }
+
+        // Any CSS colour → rgb()/rgba() (computed styles may be color(srgb …), which SVG rasterizers outside
+        // the browser don't read); '' when it can't be resolved
+        const cssColorCache = new Map();
+        function toRgbColor(color) {
+            if (!color) return '';
+            if (/^rgba?\(/.test(color)) return color;
+            if (cssColorCache.has(color)) return cssColorCache.get(color);
+            let out = '';
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                ctx.clearRect(0, 0, 1, 1);
+                ctx.fillStyle = color;
+                ctx.fillRect(0, 0, 1, 1);
+                const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+                out = a === 255 ? `rgb(${r}, ${g}, ${b})` : a === 0 ? '' : `rgba(${r}, ${g}, ${b}, ${+(a / 255).toFixed(3)})`;
+            } catch (_) { out = ''; }
+            if (cssColorCache.size < 64) cssColorCache.set(color, out);
+            return out;
+        }
+
+        function nodeTextColor(node) {
+            const text = node.querySelector('text, .nodeLabel, tspan');
+            if (text) {
+                const fill = getComputedStyle(text).fill;
+                if (fill && fill !== 'none' && !/^url\(/.test(fill)) return toRgbColor(fill);
+                const color = getComputedStyle(text).color;
+                if (color) return toRgbColor(color);
+            }
+            return toRgbColor(getComputedStyle(node).color || '');
+        }
+
+        function applyIconOverlays(svg, diagramIndex, iconMap) {
+            if (!svg || !iconMap || typeof iconMap !== 'object' || !Array.isArray(iconMap.nodes) || !iconMap.icons || typeof iconMap.icons !== 'object') return 0;
+            let count = 0;
+            const parser = new DOMParser();   // bodies are parsed as image/svg+xml markup, never as HTML
+            iconMap.nodes.slice(0, 2000).forEach(item => {
+                if (!item || typeof item.id !== 'string' || typeof item.icon !== 'string' || nonNegativeInt(item.d, 0) !== diagramIndex) return;
+                const def = Object.prototype.hasOwnProperty.call(iconMap.icons, item.icon) ? iconMap.icons[item.icon] : null;
+                if (!def || typeof def !== 'object') return;
+                const node = findDiagramNode(svg, item.id);
+                if (!node) return;
+                node.querySelectorAll(':scope > .mdd-icon').forEach(el => el.remove());
+                const glyph = parseIconGlyph(parser, def.vb, def.body);
+                const box = glyph ? plainBBox(node) : null;
+                if (!glyph || !box) return;
+                const dir = String(item.dir || 'TB').toUpperCase();
+                const horizontal = dir === 'LR' || dir === 'RL';
+                const half = ICON_TILE_SIZE / 2;
+                const x = horizontal ? box.x + box.width / 2 - half : box.x - half;
+                const y = horizontal ? box.y - half : box.y + box.height / 2 - half;
+                const group = svgElement('g', { class: 'mdd-icon', 'data-icon': item.icon.slice(0, 100), transform: `translate(${+x.toFixed(2)},${+y.toFixed(2)})` });
+                group.appendChild(svgElement('rect', { class: 'mdd-icon-tile', x: 0, y: 0, width: ICON_TILE_SIZE, height: ICON_TILE_SIZE, rx: 5, ry: 5 }));
+                const inset = (ICON_TILE_SIZE - ICON_GLYPH_SIZE) / 2;
+                glyph.setAttribute('x', String(inset));
+                glyph.setAttribute('y', String(inset));
+                glyph.setAttribute('width', String(ICON_GLYPH_SIZE));
+                glyph.setAttribute('height', String(ICON_GLYPH_SIZE));
+                glyph.setAttribute('class', 'mdd-icon-glyph');
+                glyph.setAttribute('aria-hidden', 'true');
+                const color = nodeTextColor(node);
+                if (color) glyph.style.color = color;
+                group.appendChild(glyph);
+                node.appendChild(group);
+                count++;
+            });
+            return count;
+        }
+
+        // serializeSvg: the tiles' token colours become attributes so copies look the same outside the app
+        function inlineIconTileColors(clone) {
+            if (!clone || !clone.querySelectorAll) return clone;
+            const tiles = clone.querySelectorAll('.mdd-icon-tile');
+            if (tiles.length === 0) return clone;
+            const style = getComputedStyle(document.body);
+            const fill = style.getPropertyValue('--mdd-icon-tile-bg').trim() || '#ffffff';
+            const stroke = style.getPropertyValue('--mdd-icon-tile-stroke').trim() || '#d0d7de';
+            tiles.forEach(tile => {
+                tile.setAttribute('fill', fill);
+                tile.setAttribute('stroke', stroke);
+                tile.setAttribute('stroke-width', '1');
+            });
+            return clone;
+        }
+
+        // ---- F5 presence (co-edit peers) ----
+        window.setPeerCursors = function (json) {
+            const list = readHostJson(json);
+            v180State.peers = (Array.isArray(list) ? list : []).slice(0, PEER_MAX)
+                .filter(p => p && typeof p.peerId === 'string' && p.peerId && p.peerId.length <= 40)
+                .map(p => ({
+                    peerId: p.peerId,
+                    name: cutText(p.name, 40) || p.peerId,
+                    color: Math.min(8, Math.max(1, nonNegativeInt(p.color, 1) || 1)),
+                    d: nonNegativeInt(p.diagramIndex, 0),
+                    elementId: typeof p.elementId === 'string' && p.elementId.length <= 200 ? p.elementId : ''
+                }));
+            return applyPeerOutlines();
+        };
+
+        function applyPeerOutlines() {
+            getContainer().querySelectorAll('.mdd-peer-outline, .mdd-peer-tag').forEach(el => el.remove());
+            const perElement = new Map();
+            let drawn = 0;
+            v180State.peers.forEach(peer => {
+                if (!peer.elementId) return;
+                const svg = findCanvasSvg(peer.d);
+                const element = svg && getContainer().contains(svg) ? findDiagramNode(svg, peer.elementId) : null;
+                if (!element) return;
+                const k = perElement.get(element) || 0;
+                perElement.set(element, k + 1);
+                const pad = 5 + k * 3;
+                const drawnRect = drawOutlineRect(element, `mdd-peer-outline mdd-peer-${peer.color}`, pad, { 'data-peer': peer.peerId });
+                if (!drawnRect) return;
+                const tag = svgElement('text', {
+                    class: `mdd-peer-tag mdd-peer-${peer.color}`, 'data-peer': peer.peerId,
+                    x: drawnRect.box.x - pad, y: drawnRect.box.y - pad - 3 - k * 11
+                });
+                tag.textContent = peer.name;
+                element.appendChild(tag);
+                drawn++;
+            });
+            return drawn;
+        }
+
+        // ---- per-diagram SVG (snapshot / publish): decorations stripped, icon tiles inlined ----
+        window.getDiagramSvgAt = function (index) {
+            const i = Number(index);
+            if (!Number.isInteger(i) || i < 0) return '';
+            runV180Decorations();
+            const svg = getContainer().querySelector(`svg[data-canvas-diagram="${i}"]`);
+            if (!svg) return '';
+            const xml = serializeSvg(svg);
+            return window.fixSvgZOrder ? window.fixSvgZOrder(xml, currentAppTheme) : xml;
+        };
+
+        function installV180Interactions() {
+            if (window.__v180Installed) return;
+            window.__v180Installed = true;
+            const bar = document.getElementById('mdd-drill-bar');
+            if (bar) bar.addEventListener('click', handleDrillBarClick);
+            // Double-click on a drill-linked node (works for %% @link and front matter links, which have no <a>)
+            document.addEventListener('dblclick', (e) => {
+                const element = e.target instanceof Element ? e.target : null;
+                // Mermaid <a> click links already went to the host as workspaceNavigateLink (C6 drills there)
+                const node = element && !element.closest('a') ? findDrillNodeFromTarget(element) : null;
+                if (!node || presentationState.active) return;
+                const target = drillTargetOfNode(node);
+                if (!target) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (target.entry.state !== 'ok') { showDrillMessage(drillStateText(target.entry), true); return; }
+                startDrill(target.d, target.entry.id, node);
+            });
+            // Menus: Esc / arrows (window capture: before the canvas keys and the host forwarder), outside click closes
+            window.addEventListener('keydown', handleV180MenuKeydown, true);
+            document.addEventListener('click', (e) => {
+                const open = v180State.menu;
+                if (!open) return;
+                const target = e.target instanceof Node ? e.target : null;
+                if (target && (open.menu.contains(target) || open.anchor.contains(target))) return;
+                closeV180Menu(false);
+            }, true);
+            window.addEventListener('resize', scheduleDrillBadgeLayout);
+        }
+        installV180Interactions();
+
     </script>
 </body>
 </html>

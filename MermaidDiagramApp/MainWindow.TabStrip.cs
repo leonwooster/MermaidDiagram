@@ -97,7 +97,7 @@ namespace MermaidDiagramApp
                     children.Insert(System.Math.Min(index, children.Count), item.Root);
                 }
 
-                item.Update(tab, tab.Id == activeId);
+                item.Update(tab, tab.Id == activeId, GetTabDisplayName(tab));
             }
 
             var countText = TabStripNavigation.FormatTabCount(tabs.Count);
@@ -126,7 +126,7 @@ namespace MermaidDiagramApp
         {
             if (_tabStripItems.TryGetValue(tab.Id, out var item))
             {
-                item.Update(tab, tab.Id == _tabService.ActiveTab?.Id);
+                item.Update(tab, tab.Id == _tabService.ActiveTab?.Id, GetTabDisplayName(tab));
             }
         }
 
@@ -534,9 +534,10 @@ namespace MermaidDiagramApp
             foreach (var tab in _tabService.Tabs)
             {
                 var isActive = tab.Id == activeId;
+                var displayName = GetTabDisplayName(tab);
                 var menuItem = new MenuFlyoutItem
                 {
-                    Text = TabStripNavigation.FormatMenuItemText(tab.FileName, tab.IsDirty),
+                    Text = TabStripNavigation.FormatMenuItemText(displayName, tab.IsDirty),
                     Tag = tab.Id
                 };
                 if (isActive)
@@ -545,8 +546,8 @@ namespace MermaidDiagramApp
                     menuItem.FontWeight = FontWeights.SemiBold;
                 }
 
-                ToolTipService.SetToolTip(menuItem, TabStripNavigation.FormatToolTip(tab.FileName, tab.FilePath, tab.IsDirty));
-                AutomationProperties.SetName(menuItem, TabStripNavigation.FormatAccessibleName(tab.FileName, tab.IsDirty, isActive));
+                ToolTipService.SetToolTip(menuItem, TabStripNavigation.FormatToolTip(displayName, tab.FilePath, tab.IsDirty));
+                AutomationProperties.SetName(menuItem, TabStripNavigation.FormatAccessibleName(displayName, tab.IsDirty, isActive));
                 menuItem.Click += AllTabsMenuItem_Click;
                 items.Add(menuItem);
             }
@@ -685,10 +686,12 @@ namespace MermaidDiagramApp
 
             /// <summary>
             /// Applies the tab's name, path, dirty flag and active state, touching only what changed.
+            /// <paramref name="displayName"/> is the file name, or a v1.8 co-edit guest title such as
+            /// <c>K7MQ2P · architecture.md</c>.
             /// </summary>
-            public void Update(TabState tab, bool isActive)
+            public void Update(TabState tab, bool isActive, string displayName)
             {
-                var fileName = tab.FileName;
+                var fileName = displayName;
                 var filePath = tab.FilePath;
                 var isDirty = tab.IsDirty;
 

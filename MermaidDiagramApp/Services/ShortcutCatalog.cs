@@ -101,6 +101,15 @@ namespace MermaidDiagramApp.Services
             W("B", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.WorkspaceExplorer"),
             W("N", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.ModernDiagramStudio"),
 
+            // v1.8: Tool Drawer, publish, co-edit and sub-diagram drill navigation (§2.1)
+            W("L", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.StyleInspector"),
+            W("K", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.IconPacks"),
+            W("U", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "File.PublishSync"),
+            W("H", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Tools.LanCoEdit"),
+            W("Left", ShortcutModifiers.Alt, "View.DrillBack"),
+            W("Right", ShortcutModifiers.Alt, "View.DrillForward"),
+            W("Up", ShortcutModifiers.Alt, "View.DrillUp"),
+
             // Page-only
             new ShortcutEntry("D", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Preview.DebugPanel", ShortcutScope.Page),
 

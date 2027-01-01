@@ -65,7 +65,9 @@ namespace MermaidDiagramApp
                     ["erLeft"] = ExtendedCanvasWebMessages.GetErCardinalityName(_canvasSettings.LoadErLeft()),
                     ["erRight"] = ExtendedCanvasWebMessages.GetErCardinalityName(_canvasSettings.LoadErRight()),
                     ["erIdentifying"] = _canvasSettings.LoadErIdentifying(),
-                    ["classRelation"] = ExtendedCanvasWebMessages.GetClassRelationName(_canvasSettings.LoadClassRelation())
+                    ["classRelation"] = ExtendedCanvasWebMessages.GetClassRelationName(_canvasSettings.LoadClassRelation()),
+                    // v1.8 Sub-diagram tool (Create & Link needs a saved file; MainWindow.SubDiagrams.cs)
+                    ["subdiagram"] = !string.IsNullOrEmpty(_tabService.ActiveTab?.FilePath)
                 });
                 await PreviewBrowser.ExecuteScriptAsync(
                     $"window.setCanvasEdit && window.setCanvasEdit({(enabled ? "true" : "false")}, {options})");

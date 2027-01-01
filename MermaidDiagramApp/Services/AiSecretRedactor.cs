@@ -49,6 +49,22 @@ namespace MermaidDiagramApp.Services
         private static readonly Regex GoogleKey = new(
             @"AIza[0-9A-Za-z_\-]{30,}", PatternOptions, RegexTimeout);
 
+        // v1.8 (C14): publish tokens. Case-sensitive prefixes with minimum lengths so prose and Mermaid
+        // text ("secret_sauce", "ghp_x") are not touched.
+        private const RegexOptions TokenOptions = RegexOptions.Compiled | RegexOptions.CultureInvariant;
+
+        // GitHub classic/OAuth/user/server/refresh tokens (ghp_, gho_, ghu_, ghs_, ghr_) and fine-grained PATs.
+        private static readonly Regex GitHubToken = new(
+            @"(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", TokenOptions, RegexTimeout);
+
+        // Notion integration tokens (secret_… legacy, ntn_… current) with at least 30 following characters.
+        private static readonly Regex NotionToken = new(
+            @"(?<![A-Za-z0-9_])(?:secret|ntn)_[A-Za-z0-9]{30,}", TokenOptions, RegexTimeout);
+
+        // Atlassian API tokens (ATATT…).
+        private static readonly Regex AtlassianToken = new(
+            @"(?<![A-Za-z0-9_])ATATT[A-Za-z0-9_\-=]{20,}", TokenOptions, RegexTimeout);
+
         // Header-style assignments: x-api-key: …, api_key=…, Authorization: … (an optional "Basic"/"Token"
         // scheme is swallowed with the value, so short schemes can't shield the credential). Values that were already
         // redacted, or that are a "Bearer [REDACTED]" pair, are left alone so the output stays readable.
@@ -138,13 +154,19 @@ namespace MermaidDiagramApp.Services
             result = AnthropicKey.Replace(result, Placeholder);
             result = OpenAiKey.Replace(result, Placeholder);
             result = GoogleKey.Replace(result, Placeholder);
+            result = GitHubToken.Replace(result, Placeholder);
+            result = NotionToken.Replace(result, Placeholder);
+            result = AtlassianToken.Replace(result, Placeholder);
             result = HeaderAssignment.Replace(result, m => m.Groups[1].Value + ": " + Placeholder);
             return result;
         }
 
         // Cheap pre-check so ordinary log lines skip the regexes entirely. Every pattern above
         // contains at least one of these fragments (case-insensitive).
-        private static readonly string[] TriggerFragments = { "sk-", "aiza", "bearer", "key", "authorization", "token", "secret" };
+        private static readonly string[] TriggerFragments = {
+            "sk-", "aiza", "bearer", "key", "authorization", "token", "secret",
+            "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "ntn_", "atatt",
+        };
 
         private static bool MightContainSecret(string text)
         {

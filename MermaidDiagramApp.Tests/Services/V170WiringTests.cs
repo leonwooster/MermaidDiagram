@@ -793,10 +793,8 @@ public class V170WiringTests
     [Fact]
     public void VersionIs170_Everywhere()
     {
-        Assert.Contains("<Version>1.7.0</Version>", File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj")));
-        Assert.Contains("Version=\"1.7.0.0\"", File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
-        Assert.Contains("#define MyAppVersion \"1.7.0\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
-        Assert.Equal("1.7.0", AppUpdateService.FallbackCurrentVersion);
+        // v1.8 (C9): the exact-version asserts moved to V180WiringTests.VersionIs180_Everywhere and
+        // VersionConsistencyTests; the 1.7.0 release history must stay documented.
         Assert.Contains("What's new in 1.7.0", File.ReadAllText(FindRepoFile(string.Empty, "readme.md")));
         var guide = File.ReadAllText(FindRepoFile("docs", "USER_GUIDE.md"));
         Assert.Contains("## 17. New in Version 1.7.0", guide);

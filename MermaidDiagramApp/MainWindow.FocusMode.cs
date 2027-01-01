@@ -114,6 +114,7 @@ namespace MermaidDiagramApp
                 ShowOnlyPreviewColumn();
                 UpdateOutlineVisibility();
                 ApplyAiCopilotLayout(); // hides the AI Copilot panel; restored on exit
+                ApplyToolDrawerLayout(); // v1.8: hides the Tool Drawer; restored on exit
                 SetPresenter(appWindow, focused.PresenterKind, null);
 
                 CatchUpDeferredPreview();
@@ -159,6 +160,7 @@ namespace MermaidDiagramApp
                 UpdateBuilderVisibility();
                 ApplyPanelLayout();
                 ApplyAiCopilotLayout(); // the AI Copilot panel comes back when it was open
+                ApplyToolDrawerLayout(); // v1.8: the Tool Drawer comes back when it was open
 
                 if (_isOutlineOpen != prior.IsSidebarOpen)
                 {

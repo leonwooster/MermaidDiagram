@@ -275,6 +275,11 @@ The application provides several keyboard shortcuts to improve your workflow. Th
 | `Ctrl+Enter` / `Escape` | Run / cancel AI request | In the AI Copilot prompt box: run the current mode; `Escape` cancels a running request |
 | `Ctrl+Shift+B` | Workspace Explorer | Shows the sidebar Explorer and focuses its filter box; press again while it has focus to close the sidebar (see section 17) |
 | `Ctrl+Shift+N` | Modern Diagram Studio | Opens the template, icon and snippet gallery (see section 17) |
+| `Ctrl+Shift+L` | Visual Style Inspector | Opens the Tool Drawer on **Style**; press again while that tab is shown to close the drawer (see section 18) |
+| `Ctrl+Shift+K` | Icon & Shape Packs | Opens the Tool Drawer on **Icons** and focuses its search box; press again to close (see section 18) |
+| `Ctrl+Shift+U` | Publish & Sync | Opens the Tool Drawer on **Publish** for the active file (see section 18) |
+| `Ctrl+Shift+H` | LAN Co-Edit | Opens the co-edit popover: Host / Join, or the live session (see section 18) |
+| `Alt+Left` / `Alt+Right` / `Alt+Up` | Sub-diagram Back / Forward / Up | Moves through the drill-down trail while the breadcrumb bar shows one (see section 18) |
 | `F11` | Focus Mode | Full screen with only the rendered preview; press again or `Escape` to restore your layout |
 | `F5` | Presentation Mode | Presents the active document as slides from slide 1; press again or `Escape` to stop (in 1.3.0 and 1.4.0 `F5` was a Focus Mode alias) |
 | `Shift+F5` | Present from Current Slide | Starts the presentation at the slide that contains the cursor line |
@@ -1134,3 +1139,350 @@ only when you use `--svg`.
 Post `out\pr-diagram-diff.md` as a PR comment with your favourite action (for example
 `gh pr comment --body-file out/pr-diagram-diff.md`). Fetch enough history (`actions/checkout` with
 `fetch-depth: 0`) so the base branch is available.
+
+## 18. New in Version 1.8.0
+
+Version 1.8.0 adds five features. **View** gains **Visual Style Inspector** (`Ctrl+Shift+L`), **Icon &
+Shape Packs** (`Ctrl+Shift+K`) and a **Sub-Diagrams** submenu. **Tools** gains **Create & Link
+Sub-Diagram…**, **Smart Layout** and **LAN Co-Edit…** (`Ctrl+Shift+H`) after Modern Diagram Studio.
+**File** gains **Export Commentable HTML Snapshot…** and **Publish & Sync…** (`Ctrl+Shift+U`). Earlier
+"New in" sections still apply.
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Shift+L` | Open the Tool Drawer on **Style** (again, while the Style tab is shown: close the drawer) |
+| `Ctrl+Shift+K` | Open the Tool Drawer on **Icons** and focus its search box (again: close the drawer) |
+| `Ctrl+Shift+U` | Open the Tool Drawer on **Publish** for the active file |
+| `Ctrl+Shift+H` | Open the LAN Co-Edit popover (Host / Join, or the live session) |
+| `Alt+Left` | Drill back in the sub-diagram trail |
+| `Alt+Right` | Drill forward in the sub-diagram trail |
+| `Alt+Up` | Go up to the parent diagram |
+| `Escape` | Close the Tool Drawer (focus inside the drawer) |
+
+The `Alt` arrow keys work while the active tab has a trail (the breadcrumb bar shows two or more
+diagrams) and focus isn't in a text box of the drawer or popover. They do nothing in Presentation
+Mode or while a dialog is open.
+
+**The Tool Drawer** is a panel on the right of the preview with three tabs: **Style**, **Icons**
+and **Publish**. You can also open it with the toolbar button. Drag its left edge to resize it
+(280–520 px). The width, the last tab and whether it was open are remembered. Focus Mode and
+Presentation Mode hide it and restore it afterwards.
+
+### Sub-Diagram Drill-Down and Architecture Zoom
+
+Split a large architecture diagram into a parent and child diagrams in separate files, then zoom
+from a node into its child. A node links to a child diagram in three ways. All three keep working
+on GitHub and mermaid.live, but only the `click` line is clickable there:
+
+````markdown
+```mermaid
+---
+title: System Overview
+subdiagrams:
+  Pay: services/payments.mmd
+  Ledger: { path: docs/ledger.md#diagram-2, title: Ledger Flow }
+---
+flowchart LR
+  Web[Web App] --> Pay[Payments Service] --> Ledger[(Ledger)]
+  click Pay "services/payments.mmd" "Open Payments Service"
+  %% @link Web -> apps/web.mmd "Web App"
+```
+````
+
+* **`click Node "file.mmd"`**: Mermaid's own `click` line, also as `click Node href "file.mmd"
+  "Tooltip"`. The tooltip, without a leading "Open ", becomes the title.
+* **`%% @link Node -> target "Title"`**: a comment that Mermaid ignores. Quote the target if it
+  contains spaces.
+* **Front matter `subdiagrams:`**: either `Id: path` or `Id: { path: …, title: … }`. You can also
+  nest `path:` and `title:` on indented lines under the id.
+
+When a node has more than one link, the `click` line wins over `%% @link`, and `%% @link` wins over
+the front matter. Only targets ending in `.mmd`, `.mermaid`, `.md` or `.markdown` count as
+sub-diagrams. You can add `#diagram-2` for the second diagram of a file. Web links stay normal
+links. Paths are relative to the current file and must stay inside the workspace folder. The node
+id must exist in the diagram. Drill links work on nodes of flowcharts and other diagram types
+whose elements the Diagram Inspector recognizes. Save a new file first, so relative links have a
+folder to resolve against.
+
+**In the preview:**
+
+* A linked node shows a small round **drill badge** at its top-right corner, with the tooltip "Open
+  sub-diagram: Payments Service". A hollow badge with `!` marks a broken or blocked link. Clicking
+  it shows the reason instead of opening anything.
+* **To drill in:** click the badge (or focus it and press `Enter`), double-click the node, click a
+  node that has a `click` line, or use **Drill In** in the Diagram Inspector popover. The diagram
+  zooms toward the node and the child file opens in a tab. If that file is already open, its tab
+  is activated. A `#diagram-N` anchor scrolls to that diagram. The animation is skipped when
+  Windows asks for reduced motion, or when `Drill.Animate` is off.
+* A **breadcrumb bar** at the top of the preview shows the trail, for example `System Overview ›
+  Payments Service › Ledger Flow`, with **←** / **→** buttons, the depth and a **⋯** menu. The menu
+  has **Copy trail as Markdown** and **Hide badges** / **Show badges**, which is the same setting as
+  **View > Sub-Diagrams > Show Sub-Diagram Badges**. Hiding badges keeps the breadcrumb bar. Click a
+  crumb to jump back to it. On a diagram with links and no trail yet, the bar shows a single "Root: System Overview ·
+  3 linked nodes" chip. The bar and badges are hidden in Presentation Mode. They never appear in
+  exports.
+
+**View > Sub-Diagrams** has **Back** (`Alt+Left`), **Forward** (`Alt+Right`), **Up to Parent**
+(`Alt+Up`), **Show Sub-Diagram Badges** and **Close Sub-Diagram Tabs Opened by Drill-Down**. That
+last item closes the tabs that drill-down opened and that have no unsaved changes. A toast lists
+any tabs that were kept because they have unsaved changes. **Up to Parent** also works in a child
+opened directly, without a trail: it follows the `%% @parent` line that new children get. Each
+tab keeps its own trail, and trails aren't saved in the session.
+
+Trails are safe from loops. Drilling into a diagram that is already in the trail jumps back to it
+("Already in the trail: jumped back to …"). Trails nest up to **12** levels.
+
+**Create & Link Sub-Diagram…** (**Tools** menu, the Inspector's button, or the canvas toolbar when
+one flowchart node is selected) works on flowchart and class diagram nodes of a saved file:
+
+| Field | Default |
+|-------|---------|
+| Title | the node's label |
+| File name | a slug of the title + `.mmd` (`.mmd` or `.mermaid`; Windows-reserved and invalid names are refused) |
+| Folder | **In a subfolder named after this file** (also **Next to this file**, or **Custom…**: a folder relative to this file, or starting with `/` for the workspace root) |
+| Starter | **Flowchart**, **Sequence**, **Architecture** or **Blank** |
+| Open the new sub-diagram after creating it | on |
+
+The dialog shows the exact path and `click` line before you confirm. An InfoBar warns when the
+node already has a `click` line, which gets replaced. **Create & Link** creates the new file and
+never overwrites one: an existing name gets `-2`, `-3`, … added. The `click` line is added to the
+parent as **one undo step**. `Ctrl+Z` removes the link, and the new file stays. The new file starts
+with a `title:` front matter and a `%% @parent ../system.mmd "System Overview"` line.
+
+### Visual Style Inspector and Smart Layout Presets (`Ctrl+Shift+L`)
+
+The **Style** tab edits the look of one element of a flowchart. To choose the element, click it in
+the Diagram Inspector (**Style…** button), select it with the Canvas Edit toolbar (a node or an
+edge), or pick it in the **Target** list, which lists nodes, classes, edges (`#3 A → B`) and
+subgraphs.
+
+* **Applies as:** **This element only** writes a `style Id …` line (`linkStyle N …` for an edge).
+  **Class** writes a `classDef` and assigns it with `class`; **+** creates a new class.
+* **Fields:** **Fill**, **Stroke**, **Width (px)**, **Dash** (Solid, Dashed, Dotted, Long dash or a
+  custom pattern), **Text** colour, **Weight**, **Corners (px)** (`rx`/`ry` of rectangles) and
+  **Icon** (**Choose…** switches to the Icons tab). Each colour takes a hex value or a CSS colour
+  name. It also has a colour picker, 12 curated swatches and **none** (writes `transparent`).
+  Invalid values are explained below the fields.
+* Fields show the **effective** style and where it comes from ("from class critical", "from style
+  line 14"). A **Preview** chip shows the result. The exact directive is shown in monospace.
+* **Apply** writes only the fields you changed, as **one undo step**. The preview re-renders. To
+  remove a value, use **Reset Style**. It removes the element's `style` line, and asks whether to
+  also remove the node from its `class` assignments.
+
+**Smart Layout** (**Tools > Smart Layout**, or the **Layout** pill over the preview) applies a
+spacing preset to the flowchart at the caret. The preset that matches the diagram is ticked:
+
+| Preset | Direction | Node / rank spacing | Padding | Curve |
+|--------|-----------|---------------------|---------|-------|
+| Compact | kept | 24 / 32 | 8 | `basis` |
+| Balanced | kept | 50 / 50 | 16 | `basis` |
+| Spacious | kept | 90 / 110 | 24 | `basis` |
+| Swimlane | `LR` | 30 / 80 | 16 | `step` |
+| ELK Hierarchical | `TB` | 50 / 60 | 16 | engine default (`layout: elk`) |
+| Dagre TB | `TB` | 50 / 50 | – | – |
+| Dagre LR | `LR` | 50 / 50 | – | – |
+
+A preset edits only `layout` and `flowchart.nodeSpacing`, `rankSpacing`, `diagramPadding` and
+`curve`, plus the direction on the `flowchart` / `graph` header line. It edits them in the
+diagram's front matter `config:` or in its `%%{init: …}%%` directive. Other lines stay
+byte-identical. Without either, a small front matter is added. **Remove Layout Settings** removes
+only those keys. Each change is one undo step. If the front matter uses YAML the editor can't
+change safely (flow style, anchors, tabs), or the `%%{init}%%` can't be read, nothing changes and
+the reason is shown. ELK isn't bundled with the app, so **ELK Hierarchical** writes `layout: elk`
+but is "Previewed with the built-in layout".
+
+### Custom Icon and Shape Packs (`Ctrl+Shift+K`)
+
+The **Icons** tab shows original single-colour icons in five built-in packs: **AWS** (14), **GCP**
+(9), **Azure** (7), **Kubernetes** (9) and **System** (12). Type in the search box to search names,
+titles, keywords and packs. Filter with **All · AWS · GCP · Azure · K8s · System · Custom**. Switch
+between **Icons** and **Macros**. The six built-in macros are ready-made snippets, for example a
+three-tier web app, a serverless API, or a Kubernetes Deployment, Service and Ingress. You fill in
+their `${label}` placeholders in a small form.
+
+**Insert as** (only the modes that fit the caret are enabled), then **Insert**, double-click or
+`Enter`:
+
+* **Node with icon** – `lambda1[Lambda]` plus `%% @icon lambda1 aws:lambda`. Outside a diagram in
+  Markdown, it goes into a new flowchart fence.
+* **Architecture service** – inside `architecture-beta`: `service lambda1(server)[Lambda]`. It uses
+  the closest of Mermaid's built-in icons, plus the `%% @icon` line.
+* **Icon on selected node** – adds or replaces `%% @icon <node> <pack:name>` for the node selected
+  in the Style tab.
+
+The **`%% @icon`** line is a Mermaid comment: `%% @icon NodeId pack:name`. It is portable, because
+other renderers ignore it. In this app the preview draws the icon as a small tile on the node's
+left border (top-to-bottom diagrams) or top border (left-to-right). The icon takes the node's text
+colour, and it is included in copies and exports. Unknown icon ids are skipped. Remove an icon in
+the Style tab.
+
+**Local folder packs:** **Add Local Folder Pack…** picks a folder, which appears under **Custom
+packs** with its icon and macro counts. Select a pack in the list, then use the buttons below the
+list to **rescan** or **remove** it. Removing a pack doesn't delete the folder. Saved folders load
+when they are first needed: when the Icons tab first opens, or when a document uses a
+`local-…` icon (the preview then re-renders). **Files skipped or cleaned** lists files that were
+skipped or cleaned, with the reason.
+
+* Without a manifest, every `*.svg` becomes an icon (named from the file name, lower case, `a-z`,
+  `0-9` and `-`) and every `*.mmd` becomes a macro.
+* The pack id is `local-` + the manifest `id` (or the folder name). Use it as
+  `%% @icon api1 local-acme:api`.
+* Up to 3 sub-folder levels are read. `.git`, `node_modules`, `bin`, `obj` and hidden folders are
+  skipped. Limits: 500 SVGs, 100 macros, 256 KB per SVG, 64 KB per macro, 256 KB for `pack.json`
+  and 16 MB in total. Drive roots and your user profile folder are refused as too broad. Files or
+  links that point outside the folder are skipped.
+* Every SVG is **sanitized** with an allowlist. Scripts, event handlers, external links,
+  `foreignObject` and animations are removed. The file is still used, with a "cleaned" note, or
+  skipped if it can't be read safely.
+
+An optional **`pack.json`** in the pack folder's root describes the pack:
+
+```json
+{
+  "schema": 1,
+  "id": "acme",
+  "name": "Acme Platform",
+  "icons": [
+    { "file": "icons/api.svg", "name": "api", "title": "API Gateway",
+      "keywords": ["gateway"], "category": "Networking", "architecture": "server" }
+  ],
+  "macros": [
+    { "file": "macros/edge.mmd", "name": "edge", "title": "Edge stack",
+      "description": "CDN and gateway", "kind": "flowchart", "placeholders": ["label"] }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `schema` | `1` (a newer number gives a warning; known fields are still read) |
+| `id`, `name` | pack id (slugified, prefixed with `local-`) and display name; default: the folder name |
+| `icons[].file` | relative path of the SVG (`/` or `\`), required; must be inside the folder |
+| `icons[].name`, `title`, `keywords` | icon name (default: file name), title and search keywords |
+| `icons[].category` | `Compute`, `Storage`, `Database`, `Networking`, `Messaging`, `Security`, `Observability`, `Client`, `Container`, `Orchestration`, `Serverless`, `Analytics` or `Generic` (default) |
+| `icons[].architecture` | built-in icon for architecture services: `server` (default), `database`, `disk`, `cloud` or `internet` |
+| `macros[].file` | relative path of the `.mmd` snippet, required |
+| `macros[].name`, `title`, `description` | macro name, title and description |
+| `macros[].kind` | diagram type, for example `flowchart` (default: detected from the snippet) |
+| `macros[].placeholders` | names of `${name}` placeholders; placeholders found in the snippet are added |
+
+When `pack.json` has an `icons` (or `macros`) list, only the listed files are used. Comments and
+trailing commas are allowed. Unknown properties are ignored. Invalid JSON falls back to
+discovering the files.
+
+### Direct Publish Sync to Confluence, GitHub PRs and Notion (`Ctrl+Shift+U`)
+
+The **Publish** tab publishes the diagram chosen in **Diagram** (the one at the caret by default)
+of the saved active file to a **Target**. **Manage…** opens **Publish Targets**. There you add,
+edit, test and delete targets, and save each target's token.
+
+| Provider | Fields | Token | What is published |
+|----------|--------|-------|-------------------|
+| **Confluence Cloud** | Base URL (`https://acme.atlassian.net/wiki`), page ID or page URL, Atlassian account e-mail, attachment format (SVG or PNG), include source | an **Atlassian API token** (sent as Basic auth with the e-mail) | the image as an attachment `mdd-<id>.svg` / `.png`, in a section marked by two anchor macros, with the source in an expand macro and a "Synced from MermaidDiagram" line |
+| **Confluence Server/DC** | Base URL (`https://confluence.acme.local`), page ID or page URL, attachment format, include source | a **Personal Access Token** (Bearer) | the same section |
+| **GitHub PR** | API base URL (default `https://api.github.com`; GitHub Enterprise: your `/api/v3` URL), repository `owner/repo`, PR number, optional public image URL template with `{file}` | a **fine-grained PAT** with repository permission *Pull requests: Read and write* on that repository (or a classic PAT with the `repo` scope) | one PR comment with a ```` ```mermaid ```` block, updated in place, plus an image link when a template is set |
+| **Notion** | page ID or page URL | the secret of an **internal integration**; share the page with it in Notion (**⋯ > Connections**) | a callout (or only a marker paragraph when metadata is off) followed by a `mermaid` code block |
+
+**Test Connection** reads the page or PR and reports its title. **Dry Run** lists the exact
+requests the publish would make, in order. It shows the method, the URL, the headers with
+`Authorization: [REDACTED]`, the body preview and a summary. It needs no token and never touches
+the network. **Publish Now** (it becomes **Re-Sync** after the first publish) shows a progress ring
+and **Cancel**. Each diagram and target gets a marker id (an anchor in Confluence, an HTML comment on GitHub,
+marker text in Notion), so a re-sync replaces the same section, comment or blocks instead of
+adding new ones. A Confluence conflict (409) is retried once.
+Errors name the cause, for example "Confluence rejected the token (401)" or "the integration isn't
+shared with this page".
+
+**Status:** the panel badge shows **Never published**, **Up to date**, **Out of sync (edited)** or
+**Publish failed** (the tooltip has the redacted error). The badge compares a hash of the diagram
+source, so whitespace-only changes don't count, and it updates 500 ms after you stop typing. The
+status bar shows **Synced**, **Out of sync** or **Publish failed** only when the active file has a
+publish state. Click it to open the Publish tab. Set `Publish.ConfirmBeforePublish` to `true` in
+`settings.json` to confirm the dry-run summary before each publish.
+
+**Security:**
+
+* Tokens are encrypted with **Windows DPAPI** (current Windows user) in `publish-secrets.dat` in the
+  app's data folder (`Data\publish-secrets.dat` in the portable build). The token box is cleared
+  as soon as you click **Save Token**, and a saved token is never shown again. If Windows can't
+  store tokens, a token is kept for the current session only.
+* `publish-targets.json` holds the target metadata (name, URLs, page / repository / PR ids, the
+  Confluence e-mail, options) and the per-file sync state (marker, remote link, version, hash,
+  last error). It contains **no** tokens. Deleting a target also removes its sync state and its
+  saved token.
+* Target URLs must be `https`. Local, link-local and metadata addresses are refused. Private LAN
+  hosts are allowed with a warning for Confluence Server/DC and GitHub Enterprise. The settings
+  warn when a token would go to a host that isn't the vendor's own. Redirects aren't followed, and
+  error messages and logs are scrubbed of tokens.
+* `.gitignore` excludes `publish-secrets.dat` and `publish-targets.json`.
+
+### LAN Co-Editing and Commentable HTML Snapshots (`Ctrl+Shift+H`)
+
+**Tools > LAN Co-Edit…**, `Ctrl+Shift+H` or the toolbar button opens the **LAN Co-Edit** popover.
+
+* **Host** shares the active document. Set your **Display name**, the **Network** (**This computer
+  only (localhost)** by default, one of your private LAN addresses, or **All network adapters**),
+  the **Port** (47810 by default; 0 = any free port), an optional **PIN** (4–8 digits) and **Guests
+  join as** (Editor or Read-only viewer). Then click **Start hosting**. The popover shows the room
+  code (for example `K7M-Q2P`; type it with or without the dash), the address, **Copy invite**
+  (address and code, never the PIN), the people with their cursor positions, **Everyone else is
+  read-only**, per-person role and remove actions, and **Stop session**.
+* **Join** takes an **Address** such as `192.168.1.20:47810/K7MQ2P` or `ws://…/coedit/K7MQ2P`, a
+  **Room code** (not needed when the address ends with it), the PIN, your name and **Join as viewer
+  (read-only)**. The shared document opens in a temporary tab titled `K7M-Q2P · architecture.md`.
+  It isn't saved in the session. Use **Save As** to keep a copy.
+* Edits are sent as you type and merged line by line. When two people change the same lines at the
+  same time, the most recent change wins for those lines. The host edits the real file. Remote
+  edits arrive as undoable changes and mark the tab unsaved, and nothing is written to disk until
+  the host saves. Read-only viewers see "Read-only: the host controls editing". Peer cursors show
+  as coloured marks in a strip beside the editor and as outlines in the preview.
+* Closing the shared tab asks "Stop the session?" (host) or "Leave the session?" (guest). When the
+  host ends the session, a guest keeps the last text: the tab becomes an ordinary untitled tab
+  marked unsaved, and a **Rejoin** button appears. You have to type the PIN again. There is no
+  automatic reconnect.
+
+**Co-edit security notes:**
+
+* **Loopback by default:** a new session listens only on `127.0.0.1`, so only this PC can join.
+  Choosing a LAN address or all adapters shows the warning "Anyone on your network who knows the
+  room code can join. Add a PIN."
+* **PIN:** the host keeps only a salted PBKDF2 hash of the PIN. After 5 failed joins in 60 seconds,
+  that address is locked out for 60 seconds. PINs and passphrases are never saved in the settings
+  or written to logs.
+* **No TLS on the LAN:** co-edit traffic is plain WebSocket (`ws://`), not encrypted. Use it only on
+  networks you trust.
+* **Windows Firewall:** the first time you host on a LAN address, Windows may ask whether to allow
+  the app on private networks. Allow it for guests on other PCs to connect. Localhost sessions
+  don't need it.
+* Limits: 8 guests, 900 KB documents, 1 MB messages, rate limiting per connection. Browsers can't
+  connect, because requests with an `Origin` header are refused.
+
+**Commentable HTML snapshots:** **File > Export Commentable HTML Snapshot…** saves one diagram as
+a single `.html` file that works offline in current Chrome, Edge and Firefox. It makes no network
+requests. The dialog sets the **Diagram**, the **Title**, the **Theme** (Follow viewer's system,
+Light or Dark), **Include the diagram source**, a **Reviewer note**, **Seed comments…** (import a
+comments JSON exported earlier) and **Protect with a passphrase**. The file name defaults to
+`<file>-review.html`.
+
+In the snapshot, reviewers can:
+
+* Pan and zoom. Turn on **Add comment** (or press `C`) and click the diagram to drop a numbered
+  pin with an author and text. Pins stay in place while zooming.
+* **Resolve**, **Reopen** or **Delete** comments in the side panel. Filter it by open, resolved or
+  all.
+* Use **Export comments JSON** / **Import comments JSON**, or **Save copy with comments** to get a
+  new `.html` file that contains the comments.
+
+The viewer is protected by a strict Content Security Policy. The diagram SVG is sanitized, and
+comments are shown as plain text.
+
+**Snapshot encryption notes:**
+
+* With a passphrase (at least 8 characters, typed twice), the content is encrypted with
+  **AES-GCM** (256-bit key). The key is derived from the passphrase with **PBKDF2-SHA256 with
+  600,000 iterations** and a random salt. The file shows only an unlock screen until the right
+  passphrase is entered. **Save copy with comments** encrypts the copy again with the same
+  passphrase.
+* **There is no recovery:** if the passphrase is lost, nobody (including the app) can open the
+  snapshot. The passphrase is never stored, and both boxes are cleared after the export. Send the
+  passphrase through a different channel than the file.

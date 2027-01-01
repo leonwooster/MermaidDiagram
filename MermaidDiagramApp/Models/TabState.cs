@@ -49,4 +49,22 @@ public class TabState
 
     /// <summary>External change waiting for the user (shown as an InfoBar while the tab is active).</summary>
     public ExternalChangeState ExternalChange { get; set; }
+
+    /// <summary>
+    /// v1.8 sub-diagram drill trail of this tab (breadcrumbs + back/forward history). In memory only:
+    /// never written to <c>session.json</c>; created lazily by the host. Null when the tab has no trail.
+    /// </summary>
+    public MermaidDiagramApp.Services.SubDiagramNavigationStack? DrillTrail { get; set; }
+
+    /// <summary>
+    /// True when the tab was opened by a drill-down (so "Close sub-diagram tabs" may close it when clean).
+    /// In memory only.
+    /// </summary>
+    public bool OpenedByDrill { get; set; }
+
+    /// <summary>
+    /// True for tabs that must not be persisted (v1.8 co-edit guest tabs): skipped by the session
+    /// snapshot and never added to recent files. In memory only.
+    /// </summary>
+    public bool IsTransient { get; set; }
 }

@@ -261,6 +261,20 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => new StudioSettingsService());
             services.AddSingleton(_ => new PrDiffSettingsService());
 
+            // v1.8: sub-diagram drill-down, Visual Style Inspector + layout presets, icon & shape packs,
+            // Direct Publish Sync (tokens only in the DPAPI-protected publish-secrets.dat, never in
+            // settings.json or publish-targets.json) and LAN co-edit / commentable snapshot settings.
+            services.AddSingleton(sp => new SubDiagramNavigationService(sp.GetRequiredService<CrossFileLinkResolverService>()));
+            services.AddSingleton(_ => new SubDiagramSettingsService());
+            services.AddSingleton(_ => new StyleInspectorSettingsService());
+            services.AddSingleton(_ => new IconPackCatalogService());
+            services.AddSingleton(_ => new LocalIconPackLoaderService());
+            services.AddSingleton(_ => new IconPackSettingsService());
+            services.AddSingleton<IPublishSecretStore>(_ => PublishSecretStoreFactory.CreateDefault());
+            services.AddSingleton(_ => PublishMetadataService.CreateDefault());
+            services.AddSingleton(_ => new PublishSettingsService());
+            services.AddSingleton(_ => new CoEditSettingsService());
+
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();
 

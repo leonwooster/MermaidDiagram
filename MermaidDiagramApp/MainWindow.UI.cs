@@ -13,6 +13,7 @@ using Microsoft.UI.Windowing;
 using MermaidDiagramApp.Services;
 using MermaidDiagramApp.Services.Logging;
 using MermaidDiagramApp.Models;
+using MermaidDiagramApp.ViewModels;
 
 namespace MermaidDiagramApp
 {
@@ -487,6 +488,14 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // Ctrl+Shift+L/K/U: Tool Drawer (Style / Icons / Publish); Ctrl+Shift+H: LAN Co-Edit;
+            // Alt+Left/Right/Up: sub-diagram Back / Forward / Up while a drill trail is active (v1.8)
+            if (TryHandleV180Key(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (tunneling, so the editor never sees them)
             if (TryHandleTabCycleKey(e))
             {
@@ -571,6 +580,66 @@ namespace MermaidDiagramApp
                     break;
             }
             return true;
+        }
+
+        /// <summary>
+        /// v1.8 keys: Ctrl+Shift+L (Visual Style Inspector), Ctrl+Shift+K (Icon &amp; Shape Packs),
+        /// Ctrl+Shift+U (Publish &amp; Sync), Ctrl+Shift+H (LAN Co-Edit) and, only while the active tab
+        /// has a drill trail, Alt+Left / Alt+Right / Alt+Up (sub-diagram Back / Forward / Up). Not while
+        /// a ContentDialog is open, while presenting, or while a text box of the drawer/popover has focus.
+        /// </summary>
+        private bool TryHandleV180Key(KeyRoutedEventArgs e)
+        {
+            var key = e.Key;
+            var isLetter = key == Windows.System.VirtualKey.L || key == Windows.System.VirtualKey.K
+                || key == Windows.System.VirtualKey.U || key == Windows.System.VirtualKey.H;
+            var isArrow = key == Windows.System.VirtualKey.Left || key == Windows.System.VirtualKey.Right
+                || key == Windows.System.VirtualKey.Up;
+            if (!isLetter && !isArrow) return false;
+            if (IsContentDialogOpen() || _presentation.IsActive) return false;
+
+            var ctrl = IsKeyDown(Windows.System.VirtualKey.Control);
+            var shift = IsKeyDown(Windows.System.VirtualKey.Shift);
+            var alt = IsKeyDown(Windows.System.VirtualKey.Menu);
+
+            if (isLetter)
+            {
+                if (!ctrl || !shift || alt) return false;
+                switch (key)
+                {
+                    case Windows.System.VirtualKey.L:
+                        ToggleToolDrawer(ToolDrawerTab.Style);
+                        break;
+                    case Windows.System.VirtualKey.K:
+                        ToggleToolDrawer(ToolDrawerTab.Icons);
+                        break;
+                    case Windows.System.VirtualKey.U:
+                        ShowToolDrawer(ToolDrawerTab.Publish);
+                        break;
+                    default:
+                        ShowCoEditPopover();
+                        break;
+                }
+                return true;
+            }
+
+            if (!alt || ctrl || shift) return false;
+            if (_activeTrail?.IsActive != true) return false;
+            if (IsV180TextInputFocused()) return false;
+            var action = key == Windows.System.VirtualKey.Left ? DrillAction.Back
+                : key == Windows.System.VirtualKey.Right ? DrillAction.Forward
+                : DrillAction.Up;
+            _ = DrillNavigateAsync(action);
+            return true;
+        }
+
+        /// <summary>True when keyboard focus is in a TextBox / PasswordBox (Alt+arrows stay with it).</summary>
+        private bool IsV180TextInputFocused()
+        {
+            var root = Content?.XamlRoot;
+            if (root == null) return false;
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root);
+            return focused is TextBox || focused is PasswordBox || focused is AutoSuggestBox;
         }
 
         private void DismissKeyboardTip_Click(object sender, RoutedEventArgs e)

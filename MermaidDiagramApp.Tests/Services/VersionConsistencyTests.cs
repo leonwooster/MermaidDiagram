@@ -10,10 +10,10 @@ namespace MermaidDiagramApp.Tests.Services;
 /// </summary>
 public class VersionConsistencyTests
 {
-    private const string ExpectedVersion = "1.7.0";
+    private const string ExpectedVersion = "1.8.0";
 
     [Fact]
-    public void Installer_MyAppVersion_Is_1_7_0()
+    public void Installer_MyAppVersion_Is_1_8_0()
     {
         Assert.Equal(ExpectedVersion, ReadInstallerVersion());
     }
@@ -86,7 +86,7 @@ public class VersionConsistencyTests
         Assert.Contains("OutputBaseFilename=MermaidDiagramApp-Setup-{#MyAppVersion}", iss);
         Assert.Contains("AppVersion={#MyAppVersion}", iss);
         Assert.Contains("VersionInfoVersion={#MyAppVersion}", iss);
-        // Same AppId as earlier releases, so 1.7.0 upgrades in place (and keeps Data)
+        // Same AppId as earlier releases, so 1.8.0 upgrades in place (and keeps Data)
         Assert.Contains("AppId={{8F3D2A14-6C5E-4B9A-9E21-MERMAIDDIAGRAM01}", iss);
     }
 

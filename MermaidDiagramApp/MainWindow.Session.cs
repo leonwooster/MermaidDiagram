@@ -312,6 +312,12 @@ namespace MermaidDiagramApp
             {
                 CaptureEditorViewState(active);
             }
+            // v1.8: transient LAN co-edit guest tabs are never saved (no schema change, C8)
+            if (_tabService.Tabs.Any(t => t.IsTransient))
+            {
+                var persistentTabs = _tabService.Tabs.Where(t => !t.IsTransient).ToList();
+                return SessionService.Capture(persistentTabs, active?.Id, CaptureSplitCompareSession(), _closedTabHistory.Snapshot());
+            }
             // v1.5 additive fields: Split Compare (splitCompare) and Reopen Closed Tab history (recentlyClosed)
             return SessionService.Capture(_tabService.Tabs, active?.Id, CaptureSplitCompareSession(), _closedTabHistory.Snapshot());
         }

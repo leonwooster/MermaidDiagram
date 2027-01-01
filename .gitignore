@@ -365,3 +365,8 @@ FodyWeavers.xsd
 **/ai-secrets.dat
 **/ai-secrets.dat.*
 **/ai-config.json
+
+# v1.8 Publish Sync tokens and targets (portable Data folder inside a checkout)
+**/publish-secrets.dat
+**/publish-secrets.dat.*
+**/publish-targets.json

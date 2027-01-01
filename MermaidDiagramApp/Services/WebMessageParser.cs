@@ -130,6 +130,24 @@ public static class WebMessageTypes
     /// <summary>Canvas Edit (class): delete one relation. docId, diagramIndex, fromClass, toClass, occurrence.</summary>
     public const string CanvasClassDeleteRelationship = "canvasClassDeleteRelationship";
 
+    /// <summary>v1.8: drill into a node's sub-diagram. docId, diagramIndex (≥ 0), nodeId (≤ 200, rejected not cut).</summary>
+    public const string DrillRequest = "drillRequest";
+
+    /// <summary>v1.8: breadcrumb / drill history navigation. docId, action (back|forward|up|jump), index (jump only, 0..11).</summary>
+    public const string DrillNavigate = "drillNavigate";
+
+    /// <summary>v1.8: the drill bar's "Hide badges" / "Show badges" menu choice. visible (JSON boolean).</summary>
+    public const string DrillBadgesVisibility = "drillBadgesVisibility";
+
+    /// <summary>v1.8: the Style Inspector target picked in the page. docId, diagramIndex, kind (node|edge|subgraph|none), id | from/to/occurrence.</summary>
+    public const string StyleTargetSelected = "styleTargetSelected";
+
+    /// <summary>v1.8: Smart Layout pill choice. docId, diagramIndex, presetId (a preset id or "remove").</summary>
+    public const string LayoutPresetRequest = "layoutPresetRequest";
+
+    /// <summary>v1.8: canvas "Sub-diagram" tool on one selected node. docId, diagramIndex, nodeId.</summary>
+    public const string CreateSubDiagramRequest = "createSubDiagramRequest";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.

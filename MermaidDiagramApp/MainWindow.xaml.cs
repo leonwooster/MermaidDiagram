@@ -256,6 +256,11 @@ namespace MermaidDiagramApp
                 // v1.7 AI Copilot panel state + legacy key migration on the thread pool (MainWindow.AiCopilot.cs)
                 InitializeAiCopilot();
 
+                // v1.8 Tool Drawer / drill-down / style inspector, icon packs + publish, co-edit + snapshots
+                InitializeSubDiagramsAndStyle();
+                InitializeIconPacksAndPublish();
+                InitializeCoEditAndSnapshot();
+
                 // XamlRoot is now available, so command-line files may show dialogs. They load
                 // into the editor right away, in parallel with the WebView2 initialization below.
                 _contentLoadedTcs.TrySetResult();
@@ -343,6 +348,7 @@ namespace MermaidDiagramApp
             CleanupSplitCompare();
             CleanupAutoExport();
             CleanupDiagramHistory();
+            StopCoEditOnClose();
 
             // File watcher and pending reloads
             ShutdownFileWatching();

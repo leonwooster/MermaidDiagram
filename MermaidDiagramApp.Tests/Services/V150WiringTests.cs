@@ -164,13 +164,16 @@ public class V150WiringTests
         Assert.Contains("<ColumnDefinition x:Name=\"PreviewColumn\" Width=\"7*\"/>", columns);
 
         var names = Regex.Matches(columns, "<ColumnDefinition x:Name=\"(\\w+)\"").Select(m => m.Groups[1].Value).ToList();
-        // v1.7 appends the AI Copilot splitter + panel columns after CompareColumn (indices stay put)
-        Assert.Equal(15, names.Count);
+        // v1.7 appends the AI Copilot splitter + panel columns after CompareColumn, v1.8 the Tool Drawer
+        // splitter + drawer columns after AiCopilotColumn (indices stay put)
+        Assert.Equal(17, names.Count);
         Assert.Equal("ZoomPanelColumn", names[10]);
         Assert.Equal("CompareSplitterColumn", names[11]);
         Assert.Equal("CompareColumn", names[12]);
         Assert.Equal("AiCopilotSplitterColumn", names[13]);
         Assert.Equal("AiCopilotColumn", names[14]);
+        Assert.Equal("ToolDrawerSplitterColumn", names[15]);
+        Assert.Equal("ToolDrawerColumn", names[16]);
 
         // A plain drag handle: a GridSplitter in column 11 would resize the 0 px zoom panel column
         var handle = ExtractElement(Xaml, "<Border x:Name=\"CompareSplitter\"", "Border");

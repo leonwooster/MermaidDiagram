@@ -44,6 +44,26 @@ namespace MermaidDiagramApp
         /// <summary>Tools > Modern Diagram Studio… (U1 declares the menu item).</summary>
         private void ModernDiagramStudioMenuItem_Click(object sender, RoutedEventArgs e) => _ = ShowModernDiagramStudioAsync();
 
+        /// <summary>
+        /// v1.8 (C28) Icons tab footer "More icon packs…": closes the Studio and opens the Tool Drawer's
+        /// Icons tab (AWS, GCP, Azure, Kubernetes, System and local folder packs).
+        /// </summary>
+        private void StudioMoreIconPacksLink_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                ModernDiagramStudioDialog.Hide();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Studio not closed: {ex.Message}");
+            }
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_isClosed) ShowToolDrawer(ToolDrawerTab.Icons);
+            });
+        }
+
         /// <summary>Ctrl+Shift+N / Tools > Modern Diagram Studio…: opens the Studio on the last tab and kind.</summary>
         private async Task ShowModernDiagramStudioAsync()
         {

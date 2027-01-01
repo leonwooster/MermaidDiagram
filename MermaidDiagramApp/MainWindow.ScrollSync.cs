@@ -332,7 +332,11 @@ namespace MermaidDiagramApp
             // v1.7 Canvas Edit: sequence / ER / class element maps ("[]" while Canvas Edit is off)
             var canvasMapJson = BuildCanvasMapJson(content, isMarkdown);
 
-            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson},\"edgeMap\":{edgeMapJson},\"canvasMap\":{canvasMapJson}}}";
+            // v1.8: sub-diagram drill badges (MainWindow.SubDiagrams.cs) and %% @icon overlays (MainWindow.IconPacks.cs)
+            var drillMapJson = BuildDrillMapJson(content, isMarkdown);
+            var iconMapJson = BuildIconMapJson(content, isMarkdown);
+
+            return $"{{\"renderId\":{ticket.RenderId},\"docId\":{docIdJson},\"scroll\":{scrollJson},\"lineMap\":{lineMapJson},\"inspectMap\":{inspectMapJson},\"edgeMap\":{edgeMapJson},\"canvasMap\":{canvasMapJson},\"drillMap\":{drillMapJson},\"iconMap\":{iconMapJson}}}";
         }
 
         /// <summary>

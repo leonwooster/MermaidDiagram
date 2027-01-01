@@ -755,7 +755,7 @@
                     </ListView>
 
                     <!-- Icons & Badges tab -->
-                    <Grid x:Name="StudioIconsPanel" RowDefinitions="Auto,*" RowSpacing="8" Visibility="Collapsed">
+                    <Grid x:Name="StudioIconsPanel" RowDefinitions="Auto,*,Auto" RowSpacing="8" Visibility="Collapsed">
                         <ComboBox x:Name="StudioIconCategoryComboBox"
                                   HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="Icon category"
@@ -791,6 +791,12 @@
                                 </DataTemplate>
                             </GridView.ItemTemplate>
                         </GridView>
+                        <!-- v1.8 (C28): opens the Tool Drawer's Icons tab (MainWindow.DiagramStudio.cs) -->
+                        <HyperlinkButton x:Name="StudioMoreIconPacksLink"
+                                         Grid.Row="2"
+                                         Content="More icon packs (AWS, GCP, Azure, Kubernetes)…"
+                                         AutomationProperties.Name="More icon packs"
+                                         Click="StudioMoreIconPacksLink_Click"/>
                     </Grid>
 
                     <!-- Snippet Builder tab: the form is generated from the snippet's parameters -->
@@ -880,6 +886,373 @@
                            TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </Grid>
+        </ContentDialog>
+
+        <!-- v1.8 Create & Link Sub-Diagram… (Tools menu, Inspector, canvas bar): MainWindow.SubDiagrams.cs -->
+        <ContentDialog x:Name="CreateSubDiagramDialog"
+                       Title="Create &amp; Link Sub-Diagram"
+                       PrimaryButtonText="Create &amp; Link"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary"
+                       AutomationProperties.Name="Create and Link Sub-Diagram"
+                       PrimaryButtonClick="CreateSubDiagramDialog_PrimaryButtonClick">
+            <StackPanel Width="480" Spacing="10">
+                <TextBlock x:Name="CreateSubDiagramNodeText"
+                           Style="{ThemeResource BodyStrongTextBlockStyle}"
+                           TextWrapping="Wrap"
+                           AutomationProperties.Name="Node to link"/>
+                <TextBox x:Name="CreateSubDiagramTitleBox"
+                         Header="Title"
+                         AutomationProperties.Name="Sub-diagram title"
+                         TextChanged="CreateSubDiagramField_TextChanged"/>
+                <TextBox x:Name="CreateSubDiagramFileNameBox"
+                         Header="File name"
+                         PlaceholderText="payments-service.mmd"
+                         FontFamily="Cascadia Mono, Consolas"
+                         AutomationProperties.Name="Sub-diagram file name"
+                         TextChanged="CreateSubDiagramField_TextChanged"/>
+                <ComboBox x:Name="CreateSubDiagramFolderCombo"
+                          Header="Folder"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Sub-diagram folder"
+                          SelectionChanged="CreateSubDiagramOption_SelectionChanged">
+                    <ComboBoxItem Content="Next to this file" Tag="SameFolder"/>
+                    <ComboBoxItem x:Name="CreateSubDiagramStemFolderItem" Content="In a subfolder named after this file" Tag="ParentStemSubfolder"/>
+                    <ComboBoxItem Content="Custom…" Tag="Custom"/>
+                </ComboBox>
+                <TextBox x:Name="CreateSubDiagramFolderBox"
+                         Header="Custom folder (relative to this file; start with / for the workspace root)"
+                         PlaceholderText="services/payments"
+                         FontFamily="Cascadia Mono, Consolas"
+                         Visibility="Collapsed"
+                         AutomationProperties.Name="Custom sub-diagram folder"
+                         TextChanged="CreateSubDiagramField_TextChanged"/>
+                <ComboBox x:Name="CreateSubDiagramTemplateCombo"
+                          Header="Starter"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Sub-diagram starter template"
+                          SelectionChanged="CreateSubDiagramOption_SelectionChanged">
+                    <ComboBoxItem Content="Flowchart" Tag="Flowchart"/>
+                    <ComboBoxItem Content="Sequence" Tag="Sequence"/>
+                    <ComboBoxItem Content="Architecture" Tag="Architecture"/>
+                    <ComboBoxItem Content="Blank" Tag="Blank"/>
+                </ComboBox>
+                <TextBlock x:Name="CreateSubDiagramPathPreviewText"
+                           FontFamily="Cascadia Mono, Consolas"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           IsTextSelectionEnabled="True"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="New file and link preview"/>
+                <InfoBar x:Name="CreateSubDiagramReplaceInfoBar"
+                         Severity="Warning"
+                         IsClosable="False"
+                         IsOpen="False"
+                         Title="This node already has a click link"
+                         Message="It will be replaced by the link to the new sub-diagram."
+                         AutomationProperties.Name="The existing click link will be replaced"/>
+                <CheckBox x:Name="CreateSubDiagramOpenCheckBox"
+                          Content="Open the new sub-diagram after creating it"
+                          IsChecked="True"
+                          AutomationProperties.Name="Open the new sub-diagram after creating it"/>
+                <TextBlock x:Name="CreateSubDiagramErrorText"
+                           Visibility="Collapsed"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           AutomationProperties.LiveSetting="Polite"
+                           AutomationProperties.Name="Create and link error"/>
+            </StackPanel>
+        </ContentDialog>
+
+        <!-- v1.8 Publish target profiles (Confluence / GitHub PR / Notion): MainWindow.Publish.cs.
+             The token box is always empty on open and cleared after saving; never bound. -->
+        <ContentDialog x:Name="PublishProfileDialog"
+                       Title="Publish Targets"
+                       CloseButtonText="Close"
+                       AutomationProperties.Name="Publish Targets"
+                       Closed="PublishProfileDialog_Closed">
+            <Grid Width="760" Height="480" ColumnDefinitions="240,*" ColumnSpacing="16">
+                <Grid RowDefinitions="*,Auto" RowSpacing="8">
+                    <ListView x:Name="PublishProfileList"
+                              SelectionMode="Single"
+                              BorderThickness="1"
+                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                              Background="{ThemeResource LayerFillColorDefaultBrush}"
+                              CornerRadius="{ThemeResource ControlCornerRadius}"
+                              AutomationProperties.Name="Publish targets"
+                              SelectionChanged="PublishProfileList_SelectionChanged">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="viewmodels:PublishProfileItem">
+                                <StackPanel Padding="0,6" Spacing="2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                    <TextBlock Text="{x:Bind Name}"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{x:Bind ProviderText}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="{x:Bind Summary}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <TextBlock Text="{x:Bind TokenStatusText}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <Button x:Name="PublishAddProfileButton"
+                            Grid.Row="1"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Add publish target"
+                            Click="PublishAddProfileButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE710;" FontSize="12"/>
+                            <TextBlock Text="New Target"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <ScrollViewer Grid.Column="1" Padding="0,0,12,0">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <ComboBox x:Name="PublishProviderCombo"
+                                      Header="Provider"
+                                      HorizontalAlignment="Stretch"
+                                      SelectedIndex="0"
+                                      AutomationProperties.Name="Provider"
+                                      SelectionChanged="PublishProviderCombo_SelectionChanged">
+                                <ComboBoxItem Content="Confluence Cloud" Tag="ConfluenceCloud"/>
+                                <ComboBoxItem Content="Confluence Server/DC" Tag="ConfluenceServer"/>
+                                <ComboBoxItem Content="GitHub PR" Tag="GitHubPullRequest"/>
+                                <ComboBoxItem Content="Notion" Tag="Notion"/>
+                            </ComboBox>
+                            <TextBox x:Name="PublishProfileNameBox"
+                                     Grid.Column="1"
+                                     Header="Name"
+                                     MaxLength="60"
+                                     PlaceholderText="Eng Wiki"
+                                     AutomationProperties.Name="Target name"/>
+                        </Grid>
+                        <TextBox x:Name="PublishBaseUrlBox"
+                                 Header="Base URL"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 PlaceholderText="https://acme.atlassian.net/wiki"
+                                 AutomationProperties.Name="Base URL"/>
+                        <TextBox x:Name="PublishPageIdBox"
+                                 Header="Page ID or page URL"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 AutomationProperties.Name="Page ID or page URL"/>
+                        <TextBox x:Name="PublishEmailBox"
+                                 Header="Atlassian account e-mail"
+                                 PlaceholderText="dev@acme.com"
+                                 AutomationProperties.Name="Account e-mail"/>
+                        <Grid x:Name="PublishGitHubFieldsPanel" ColumnDefinitions="*,120" ColumnSpacing="8">
+                            <TextBox x:Name="PublishRepositoryBox"
+                                     Header="Repository (owner/repo)"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     PlaceholderText="acme/api"
+                                     AutomationProperties.Name="Repository"/>
+                            <TextBox x:Name="PublishPrNumberBox"
+                                     Grid.Column="1"
+                                     Header="PR number"
+                                     InputScope="Number"
+                                     MaxLength="10"
+                                     AutomationProperties.Name="Pull request number"/>
+                        </Grid>
+                        <TextBox x:Name="PublishImageTemplateBox"
+                                 Header="Public image URL template (optional)"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 PlaceholderText="https://cdn.acme.com/diagrams/{file}.svg"
+                                 AutomationProperties.Name="Public image URL template"/>
+                        <ComboBox x:Name="PublishAttachmentFormatCombo"
+                                  Header="Attachment format"
+                                  SelectedIndex="0"
+                                  AutomationProperties.Name="Attachment format">
+                            <ComboBoxItem Content="SVG" Tag="Svg"/>
+                            <ComboBoxItem Content="PNG" Tag="Png"/>
+                        </ComboBox>
+                        <CheckBox x:Name="PublishIncludeSourceCheckBox"
+                                  Content="Include the Mermaid source"
+                                  IsChecked="True"
+                                  AutomationProperties.Name="Include the Mermaid source"/>
+                        <CheckBox x:Name="PublishIncludeMetadataCheckBox"
+                                  Content="Add metadata (callout / rendered image link)"
+                                  IsChecked="True"
+                                  AutomationProperties.Name="Add metadata"/>
+                        <TextBlock x:Name="PublishValidationText"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   AutomationProperties.Name="Validation message"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="PublishSaveProfileButton"
+                                    Content="Save Target"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    AutomationProperties.Name="Save target"
+                                    Click="PublishSaveProfileButton_Click"/>
+                            <Button x:Name="PublishDeleteProfileButton"
+                                    Content="Delete…"
+                                    IsEnabled="False"
+                                    AutomationProperties.Name="Delete target">
+                                <Button.Flyout>
+                                    <Flyout x:Name="PublishDeleteProfileFlyout">
+                                        <StackPanel Width="260" Spacing="8">
+                                            <TextBlock Text="Delete this target, its sync history and its saved token?" TextWrapping="Wrap"/>
+                                            <Button x:Name="PublishConfirmDeleteProfileButton"
+                                                    Content="Delete"
+                                                    AutomationProperties.Name="Confirm delete target"
+                                                    Click="PublishConfirmDeleteProfileButton_Click"/>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+
+                        <Border Height="1" Margin="0,4" Background="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                        <TextBlock Text="Token" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                        <TextBlock x:Name="PublishTokenHintText"
+                                   TextWrapping="Wrap"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="Stored encrypted for your Windows account (publish-secrets.dat); never shown again."/>
+                        <PasswordBox x:Name="PublishTokenPasswordBox"
+                                     PlaceholderText="Paste a token"
+                                     AutomationProperties.Name="Token"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock x:Name="PublishTokenStatusText"
+                                       VerticalAlignment="Center"
+                                       Text="Not saved"
+                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                       AutomationProperties.Name="Token status"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <Button x:Name="PublishSaveTokenButton"
+                                    Content="Save Token"
+                                    AutomationProperties.Name="Save token"
+                                    Click="PublishSaveTokenButton_Click"/>
+                            <Button x:Name="PublishRemoveTokenButton"
+                                    Content="Remove Token"
+                                    AutomationProperties.Name="Remove token"
+                                    Click="PublishRemoveTokenButton_Click"/>
+                            <Button x:Name="PublishTestConnectionButton"
+                                    Content="Test Connection"
+                                    AutomationProperties.Name="Test connection"
+                                    Click="PublishTestConnectionButton_Click"/>
+                        </StackPanel>
+                        <InfoBar x:Name="PublishTestInfoBar"
+                                 IsOpen="False"
+                                 IsClosable="True"
+                                 AutomationProperties.Name="Connection test result"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </ContentDialog>
+
+        <!-- v1.8 File > Export Commentable HTML Snapshot…: MainWindow.Snapshot.cs. The passphrase boxes are
+             cleared after every build and never bound. -->
+        <ContentDialog x:Name="SnapshotExportDialog"
+                       Title="Export Commentable HTML Snapshot"
+                       PrimaryButtonText="Export…"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary"
+                       PrimaryButtonClick="SnapshotExportDialog_PrimaryButtonClick"
+                       AutomationProperties.Name="Export Commentable HTML Snapshot">
+            <StackPanel Width="500" Spacing="10">
+                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           Text="One diagram as a single offline HTML file. Reviewers pin comments on it in any current browser and send the comments back as JSON."/>
+                <ComboBox x:Name="SnapshotDiagramCombo"
+                          Header="Diagram"
+                          HorizontalAlignment="Stretch"
+                          SelectionChanged="SnapshotDiagramCombo_SelectionChanged"
+                          AutomationProperties.Name="Diagram"/>
+                <TextBox x:Name="SnapshotTitleBox"
+                         Header="Title"
+                         MaxLength="200"
+                         AutomationProperties.Name="Snapshot title"/>
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="SnapshotThemeCombo"
+                              Header="Theme"
+                              HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Snapshot theme">
+                        <ComboBoxItem Content="Follow viewer's system" Tag="system" AutomationProperties.Name="Follow viewer's system"/>
+                        <ComboBoxItem Content="Light" Tag="light" AutomationProperties.Name="Light"/>
+                        <ComboBoxItem Content="Dark" Tag="dark" AutomationProperties.Name="Dark"/>
+                    </ComboBox>
+                    <CheckBox x:Name="SnapshotIncludeSourceCheckBox"
+                              Grid.Column="1"
+                              VerticalAlignment="Bottom"
+                              Content="Include the diagram source"
+                              AutomationProperties.Name="Include the diagram source"/>
+                </Grid>
+                <TextBox x:Name="SnapshotNoteBox"
+                         Header="Reviewer note (optional)"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         MaxLength="2000"
+                         Height="72"
+                         AutomationProperties.Name="Reviewer note"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="SnapshotSeedButton"
+                            Content="Seed comments…"
+                            ToolTipService.ToolTip="Pre-seed pins from a comments JSON exported earlier"
+                            AutomationProperties.Name="Seed comments from a JSON file"
+                            Click="SnapshotSeedButton_Click"/>
+                    <TextBlock x:Name="SnapshotSeedText"
+                               VerticalAlignment="Center"
+                               Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               MaxWidth="340"
+                               AutomationProperties.Name="Seed comments"/>
+                </StackPanel>
+                <CheckBox x:Name="SnapshotEncryptCheckBox"
+                          Content="Protect with a passphrase"
+                          AutomationProperties.Name="Protect with a passphrase"
+                          Checked="SnapshotEncryptCheckBox_Changed"
+                          Unchecked="SnapshotEncryptCheckBox_Changed"/>
+                <StackPanel x:Name="SnapshotPassphrasePanel" Spacing="8" Visibility="Collapsed">
+                    <PasswordBox x:Name="SnapshotPassphraseBox"
+                                 Header="Passphrase (at least 8 characters)"
+                                 AutomationProperties.Name="Passphrase"
+                                 PasswordChanged="SnapshotPassphrase_PasswordChanged"/>
+                    <PasswordBox x:Name="SnapshotPassphraseConfirmBox"
+                                 Header="Confirm passphrase"
+                                 AutomationProperties.Name="Confirm passphrase"
+                                 PasswordChanged="SnapshotPassphrase_PasswordChanged"/>
+                    <TextBlock x:Name="SnapshotPassphraseHintText"
+                               Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               AutomationProperties.Name="Passphrase strength"
+                               AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                               TextWrapping="Wrap"
+                               Text="There is no way to recover the content without the passphrase. The file is encrypted with AES-GCM; share the passphrase separately."/>
+                </StackPanel>
+                <InfoBar x:Name="SnapshotResultInfoBar"
+                         IsOpen="False"
+                         IsClosable="True"
+                         AutomationProperties.Name="Snapshot export result">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="SnapshotOpenFolderButton"
+                                Content="Open folder"
+                                Visibility="Collapsed"
+                                AutomationProperties.Name="Open the snapshot folder"
+                                Click="SnapshotOpenFolderButton_Click"/>
+                    </InfoBar.ActionButton>
+                </InfoBar>
+            </StackPanel>
         </ContentDialog>
 
         <!-- v1.7 File > Export PR Diff Summary…: Markdown (+ JSON, optional SVGs) of the diagram changes
@@ -1543,6 +1916,26 @@
                         <FontIcon Glyph="&#xE8A5;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v1.8: one diagram as a self-contained, commentable review page (optionally AES-GCM
+                     encrypted): MainWindow.Snapshot.cs -->
+                <MenuFlyoutItem x:Name="ExportCommentableSnapshotMenuItem"
+                                Text="Export Commentable HTML Snapshot…"
+                                AutomationProperties.Name="Export Commentable HTML Snapshot"
+                                Click="ExportCommentableSnapshotMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE90A;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <!-- v1.8 Direct Publish Sync (Ctrl+Shift+U, handled in MainWindow_PreviewKeyDown): MainWindow.Publish.cs -->
+                <MenuFlyoutItem x:Name="PublishSyncMenuItem"
+                                Text="Publish &amp; Sync…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+U"
+                                AutomationProperties.Name="Publish and Sync"
+                                Click="PublishSyncMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE898;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click"/>
             </MenuBarItem>
@@ -1641,6 +2034,47 @@
                                       KeyboardAcceleratorTextOverride="Ctrl+Shift+B"
                                       AutomationProperties.Name="Workspace Explorer"
                                       Click="WorkspaceExplorerMenuItem_Click"/>
+                <!-- v1.8 Tool Drawer tabs (Ctrl+Shift+L / Ctrl+Shift+K, handled in MainWindow_PreviewKeyDown):
+                     MainWindow.ToolDrawer.cs -->
+                <ToggleMenuFlyoutItem x:Name="StyleInspectorMenuItem"
+                                      Text="Visual Style Inspector"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+L"
+                                      AutomationProperties.Name="Visual Style Inspector"
+                                      Click="StyleInspectorMenuItem_Click"/>
+                <ToggleMenuFlyoutItem x:Name="IconPacksMenuItem"
+                                      Text="Icon &amp; Shape Packs"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+K"
+                                      AutomationProperties.Name="Icon and Shape Packs"
+                                      Click="IconPacksMenuItem_Click"/>
+                <!-- v1.8 sub-diagram drill-down trail (Alt+Left / Alt+Right / Alt+Up): MainWindow.SubDiagrams.cs -->
+                <MenuFlyoutSubItem x:Name="SubDiagramMenuSubItem"
+                                   Text="Sub-Diagrams"
+                                   AutomationProperties.Name="Sub-Diagrams">
+                    <MenuFlyoutItem x:Name="DrillBackMenuItem"
+                                    Text="Back"
+                                    KeyboardAcceleratorTextOverride="Alt+Left"
+                                    AutomationProperties.Name="Sub-diagram back"
+                                    Click="DrillBackMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="DrillForwardMenuItem"
+                                    Text="Forward"
+                                    KeyboardAcceleratorTextOverride="Alt+Right"
+                                    AutomationProperties.Name="Sub-diagram forward"
+                                    Click="DrillForwardMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="DrillUpMenuItem"
+                                    Text="Up to Parent"
+                                    KeyboardAcceleratorTextOverride="Alt+Up"
+                                    AutomationProperties.Name="Up to parent diagram"
+                                    Click="DrillUpMenuItem_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <ToggleMenuFlyoutItem x:Name="DrillBadgesMenuItem"
+                                          Text="Show Sub-Diagram Badges"
+                                          AutomationProperties.Name="Show sub-diagram badges"
+                                          Click="DrillBadgesMenuItem_Click"/>
+                    <MenuFlyoutItem x:Name="CloseDrillTabsMenuItem"
+                                    Text="Close Sub-Diagram Tabs Opened by Drill-Down"
+                                    AutomationProperties.Name="Close sub-diagram tabs opened by drill-down"
+                                    Click="CloseDrillTabsMenuItem_Click"/>
+                </MenuFlyoutSubItem>
                 <!-- Which view the sidebar shows; choosing one also opens the sidebar (MainWindow.Workspace.cs) -->
                 <MenuFlyoutSubItem Text="Sidebar View">
                     <RadioMenuFlyoutItem x:Name="FilesMenuItem"
@@ -1820,6 +2254,76 @@
                         <FontIcon Glyph="&#xE8A1;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v1.8: Create & Link (MainWindow.SubDiagrams.cs), Smart Layout presets (MainWindow.StyleInspector.cs),
+                     LAN Co-Edit (Ctrl+Shift+H, handled in MainWindow_PreviewKeyDown; MainWindow.CoEdit.cs) -->
+                <MenuFlyoutItem x:Name="CreateLinkSubDiagramMenuItem"
+                                Text="Create &amp; Link Sub-Diagram…"
+                                AutomationProperties.Name="Create and Link Sub-Diagram"
+                                Click="CreateLinkSubDiagramMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE71B;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSubItem x:Name="LayoutPresetMenuSubItem"
+                                   Text="Smart Layout"
+                                   AutomationProperties.Name="Smart Layout presets">
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_compact"
+                                         Text="Compact"
+                                         Tag="compact"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Compact layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_balanced"
+                                         Text="Balanced"
+                                         Tag="balanced"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Balanced layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_spacious"
+                                         Text="Spacious"
+                                         Tag="spacious"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Spacious layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_swimlane"
+                                         Text="Swimlane"
+                                         Tag="swimlane"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Swimlane layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_elk_hierarchical"
+                                         Text="ELK Hierarchical"
+                                         Tag="elk-hierarchical"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="ELK Hierarchical layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_dagre_tb"
+                                         Text="Dagre TB"
+                                         Tag="dagre-tb"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Dagre TB layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <RadioMenuFlyoutItem x:Name="LayoutPreset_dagre_lr"
+                                         Text="Dagre LR"
+                                         Tag="dagre-lr"
+                                         GroupName="LayoutPresets"
+                                         AutomationProperties.Name="Dagre LR layout"
+                                         Click="LayoutPresetMenuItem_Click"/>
+                    <MenuFlyoutSeparator/>
+                    <MenuFlyoutItem x:Name="LayoutPresetResetMenuItem"
+                                    Text="Remove Layout Settings"
+                                    AutomationProperties.Name="Remove layout settings"
+                                    Click="LayoutPresetResetMenuItem_Click"/>
+                </MenuFlyoutSubItem>
+                <MenuFlyoutItem x:Name="CoEditMenuItem"
+                                Text="LAN Co-Edit…"
+                                KeyboardAcceleratorTextOverride="Ctrl+Shift+H"
+                                AutomationProperties.Name="LAN Co-Edit"
+                                Click="CoEditMenuItem_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE716;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem x:Name="GenerateFromFolderMenuItem" Text="Generate from Folder…" Click="GenerateFromFolder_Click">
                     <MenuFlyoutItem.Icon>
@@ -1953,6 +2457,239 @@
                        Margin="4,0"
                        VerticalAlignment="Center"
                        Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <!-- v1.8 Tool Drawer: Style, Icons & Publish (Ctrl+Shift+L / K / U): MainWindow.ToolDrawer.cs -->
+            <ToggleButton x:Name="ToolDrawerToggleButton"
+                          VerticalAlignment="Center"
+                          Padding="10,4"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          ToolTipService.ToolTip="Style, Icons &amp; Publish (Ctrl+Shift+L)"
+                          AutomationProperties.Name="Style, Icons and Publish"
+                          Click="ToolDrawerToggleButton_Click">
+                <FontIcon Glyph="&#xE790;" FontSize="16"/>
+            </ToggleButton>
+            <!-- v1.8 LAN Co-Edit (Ctrl+Shift+H): Host / Join popover; the badge counts peers. MainWindow.CoEdit.cs -->
+            <Button x:Name="CoEditButton"
+                    VerticalAlignment="Center"
+                    Padding="10,4"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ToolTipService.ToolTip="LAN Co-Edit (Ctrl+Shift+H)"
+                    AutomationProperties.Name="LAN Co-Edit">
+                <Grid>
+                    <FontIcon Glyph="&#xE716;" FontSize="16"/>
+                    <InfoBadge x:Name="CoEditPeerBadge"
+                               Visibility="Collapsed"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Top"
+                               Margin="0,-6,-10,0"
+                               AutomationProperties.Name="Co-edit peers"/>
+                </Grid>
+                <Button.Flyout>
+                    <Flyout x:Name="CoEditFlyout"
+                            Placement="BottomEdgeAlignedRight"
+                            AutomationProperties.Name="LAN Co-Edit"
+                            Opening="CoEditFlyout_Opening">
+                        <StackPanel Width="380" Spacing="8">
+                            <TextBlock Text="LAN Co-Edit" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                            <InfoBar x:Name="CoEditInfoBar"
+                                     IsOpen="False"
+                                     IsClosable="True"
+                                     AutomationProperties.Name="Co-edit message">
+                                <InfoBar.ActionButton>
+                                    <Button x:Name="CoEditRejoinButton"
+                                            Content="Rejoin"
+                                            Visibility="Collapsed"
+                                            AutomationProperties.Name="Rejoin the session"
+                                            Click="CoEditRejoinButton_Click"/>
+                                </InfoBar.ActionButton>
+                            </InfoBar>
+
+                            <!-- Idle: Host / Join -->
+                            <StackPanel x:Name="CoEditIdlePanel" Spacing="8">
+                                <SelectorBar x:Name="CoEditModeSelectorBar"
+                                             AutomationProperties.Name="Host or join"
+                                             SelectionChanged="CoEditModeSelectorBar_SelectionChanged">
+                                    <SelectorBarItem x:Name="CoEditHostModeItem" Text="Host" IsSelected="True" AutomationProperties.Name="Host a session"/>
+                                    <SelectorBarItem x:Name="CoEditJoinModeItem" Text="Join" AutomationProperties.Name="Join a session"/>
+                                </SelectorBar>
+                                <TextBox x:Name="CoEditNameBox"
+                                         Header="Display name"
+                                         MaxLength="40"
+                                         AutomationProperties.Name="Display name"/>
+                                <PasswordBox x:Name="CoEditPinPasswordBox"
+                                             Header="PIN (optional, 4–8 digits)"
+                                             MaxLength="8"
+                                             InputScope="NumericPin"
+                                             AutomationProperties.Name="Session PIN"
+                                             PasswordChanged="CoEditPinPasswordBox_PasswordChanged"/>
+
+                                <StackPanel x:Name="CoEditHostPanel" Spacing="8">
+                                    <TextBlock x:Name="CoEditHostDocText"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap"
+                                               AutomationProperties.Name="Shared document"/>
+                                    <ComboBox x:Name="CoEditBindCombo"
+                                              Header="Network"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="Network"
+                                              SelectionChanged="CoEditBindCombo_SelectionChanged"/>
+                                    <InfoBar x:Name="CoEditLanInfoBar"
+                                             IsOpen="False"
+                                             IsClosable="False"
+                                             Severity="Warning"
+                                             Message="Anyone on your network who knows the room code can join. Add a PIN. Co-edit traffic isn't encrypted; use it on networks you trust."
+                                             AutomationProperties.Name="Network warning"/>
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <NumberBox x:Name="CoEditPortBox"
+                                                   Header="Port"
+                                                   Minimum="0"
+                                                   Maximum="65535"
+                                                   SmallChange="1"
+                                                   SpinButtonPlacementMode="Hidden"
+                                                   ToolTipService.ToolTip="0 picks any free port"
+                                                   AutomationProperties.Name="Port"/>
+                                        <ComboBox x:Name="CoEditDefaultRoleCombo"
+                                                  Grid.Column="1"
+                                                  Header="Guests join as"
+                                                  HorizontalAlignment="Stretch"
+                                                  SelectedIndex="0"
+                                                  AutomationProperties.Name="Guests join as">
+                                            <ComboBoxItem Content="Editor" AutomationProperties.Name="Editor"/>
+                                            <ComboBoxItem Content="Read-only viewer" AutomationProperties.Name="Read-only viewer"/>
+                                        </ComboBox>
+                                    </Grid>
+                                    <Button x:Name="CoEditHostButton"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            HorizontalAlignment="Stretch"
+                                            Content="Start hosting"
+                                            AutomationProperties.Name="Start hosting"
+                                            Click="CoEditHostButton_Click"/>
+                                </StackPanel>
+
+                                <StackPanel x:Name="CoEditJoinPanel" Spacing="8" Visibility="Collapsed">
+                                    <TextBox x:Name="CoEditJoinAddressBox"
+                                             Header="Address"
+                                             MaxLength="200"
+                                             PlaceholderText="192.168.1.20:47810/K7MQ2P or ws://…/coedit/K7MQ2P"
+                                             AutomationProperties.Name="Host address"/>
+                                    <TextBox x:Name="CoEditRoomCodeBox"
+                                             Header="Room code"
+                                             MaxLength="7"
+                                             CharacterCasing="Upper"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             PlaceholderText="Not needed when the address ends with it"
+                                             AutomationProperties.Name="Room code"/>
+                                    <CheckBox x:Name="CoEditJoinViewerCheckBox"
+                                              Content="Join as viewer (read-only)"
+                                              AutomationProperties.Name="Join as viewer"/>
+                                    <Button x:Name="CoEditJoinButton"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            HorizontalAlignment="Stretch"
+                                            Content="Join"
+                                            AutomationProperties.Name="Join the session"
+                                            Click="CoEditJoinButton_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Live: Hosting / Joined -->
+                            <StackPanel x:Name="CoEditLivePanel" Spacing="8" Visibility="Collapsed">
+                                <TextBlock x:Name="CoEditLiveTitleText"
+                                           TextWrapping="Wrap"
+                                           AutomationProperties.Name="Session"/>
+                                <TextBlock x:Name="CoEditRoomCodeText"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="28"
+                                           IsTextSelectionEnabled="True"
+                                           AutomationProperties.Name="Room code"/>
+                                <StackPanel x:Name="CoEditHostingPanel" Spacing="8">
+                                    <TextBlock x:Name="CoEditUrlText"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               FontSize="12"
+                                               IsTextSelectionEnabled="True"
+                                               TextWrapping="Wrap"
+                                               AutomationProperties.Name="Invite address"/>
+                                    <Button x:Name="CoEditCopyUrlButton"
+                                            Content="Copy invite"
+                                            ToolTipService.ToolTip="Copies the address and room code (never the PIN)"
+                                            AutomationProperties.Name="Copy invite"
+                                            Click="CoEditCopyUrlButton_Click"/>
+                                    <ToggleSwitch x:Name="CoEditReadOnlyToggle"
+                                                  Header="Everyone else is read-only"
+                                                  AutomationProperties.Name="Everyone else is read-only"
+                                                  Toggled="CoEditReadOnlyToggle_Toggled"/>
+                                </StackPanel>
+                                <TextBlock Text="People"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                <ListView x:Name="CoEditPeerList"
+                                          MaxHeight="240"
+                                          SelectionMode="None"
+                                          IsItemClickEnabled="True"
+                                          AutomationProperties.Name="People in the session"
+                                          ItemClick="CoEditPeerList_ItemClick">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:CoEditPeerItem">
+                                            <Grid Padding="0,4" ColumnSpacing="8" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Width="30" Height="30" VerticalAlignment="Center">
+                                                    <Ellipse Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="2" Visibility="{x:Bind SelfRingVisibility}"/>
+                                                    <Ellipse Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" StrokeThickness="2" Visibility="{x:Bind OtherRingVisibility}"/>
+                                                    <TextBlock Text="{x:Bind Initials}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{x:Bind RoleText, Mode=OneWay}"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    <TextBlock Text="{x:Bind CursorText, Mode=OneWay}"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Visibility="{x:Bind HostActionsVisibility}">
+                                                    <Button Content="{x:Bind RoleToggleText, Mode=OneWay}"
+                                                            Tag="{x:Bind PeerId}"
+                                                            Padding="8,2"
+                                                            FontSize="12"
+                                                            AutomationProperties.Name="{x:Bind RoleToggleText, Mode=OneWay}"
+                                                            Click="CoEditPeerRoleButton_Click"/>
+                                                    <Button Tag="{x:Bind PeerId}"
+                                                            Padding="6,4"
+                                                            ToolTipService.ToolTip="Remove from the session"
+                                                            AutomationProperties.Name="Remove from the session"
+                                                            Click="CoEditPeerRemoveButton_Click">
+                                                        <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                                <Button x:Name="CoEditStopButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Stop session"
+                                        AutomationProperties.Name="Stop the co-edit session"
+                                        Click="CoEditStopButton_Click"/>
+                                <Button x:Name="CoEditLeaveButton"
+                                        HorizontalAlignment="Stretch"
+                                        Content="Leave session"
+                                        Visibility="Collapsed"
+                                        AutomationProperties.Name="Leave the co-edit session"
+                                        Click="CoEditLeaveButton_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
             <!-- v1.7 AI Copilot (Ctrl+Shift+A, handled in MainWindow_PreviewKeyDown): MainWindow.AiCopilot.cs -->
             <ToggleButton x:Name="AiCopilotToggleButton"
                           VerticalAlignment="Center"
@@ -2841,6 +3578,9 @@
                     <!-- v1.7 AI Copilot (MainWindow.AiCopilot.cs): appended after Split Compare so no Grid.Column index moves -->
                     <ColumnDefinition x:Name="AiCopilotSplitterColumn" Width="Auto"/>
                     <ColumnDefinition x:Name="AiCopilotColumn" Width="0" MinWidth="0"/>
+                    <!-- v1.8 Tool Drawer (Style / Icons / Publish), appended so no Grid.Column index moves -->
+                    <ColumnDefinition x:Name="ToolDrawerSplitterColumn" Width="Auto"/>
+                    <ColumnDefinition x:Name="ToolDrawerColumn" Width="0" MinWidth="0"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Removed old left AI panel; floating prompt is used instead -->
@@ -3103,6 +3843,17 @@
                         Grid.Row="1"
                         ShowLineNumbers="True"/>
 
+                    <!-- v1.8 LAN co-edit presence: thin coloured ticks at peer lines beside the editor scroll bar;
+                         Collapsed outside a session (MainWindow.CoEdit.cs) -->
+                    <Canvas x:Name="CoEditGutter"
+                            Grid.Row="1"
+                            Width="6"
+                            HorizontalAlignment="Right"
+                            Margin="0,0,16,0"
+                            Visibility="Collapsed"
+                            IsHitTestVisible="False"
+                            AutomationProperties.Name="Co-edit peer positions"/>
+
                     <!-- Floating AI Prompt moved to OverlayCanvas at root level -->
                 </Grid>
 
@@ -3193,6 +3944,22 @@
                                             Content="Delete node"
                                             AutomationProperties.Name="Delete this node and its edges"
                                             Click="InspectorDeleteNode_Click"/>
+                                </StackPanel>
+                                <!-- v1.8 (C19): sub-diagram and style actions, separate from the flowchart-only quick actions -->
+                                <StackPanel x:Name="InspectorV180ActionsPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.Name="Sub-diagram and style actions">
+                                    <Button x:Name="InspectorDrillInButton"
+                                            Content="Drill In"
+                                            Visibility="Collapsed"
+                                            AutomationProperties.Name="Open the linked sub-diagram"
+                                            Click="InspectorDrillIn_Click"/>
+                                    <Button x:Name="InspectorCreateLinkButton"
+                                            Content="Create &amp; Link Sub-Diagram…"
+                                            AutomationProperties.Name="Create and link a sub-diagram for this node"
+                                            Click="InspectorCreateLink_Click"/>
+                                    <Button x:Name="InspectorStyleButton"
+                                            Content="Style…"
+                                            AutomationProperties.Name="Style this element in the Visual Style Inspector"
+                                            Click="InspectorStyle_Click"/>
                                 </StackPanel>
                                 <TextBlock x:Name="InspectorErrorText"
                                            Visibility="Collapsed"
@@ -4270,6 +5037,813 @@
                     </Grid>
                 </Border>
 
+                <!-- v1.8 Tool Drawer (MainWindow.ToolDrawer.cs): right-docked after the AI Copilot, 0 px wide and
+                     Collapsed while closed. The Border drag handle sets the drawer width itself (like AiCopilotSplitter) -->
+                <Border x:Name="ToolDrawerSplitter"
+                        Grid.Column="15"
+                        Width="12"
+                        Visibility="Collapsed"
+                        Background="Transparent"
+                        ManipulationMode="TranslateX"
+                        ToolTipService.ToolTip="Drag to resize the Style, Icons and Publish drawer"
+                        AutomationProperties.Name="Resize Style, Icons and Publish drawer"
+                        ManipulationStarted="ToolDrawerSplitter_ManipulationStarted"
+                        ManipulationDelta="ToolDrawerSplitter_ManipulationDelta"
+                        ManipulationCompleted="ToolDrawerSplitter_ManipulationCompleted">
+                    <Border Width="2"
+                            Height="32"
+                            CornerRadius="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
+                </Border>
+
+                <Border x:Name="ToolDrawerPanel"
+                        Grid.Column="16"
+                        Visibility="Collapsed"
+                        Background="{ThemeResource LayerFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1,0,0,0"
+                        CornerRadius="0,4,4,0"
+                        AutomationProperties.Name="Style, Icons and Publish"
+                        KeyDown="ToolDrawerPanel_KeyDown">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Padding="8,6,4,0" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <SelectorBar x:Name="ToolDrawerSelectorBar"
+                                         AutomationProperties.Name="Drawer tabs"
+                                         SelectionChanged="ToolDrawerSelectorBar_SelectionChanged">
+                                <SelectorBarItem Text="Style" Tag="Style" IsSelected="True" AutomationProperties.Name="Style"/>
+                                <SelectorBarItem Text="Icons" Tag="Icons" AutomationProperties.Name="Icons"/>
+                                <SelectorBarItem Text="Publish" Tag="Publish" AutomationProperties.Name="Publish"/>
+                            </SelectorBar>
+                            <Button x:Name="ToolDrawerCloseButton"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="6"
+                                    ToolTipService.ToolTip="Close (Esc)"
+                                    AutomationProperties.Name="Close drawer"
+                                    Click="ToolDrawerCloseButton_Click">
+                                <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+
+                        <!-- Style tab (MainWindow.StyleInspector.cs) -->
+                        <ScrollViewer x:Name="StyleInspectorPanel"
+                                      Grid.Row="1"
+                                      Padding="12,8,12,12"
+                                      AutomationProperties.Name="Visual Style Inspector">
+                            <StackPanel Spacing="8">
+                                <!-- One shared colour flyout for the Fill / Stroke / Text picker buttons -->
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout x:Name="StyleColorFlyout">
+                                        <ColorPicker x:Name="StyleColorPicker"
+                                                     IsAlphaEnabled="False"
+                                                     IsMoreButtonVisible="False"
+                                                     AutomationProperties.Name="Pick a colour"
+                                                     ColorChanged="StyleColorPicker_ColorChanged"/>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                                <TextBlock Text="Style" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <ComboBox x:Name="StyleTargetCombo"
+                                          Header="Target"
+                                          HorizontalAlignment="Stretch"
+                                          PlaceholderText="Click a node or edge in the preview"
+                                          DisplayMemberPath="DisplayText"
+                                          AutomationProperties.Name="Style target"
+                                          SelectionChanged="StyleTargetCombo_SelectionChanged"/>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Applies as" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <RadioButton x:Name="StyleApplyModeNodeRadio"
+                                                 GroupName="StyleApplyMode"
+                                                 Content="This element only"
+                                                 IsChecked="True"
+                                                 AutomationProperties.Name="Apply to this element only"
+                                                 Checked="StyleApplyMode_Checked"/>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <RadioButton x:Name="StyleApplyModeClassRadio"
+                                                     GroupName="StyleApplyMode"
+                                                     Content="Class"
+                                                     MinWidth="0"
+                                                     AutomationProperties.Name="Apply as a class"
+                                                     Checked="StyleApplyMode_Checked"/>
+                                        <ComboBox x:Name="StyleClassCombo"
+                                                  Grid.Column="1"
+                                                  IsEditable="True"
+                                                  HorizontalAlignment="Stretch"
+                                                  PlaceholderText="class name"
+                                                  AutomationProperties.Name="Class name"
+                                                  SelectionChanged="StyleClassCombo_SelectionChanged"
+                                                  TextSubmitted="StyleClassCombo_TextSubmitted"/>
+                                        <Button x:Name="StyleNewClassButton"
+                                                Grid.Column="2"
+                                                ToolTipService.ToolTip="New class"
+                                                AutomationProperties.Name="New class"
+                                                Click="StyleNewClassButton_Click">
+                                            <FontIcon Glyph="&#xE710;" FontSize="12"/>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Fill -->
+                                <Grid ColumnDefinitions="56,Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="Fill" VerticalAlignment="Center"/>
+                                    <Button x:Name="StyleFillPickerButton"
+                                            Grid.Column="1"
+                                            Tag="fill"
+                                            Width="36" Height="30" Padding="3"
+                                            ToolTipService.ToolTip="Pick the fill colour"
+                                            AutomationProperties.Name="Pick the fill colour"
+                                            Click="StyleColorPickerButton_Click">
+                                        <Border x:Name="StyleFillSwatch"
+                                                CornerRadius="2"
+                                                BorderThickness="1"
+                                                Background="Transparent"
+                                                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                                    </Button>
+                                    <TextBox x:Name="StyleFillHexBox"
+                                             Grid.Column="2"
+                                             PlaceholderText="e.g. #1f6feb"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             AutomationProperties.Name="Fill colour"
+                                             GotFocus="StyleColorBox_GotFocus"
+                                             TextChanged="StyleField_TextChanged"/>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <GridView x:Name="StyleSwatchList"
+                                              SelectionMode="None"
+                                              IsItemClickEnabled="True"
+                                              ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                              AutomationProperties.Name="Colour swatches"
+                                              ItemClick="StyleSwatchList_ItemClick">
+                                        <GridView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:StyleSwatchItem">
+                                                <Border Width="18"
+                                                        Height="18"
+                                                        CornerRadius="3"
+                                                        BorderThickness="1"
+                                                        Background="{x:Bind Brush}"
+                                                        BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"
+                                                        ToolTipService.ToolTip="{x:Bind Hex}"
+                                                        AutomationProperties.Name="{x:Bind AccessibleName}"/>
+                                            </DataTemplate>
+                                        </GridView.ItemTemplate>
+                                    </GridView>
+                                    <Button x:Name="StyleNoneSwatchButton"
+                                            Content="none"
+                                            VerticalAlignment="Top"
+                                            Padding="6,2"
+                                            FontSize="12"
+                                            ToolTipService.ToolTip="No colour (transparent)"
+                                            AutomationProperties.Name="No colour"
+                                            Click="StyleNoneSwatchButton_Click"/>
+                                </StackPanel>
+
+                                <!-- Stroke -->
+                                <Grid ColumnDefinitions="56,Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="Stroke" VerticalAlignment="Center"/>
+                                    <Button x:Name="StyleStrokePickerButton"
+                                            Grid.Column="1"
+                                            Tag="stroke"
+                                            Width="36" Height="30" Padding="3"
+                                            ToolTipService.ToolTip="Pick the stroke colour"
+                                            AutomationProperties.Name="Pick the stroke colour"
+                                            Click="StyleColorPickerButton_Click">
+                                        <Border x:Name="StyleStrokeSwatch"
+                                                CornerRadius="2"
+                                                BorderThickness="1"
+                                                Background="Transparent"
+                                                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                                    </Button>
+                                    <TextBox x:Name="StyleStrokeHexBox"
+                                             Grid.Column="2"
+                                             PlaceholderText="e.g. #0b3d91"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             AutomationProperties.Name="Stroke colour"
+                                             GotFocus="StyleColorBox_GotFocus"
+                                             TextChanged="StyleField_TextChanged"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                    <ComboBox x:Name="StyleStrokeWidthCombo"
+                                              Header="Width (px)"
+                                              IsEditable="True"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="Stroke width in pixels"
+                                              SelectionChanged="StyleField_SelectionChanged"
+                                              TextSubmitted="StyleCombo_TextSubmitted">
+                                        <x:String>1</x:String>
+                                        <x:String>2</x:String>
+                                        <x:String>3</x:String>
+                                        <x:String>4</x:String>
+                                        <x:String>6</x:String>
+                                    </ComboBox>
+                                    <ComboBox x:Name="StyleDashCombo"
+                                              Grid.Column="1"
+                                              Header="Dash"
+                                              IsEditable="True"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="Stroke dash pattern"
+                                              SelectionChanged="StyleField_SelectionChanged"
+                                              TextSubmitted="StyleCombo_TextSubmitted">
+                                        <x:String>Solid</x:String>
+                                        <x:String>Dashed (6 4)</x:String>
+                                        <x:String>Dotted (2 3)</x:String>
+                                        <x:String>Long dash (10 6)</x:String>
+                                    </ComboBox>
+                                </Grid>
+
+                                <!-- Text -->
+                                <Grid ColumnDefinitions="56,Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="Text" VerticalAlignment="Center"/>
+                                    <Button x:Name="StyleTextPickerButton"
+                                            Grid.Column="1"
+                                            Tag="text"
+                                            Width="36" Height="30" Padding="3"
+                                            ToolTipService.ToolTip="Pick the text colour"
+                                            AutomationProperties.Name="Pick the text colour"
+                                            Click="StyleColorPickerButton_Click">
+                                        <Border x:Name="StyleTextSwatch"
+                                                CornerRadius="2"
+                                                BorderThickness="1"
+                                                Background="Transparent"
+                                                BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                                    </Button>
+                                    <TextBox x:Name="StyleTextHexBox"
+                                             Grid.Column="2"
+                                             PlaceholderText="e.g. #ffffff or white"
+                                             FontFamily="Cascadia Mono, Consolas"
+                                             AutomationProperties.Name="Text colour"
+                                             GotFocus="StyleColorBox_GotFocus"
+                                             TextChanged="StyleField_TextChanged"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                    <ComboBox x:Name="StyleFontWeightCombo"
+                                              Header="Weight"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="Font weight"
+                                              SelectionChanged="StyleField_SelectionChanged">
+                                        <x:String>(default)</x:String>
+                                        <x:String>normal</x:String>
+                                        <x:String>bold</x:String>
+                                        <x:String>lighter</x:String>
+                                        <x:String>bolder</x:String>
+                                        <x:String>300</x:String>
+                                        <x:String>500</x:String>
+                                        <x:String>600</x:String>
+                                        <x:String>700</x:String>
+                                        <x:String>900</x:String>
+                                    </ComboBox>
+                                    <TextBox x:Name="StyleRadiusBox"
+                                             Grid.Column="1"
+                                             Header="Corners (px)"
+                                             PlaceholderText="0"
+                                             AutomationProperties.Name="Corner radius in pixels"
+                                             TextChanged="StyleField_TextChanged"/>
+                                </Grid>
+
+                                <!-- Icon (%% @icon, from the Icons tab) -->
+                                <Grid ColumnDefinitions="56,*,Auto" ColumnSpacing="6">
+                                    <TextBlock Text="Icon" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="StyleIconText"
+                                               Grid.Column="1"
+                                               Text="(none)"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               FontFamily="Cascadia Mono, Consolas"
+                                               AutomationProperties.Name="Icon"/>
+                                    <Button x:Name="StyleChooseIconButton"
+                                            Grid.Column="2"
+                                            Content="Choose…"
+                                            AutomationProperties.Name="Choose an icon in the Icons tab"
+                                            Click="StyleChooseIconButton_Click"/>
+                                </Grid>
+
+                                <TextBlock x:Name="StyleProvenanceText"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           AutomationProperties.Name="Where the current style comes from"/>
+
+                                <!-- Preview chip: the look of the values, drawn in code from validated colours -->
+                                <Border x:Name="StylePreviewChip"
+                                        HorizontalAlignment="Left"
+                                        MinWidth="120"
+                                        Padding="12,6"
+                                        CornerRadius="4"
+                                        BorderThickness="1"
+                                        Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        AutomationProperties.Name="Style preview">
+                                    <TextBlock x:Name="StylePreviewChipText"
+                                               Text="Preview"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+                                </Border>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button x:Name="StyleResetButton"
+                                            Content="Reset Style"
+                                            AutomationProperties.Name="Reset the element's style"
+                                            Click="StyleResetButton_Click">
+                                        <FlyoutBase.AttachedFlyout>
+                                            <Flyout x:Name="StyleResetConfirmFlyout">
+                                                <StackPanel Spacing="8" MaxWidth="260">
+                                                    <TextBlock Text="Also remove this node from its class assignments?"
+                                                               TextWrapping="Wrap"/>
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Button x:Name="StyleResetWithClassesButton"
+                                                                Content="Remove classes too"
+                                                                AutomationProperties.Name="Reset and remove class assignments"
+                                                                Click="StyleResetWithClassesButton_Click"/>
+                                                        <Button x:Name="StyleResetStyleOnlyButton"
+                                                                Content="Style line only"
+                                                                AutomationProperties.Name="Reset only the style line"
+                                                                Click="StyleResetStyleOnlyButton_Click"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Flyout>
+                                        </FlyoutBase.AttachedFlyout>
+                                    </Button>
+                                    <Button x:Name="StyleApplyButton"
+                                            Grid.Column="2"
+                                            Content="Apply"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            IsEnabled="False"
+                                            AutomationProperties.Name="Apply the style"
+                                            Click="StyleApplyButton_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="StyleDirectivePreviewText"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           AutomationProperties.Name="Directive that Apply writes"/>
+                                <TextBlock x:Name="StyleInspectorErrorText"
+                                           Visibility="Collapsed"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           AutomationProperties.Name="Style error"/>
+                                <TextBlock x:Name="StyleInspectorStatusText"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           AutomationProperties.LiveSetting="Polite"
+                                           AutomationProperties.Name="Style status"/>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Icons tab (MainWindow.IconPacks.cs) -->
+                        <Grid x:Name="IconPacksPanel"
+                              Grid.Row="1"
+                              Padding="12,8,12,12"
+                              Visibility="Collapsed"
+                              AutomationProperties.Name="Icon and Shape Packs">
+                            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
+                                <TextBox x:Name="IconSearchBox"
+                                         PlaceholderText="Search icons and macros…"
+                                         AutomationProperties.Name="Search icons and macros"
+                                         TextChanged="IconSearchBox_TextChanged"
+                                         KeyDown="IconSearchBox_KeyDown"/>
+                                <ScrollViewer Grid.Row="1"
+                                              HorizontalScrollMode="Auto"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollMode="Disabled"
+                                              VerticalScrollBarVisibility="Disabled">
+                                    <SelectorBar x:Name="IconPackFilterBar"
+                                                 AutomationProperties.Name="Icon pack filter"
+                                                 SelectionChanged="IconPackFilterBar_SelectionChanged">
+                                        <SelectorBarItem Text="All" Tag="all" IsSelected="True" AutomationProperties.Name="All packs"/>
+                                        <SelectorBarItem Text="AWS" Tag="aws" AutomationProperties.Name="AWS"/>
+                                        <SelectorBarItem Text="GCP" Tag="gcp" AutomationProperties.Name="Google Cloud"/>
+                                        <SelectorBarItem Text="Azure" Tag="azure" AutomationProperties.Name="Azure"/>
+                                        <SelectorBarItem Text="K8s" Tag="k8s" AutomationProperties.Name="Kubernetes"/>
+                                        <SelectorBarItem Text="System" Tag="system" AutomationProperties.Name="System"/>
+                                        <SelectorBarItem Text="Custom" Tag="custom" AutomationProperties.Name="Custom packs"/>
+                                    </SelectorBar>
+                                </ScrollViewer>
+                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <SelectorBar x:Name="IconPackKindSelector"
+                                                 AutomationProperties.Name="Icons or macros"
+                                                 SelectionChanged="IconPackKindSelector_SelectionChanged">
+                                        <SelectorBarItem Text="Icons" Tag="Icons" IsSelected="True" AutomationProperties.Name="Icons"/>
+                                        <SelectorBarItem Text="Macros" Tag="Macros" AutomationProperties.Name="Macros"/>
+                                    </SelectorBar>
+                                    <TextBlock x:Name="IconResultCountText"
+                                               Grid.Column="1"
+                                               VerticalAlignment="Center"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               AutomationProperties.Name="Number of results"/>
+                                </Grid>
+                                <GridView x:Name="IconGrid"
+                                          Grid.Row="3"
+                                          MinHeight="160"
+                                          SelectionMode="Single"
+                                          BorderThickness="1"
+                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                          CornerRadius="{ThemeResource ControlCornerRadius}"
+                                          AutomationProperties.Name="Icons"
+                                          SelectionChanged="IconGrid_SelectionChanged"
+                                          DoubleTapped="IconGrid_DoubleTapped"
+                                          KeyDown="IconGrid_KeyDown">
+                                    <GridView.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:IconTileItem">
+                                            <Grid Width="64"
+                                                  Height="72"
+                                                  Padding="4"
+                                                  RowDefinitions="*,Auto"
+                                                  AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                  ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                                <Image Source="{x:Bind Thumbnail, Mode=OneWay}"
+                                                       Width="28"
+                                                       Height="28"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"/>
+                                                <FontIcon Glyph="{x:Bind FallbackGlyph}"
+                                                          FontSize="24"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center"
+                                                          Visibility="{x:Bind FallbackVisibility, Mode=OneWay}"/>
+                                                <TextBlock Grid.Row="1"
+                                                           Text="{x:Bind Title}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           TextAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </GridView.ItemTemplate>
+                                </GridView>
+                                <ListView x:Name="IconMacroList"
+                                          Grid.Row="3"
+                                          MinHeight="160"
+                                          Visibility="Collapsed"
+                                          SelectionMode="Single"
+                                          BorderThickness="1"
+                                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                          CornerRadius="{ThemeResource ControlCornerRadius}"
+                                          AutomationProperties.Name="Macros"
+                                          SelectionChanged="IconMacroList_SelectionChanged"
+                                          DoubleTapped="IconMacroList_DoubleTapped">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="viewmodels:IconMacroItem">
+                                            <StackPanel Padding="0,6" Spacing="2" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                <TextBlock Text="{x:Bind Title}"
+                                                           Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{x:Bind Id}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                                <TextBlock Text="{x:Bind Description}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           TextWrapping="Wrap"
+                                                           MaxLines="2"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <TextBlock Text="{x:Bind PlaceholderText}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+
+                                <!-- Insert form: icon modes, or the macro's ${placeholder} fields (built in code) -->
+                                <StackPanel Grid.Row="4" Spacing="8">
+                                    <RadioButtons x:Name="IconInsertModeRadios"
+                                                  Header="Insert as"
+                                                  SelectedIndex="0"
+                                                  AutomationProperties.Name="Insert as"
+                                                  SelectionChanged="IconInsertModeRadios_SelectionChanged">
+                                        <RadioButton x:Name="IconInsertNodeRadio" Content="Node with icon" Tag="NodeWithIcon" AutomationProperties.Name="Node with icon"/>
+                                        <RadioButton x:Name="IconInsertServiceRadio" Content="Architecture service" Tag="ArchitectureService" AutomationProperties.Name="Architecture service"/>
+                                        <RadioButton x:Name="IconInsertOnNodeRadio" Content="Icon on selected node" Tag="IconOnNode" AutomationProperties.Name="Icon on selected node"/>
+                                    </RadioButtons>
+                                    <Grid x:Name="IconLabelIdPanel" ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox x:Name="IconLabelBox"
+                                                 Header="Label"
+                                                 MaxLength="500"
+                                                 AutomationProperties.Name="Node label"
+                                                 KeyDown="IconInsertField_KeyDown"/>
+                                        <TextBox x:Name="IconNodeIdBox"
+                                                 Grid.Column="1"
+                                                 Header="Id"
+                                                 PlaceholderText="automatic"
+                                                 MaxLength="200"
+                                                 FontFamily="Cascadia Mono, Consolas"
+                                                 AutomationProperties.Name="Node id"
+                                                 KeyDown="IconInsertField_KeyDown"/>
+                                    </Grid>
+                                    <StackPanel x:Name="IconMacroFieldsPanel"
+                                                Spacing="6"
+                                                Visibility="Collapsed"
+                                                AutomationProperties.Name="Macro fields"/>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock x:Name="IconStatusText"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.Name="Icon insert status"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <Button x:Name="IconInsertButton"
+                                                Grid.Column="1"
+                                                Content="Insert"
+                                                Style="{ThemeResource AccentButtonStyle}"
+                                                IsEnabled="False"
+                                                AutomationProperties.Name="Insert"
+                                                Click="IconInsertButton_Click"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Custom (local folder) packs -->
+                                <StackPanel Grid.Row="5" Spacing="6">
+                                    <TextBlock Text="Custom packs"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                    <ListView x:Name="LocalIconPackList"
+                                              MaxHeight="140"
+                                              SelectionMode="Single"
+                                              AutomationProperties.Name="Custom icon packs"
+                                              SelectionChanged="LocalIconPackList_SelectionChanged">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:LocalIconPackItem">
+                                                <StackPanel Padding="0,4" Spacing="2"
+                                                            AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                            ToolTipService.ToolTip="{x:Bind SourceFolder}">
+                                                    <TextBlock Text="{x:Bind DisplayName}"
+                                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{x:Bind CountText}"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    <TextBlock Text="{x:Bind WarningText}"
+                                                               Visibility="{x:Bind WarningVisibility}"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="AddLocalIconPackButton"
+                                                AutomationProperties.Name="Add local folder pack"
+                                                Click="AddLocalIconPackButton_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="&#xE710;" FontSize="12"/>
+                                                <TextBlock Text="Add Local Folder Pack…"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="LocalIconPackRescanButton"
+                                                IsEnabled="False"
+                                                ToolTipService.ToolTip="Rescan the selected pack folder"
+                                                AutomationProperties.Name="Rescan selected pack"
+                                                Click="LocalIconPackRescanButton_Click">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                        </Button>
+                                        <Button x:Name="LocalIconPackRemoveButton"
+                                                IsEnabled="False"
+                                                ToolTipService.ToolTip="Remove the selected pack (the folder is not deleted)"
+                                                AutomationProperties.Name="Remove selected pack"
+                                                Click="LocalIconPackRemoveButton_Click">
+                                            <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <Expander x:Name="IconPackWarningsExpander"
+                                              HorizontalAlignment="Stretch"
+                                              HorizontalContentAlignment="Stretch"
+                                              Visibility="Collapsed"
+                                              Header="Files skipped or cleaned"
+                                              AutomationProperties.Name="Icon pack warnings">
+                                        <ListView x:Name="IconPackWarningsList"
+                                                  MaxHeight="160"
+                                                  SelectionMode="None"
+                                                  AutomationProperties.Name="Icon pack warning list"/>
+                                    </Expander>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Publish tab (MainWindow.Publish.cs) -->
+                        <ScrollViewer x:Name="PublishPanel"
+                                      Grid.Row="1"
+                                      Padding="12,8,12,12"
+                                      Visibility="Collapsed"
+                                      AutomationProperties.Name="Publish and Sync">
+                            <StackPanel Spacing="8">
+                                <StackPanel.Resources>
+                                    <!-- Sync badge templates (fixed ThemeResource brushes per state; no converters: CS1503) -->
+                                    <DataTemplate x:Key="PublishUpToDateTemplate" x:DataType="viewmodels:PublishStatusItem">
+                                        <Border Padding="8,4"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                                <TextBlock Text="{x:Bind Label}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                    <DataTemplate x:Key="PublishOutOfSyncTemplate" x:DataType="viewmodels:PublishStatusItem">
+                                        <Border Padding="8,4"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                                <TextBlock Text="{x:Bind Label}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                    <DataTemplate x:Key="PublishNeverPublishedTemplate" x:DataType="viewmodels:PublishStatusItem">
+                                        <Border Padding="8,4"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <TextBlock Text="{x:Bind Label}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                    <DataTemplate x:Key="PublishErrorTemplate" x:DataType="viewmodels:PublishStatusItem">
+                                        <Border Padding="8,4"
+                                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                                Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                ToolTipService.ToolTip="{x:Bind ToolTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                                <TextBlock Text="{x:Bind Label}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                    <converters:PublishStatusTemplateSelector x:Key="PublishStatusTemplateSelector"
+                                                                              UpToDateTemplate="{StaticResource PublishUpToDateTemplate}"
+                                                                              OutOfSyncTemplate="{StaticResource PublishOutOfSyncTemplate}"
+                                                                              NeverPublishedTemplate="{StaticResource PublishNeverPublishedTemplate}"
+                                                                              ErrorTemplate="{StaticResource PublishErrorTemplate}"/>
+                                </StackPanel.Resources>
+
+                                <ComboBox x:Name="PublishDiagramCombo"
+                                          Header="Diagram"
+                                          HorizontalAlignment="Stretch"
+                                          DisplayMemberPath="DisplayText"
+                                          AutomationProperties.Name="Diagram to publish"
+                                          SelectionChanged="PublishDiagramCombo_SelectionChanged"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <ComboBox x:Name="PublishTargetCombo"
+                                              Header="Target"
+                                              HorizontalAlignment="Stretch"
+                                              DisplayMemberPath="DisplayText"
+                                              PlaceholderText="No publish targets yet"
+                                              AutomationProperties.Name="Publish target"
+                                              SelectionChanged="PublishTargetCombo_SelectionChanged"/>
+                                    <Button x:Name="PublishManageButton"
+                                            Grid.Column="1"
+                                            VerticalAlignment="Bottom"
+                                            Content="Manage…"
+                                            AutomationProperties.Name="Manage publish targets"
+                                            Click="PublishManageButton_Click"/>
+                                </Grid>
+                                <ContentControl x:Name="PublishStatusBadge"
+                                                HorizontalAlignment="Left"
+                                                IsTabStop="False"
+                                                ContentTemplateSelector="{StaticResource PublishStatusTemplateSelector}"
+                                                AutomationProperties.Name="Sync status"/>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock x:Name="PublishLastPublishedText"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               AutomationProperties.Name="Last published"/>
+                                    <HyperlinkButton x:Name="PublishRemoteLink"
+                                                     Padding="4,0"
+                                                     Visibility="Collapsed"
+                                                     Content="Open ↗"
+                                                     AutomationProperties.Name="Open the published page"/>
+                                </StackPanel>
+
+                                <Border Padding="8"
+                                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                                        BorderThickness="1"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        Background="{ThemeResource LayerFillColorDefaultBrush}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Dry-Run Preview" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                        <ListView x:Name="PublishDryRunList"
+                                                  MaxHeight="220"
+                                                  SelectionMode="None"
+                                                  AutomationProperties.Name="Planned requests">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="viewmodels:PublishCallItem">
+                                                    <StackPanel Padding="0,4" Spacing="2"
+                                                                AutomationProperties.Name="{x:Bind AccessibleName}"
+                                                                ToolTipService.ToolTip="{x:Bind HeadersText}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <TextBlock Text="{x:Bind NumberText}" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                                            <TextBlock Text="{x:Bind Method}"
+                                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                       FontFamily="Cascadia Mono, Consolas"
+                                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                                                            <TextBlock Text="{x:Bind SizeText}"
+                                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{x:Bind Url}"
+                                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                   FontFamily="Cascadia Mono, Consolas"
+                                                                   TextWrapping="Wrap"
+                                                                   IsTextSelectionEnabled="True"/>
+                                                        <TextBlock Text="{x:Bind Purpose}"
+                                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                        <Expander x:Name="PublishBodyPreviewExpander"
+                                                  HorizontalAlignment="Stretch"
+                                                  HorizontalContentAlignment="Stretch"
+                                                  Header="Body preview"
+                                                  AutomationProperties.Name="Body preview">
+                                            <ScrollViewer MaxHeight="240"
+                                                          HorizontalScrollMode="Auto"
+                                                          HorizontalScrollBarVisibility="Auto">
+                                                <TextBlock x:Name="PublishBodyPreviewText"
+                                                           FontFamily="Cascadia Mono, Consolas"
+                                                           FontSize="11"
+                                                           IsTextSelectionEnabled="True"
+                                                           AutomationProperties.Name="Body preview text"/>
+                                            </ScrollViewer>
+                                        </Expander>
+                                    </StackPanel>
+                                </Border>
+
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                    <Button x:Name="PublishDryRunButton"
+                                            Content="Dry Run"
+                                            ToolTipService.ToolTip="Show the exact requests without touching the network"
+                                            AutomationProperties.Name="Dry run"
+                                            Click="PublishDryRunButton_Click"/>
+                                    <ProgressRing x:Name="PublishProgressRing"
+                                                  Grid.Column="2"
+                                                  Width="20"
+                                                  Height="20"
+                                                  IsActive="False"
+                                                  Visibility="Collapsed"
+                                                  AutomationProperties.Name="Publishing"/>
+                                    <Button x:Name="PublishCancelButton"
+                                            Grid.Column="2"
+                                            Content="Cancel"
+                                            Visibility="Collapsed"
+                                            Margin="28,0,0,0"
+                                            AutomationProperties.Name="Cancel publish"
+                                            Click="PublishCancelButton_Click"/>
+                                    <Button x:Name="PublishNowButton"
+                                            Grid.Column="3"
+                                            Content="Publish Now"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            AutomationProperties.Name="Publish now"
+                                            Click="PublishNowButton_Click">
+                                        <FlyoutBase.AttachedFlyout>
+                                            <Flyout x:Name="PublishConfirmFlyout" Placement="Top">
+                                                <StackPanel Width="280" Spacing="8">
+                                                    <TextBlock x:Name="PublishConfirmText"
+                                                               TextWrapping="Wrap"
+                                                               AutomationProperties.Name="Publish confirmation"/>
+                                                    <Button x:Name="PublishConfirmButton"
+                                                            Content="Publish"
+                                                            Style="{ThemeResource AccentButtonStyle}"
+                                                            AutomationProperties.Name="Confirm publish"
+                                                            Click="PublishConfirmButton_Click"/>
+                                                </StackPanel>
+                                            </Flyout>
+                                        </FlyoutBase.AttachedFlyout>
+                                    </Button>
+                                </Grid>
+                                <TextBlock x:Name="PublishStatusText"
+                                           TextWrapping="Wrap"
+                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           AutomationProperties.Name="Publish status"
+                                           AutomationProperties.LiveSetting="Polite"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
                 <!-- Overlay for floating panels (topmost within editor area) -->
                 <Canvas x:Name="OverlayCanvas"
                         Grid.Column="4"
@@ -4321,6 +5895,26 @@
                                        VerticalAlignment="Center"/>
                         </StackPanel>
                     </HyperlinkButton>
+                    <!-- v1.8: sync state of the active diagram's publish target; collapsed without a target (MainWindow.Publish.cs) -->
+                    <HyperlinkButton x:Name="PublishSyncStatusButton"
+                                     Padding="6,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     ToolTipService.ToolTip="Publish &amp; Sync (Ctrl+Shift+U)"
+                                     AutomationProperties.Name="Publish sync status"
+                                     Click="PublishSyncStatusButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon x:Name="PublishSyncStatusIcon" Glyph="&#xE898;" FontSize="12"/>
+                            <TextBlock x:Name="PublishSyncStatusText" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </HyperlinkButton>
+                    <!-- v1.8: "Hosting K7M-Q2P · 3 peers" / "Joined K7M-Q2P as viewer"; collapsed outside a session (MainWindow.CoEdit.cs) -->
+                    <TextBlock x:Name="CoEditStatusText"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"
+                               AutomationProperties.Name="Co-edit session"
+                               AutomationProperties.LiveSetting="Polite"/>
                     <!-- v1.7: opens the AI Copilot in Fix Error mode for the error above (MainWindow.AiCopilot.cs);
                          only while there is an error and AiCopilot.ShowFixButton is on -->
                     <HyperlinkButton x:Name="StatusFixWithAiButton"

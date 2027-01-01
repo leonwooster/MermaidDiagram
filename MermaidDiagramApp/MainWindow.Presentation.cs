@@ -85,6 +85,8 @@ namespace MermaidDiagramApp
                 }
                 if (!_presentation.Start(deck, startIndex, focusAlreadyActive)) return;
                 ApplyAiCopilotLayout(); // the AI Copilot panel stays hidden while presenting
+                ApplyToolDrawerLayout(); // v1.8: the Tool Drawer hides while presenting
+                SetDrillChromeVisible(false); // v1.8: no breadcrumb bar / drill badges in a presentation
                 _presentationStartedTicks = Environment.TickCount64;
 
                 DiagramInspectorFlyout.Hide();
@@ -126,6 +128,8 @@ namespace MermaidDiagramApp
                 JumpToEditorLine(jumpLine.Value);
             }
             ApplyAiCopilotLayout(); // restores the AI Copilot panel unless Focus Mode still hides it
+            ApplyToolDrawerLayout(); // v1.8: restores the Tool Drawer unless Focus Mode still hides it
+            SetDrillChromeVisible(true);
             _logger.LogInformation("Presentation stopped");
         }
 
