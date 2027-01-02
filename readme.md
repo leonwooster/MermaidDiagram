@@ -14,6 +14,10 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 2.0.2
+
+- **No more blank band above the menu bar** – 2.0.1 showed an empty white strip (about 60 pixels) at the top of the window. Hidden notification bars (Mermaid and app updates, plugin permission requests, draw.io status) still reserved their spacing while closed. Closed notification bars now take no space anywhere in the app (main window, dialogs and panels), and look the same as before when they appear.
+
 ## What's new in 2.0.1
 
 - **Startup crash fix** – 2.0.0 could close immediately on launch (`Microsoft.UI.Xaml.dll`, `0xc000027b` / `0x802b000a`): controls with an initial selection or checked state raised their change handlers while the main window was still being built. Every such handler now waits until the window is ready.

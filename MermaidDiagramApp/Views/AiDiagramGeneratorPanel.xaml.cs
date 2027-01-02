@@ -1,6 +1,7 @@
 using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using MermaidDiagramApp.Helpers;
 using MermaidDiagramApp.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -16,6 +17,9 @@ namespace MermaidDiagramApp.Views
         public AiDiagramGeneratorPanel()
         {
             this.InitializeComponent();
+
+            // v2.0.2: the status bar collapses while closed so it reserves no layout space
+            InfoBarLayoutSync.Attach(StatusInfoBar);
         }
 
         public AiDiagramGeneratorPanel(AiDiagramGeneratorViewModel viewModel) : this()

@@ -2723,7 +2723,9 @@
         <!-- /V190-U1 -->
 
         <!-- Row 0: update notices. Mermaid.js updates (MainWindow.Export.cs) and app releases from
-             GitHub (Help > Check for App Updates…, MainWindow.AppUpdate.cs). Closed bars take no space. -->
+             GitHub (Help > Check for App Updates…, MainWindow.AppUpdate.cs). Closed bars take no space:
+             InfoBarLayoutSync (MainWindow.InfoBarLayout.cs) collapses every InfoBar while IsOpen is false, so the
+             12px top margins only apply to open bars. -->
         <StackPanel Grid.Row="0">
             <InfoBar x:Name="UpdateInfoBar" IsOpen="False" Severity="Informational" Margin="12,12,12,0">
                 <InfoBar.ActionButton>

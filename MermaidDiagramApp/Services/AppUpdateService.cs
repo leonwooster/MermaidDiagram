@@ -84,7 +84,7 @@ public sealed class AppUpdateService
     /// Version reported when the assembly version can't be read. Kept equal to the csproj
     /// &lt;Version&gt; (checked by VersionConsistencyTests).
     /// </summary>
-    public const string FallbackCurrentVersion = "2.0.1";
+    public const string FallbackCurrentVersion = "2.0.2";
 
     /// <summary>Settings keys (Data\settings.json).</summary>
     public const string LastCheckKey = "AppUpdate.LastCheckUtc";
@@ -129,10 +129,10 @@ public sealed class AppUpdateService
         _logger = logger;
     }
 
-    /// <summary>The running app's version ("2.0.1").</summary>
+    /// <summary>The running app's version ("2.0.2").</summary>
     public string CurrentVersion => _currentVersion;
 
-    /// <summary>User-Agent sent to GitHub (required by its API): "MermaidDiagramApp/2.0.1".</summary>
+    /// <summary>User-Agent sent to GitHub (required by its API): "MermaidDiagramApp/2.0.2".</summary>
     public static string GetUserAgent(string currentVersion) =>
         $"MermaidDiagramApp/{(SemVersion.TryParse(currentVersion, out var v) ? v.ToString() : FallbackCurrentVersion)}";
 

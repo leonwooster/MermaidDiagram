@@ -76,7 +76,7 @@
         </StackPanel>
 
         <!-- Status Message -->
-        <InfoBar Grid.Row="4" 
+        <InfoBar x:Name="StatusInfoBar" Grid.Row="4" 
                  IsOpen="{Binding StatusMessage, Converter={StaticResource StringToBoolConverter}}"
                  Message="{Binding StatusMessage}"
                  Severity="Informational" />

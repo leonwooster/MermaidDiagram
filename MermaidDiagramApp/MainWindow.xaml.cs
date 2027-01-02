@@ -136,6 +136,9 @@ namespace MermaidDiagramApp
         {
             this.InitializeComponent();
 
+            // v2.0.2: closed InfoBars collapse so their margins don't leave blank bands (e.g. above the menu bar)
+            InitializeInfoBarLayoutSync();
+
             // Store ViewModel
             ViewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
 
