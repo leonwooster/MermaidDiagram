@@ -148,6 +148,7 @@ namespace MermaidDiagramApp
 
         private void CompareTargetComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingCompareTargets || CompareTargetComboBox.SelectedItem is not CompareTargetItem item) return;
 
             switch (item.Kind)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -46,8 +47,9 @@ namespace MermaidDiagramApp
         {
             InitializeComponent();
             InitializeLogging();
-            Services = ConfigureServices();
             _logger = LoggingService.Instance.GetLogger<App>();
+            HookUnhandledExceptionLogging();
+            Services = ConfigureServices();
         }
 
         /// <summary>
@@ -56,85 +58,149 @@ namespace MermaidDiagramApp
         /// <param name="args">Details about the launch request and process.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
-            _logger.Log(LogLevel.Information, "Application launching");
-            _logger.Log(LogLevel.Information, MermaidDiagramApp.Services.PackageIdentity.DescribeEdition(
-                MermaidDiagramApp.Services.PackageIdentity.Current, MermaidDiagramApp.Services.AppStoragePaths.Current.DataRootKind));
-
-            // CLI headless modes (no window): "--diff-pr …" writes a PR diagram diff / drift report
-            // (App.CliPrDiff.cs; checked first so "--diff-pr … --export" is rejected by its parser),
-            // "--export <file|folder> --format <html|svg|png|pdf>" exports (App.CliExport.cs).
-            // Any other command line is a normal launch.
-            if (TryRunCliPrDiff()) return; if (TryRunCliExport()) return;
-
-            var startupArgs = GetStartupArguments();
-
-            // Single instance: if the app is already running, hand the files to it (new tab in the
-            // existing window) and exit. Plain launches without files keep opening a new window.
-            var singleInstance = new SingleInstanceService(_logger);
-            if (!singleInstance.TryClaimPrimary()
-                && startupArgs.HasFileRequests
-                && !startupArgs.NewWindow
-                && singleInstance.TryForwardToPrimary(startupArgs.RequestedPaths))
+            // Startup failures (e.g. a XamlParseException from MainWindow.InitializeComponent) are
+            // logged in full and flushed before the crash, so Data\Logs\app.log always shows the cause
+            try
             {
-                _logger.Log(LogLevel.Information, "Files forwarded to the running instance; exiting");
-                singleInstance.Dispose();
-                Exit();
-                return;
-            }
+                _logger.Log(LogLevel.Information, "Application launching");
+                _logger.Log(LogLevel.Information, MermaidDiagramApp.Services.PackageIdentity.DescribeEdition(
+                    MermaidDiagramApp.Services.PackageIdentity.Current, MermaidDiagramApp.Services.AppStoragePaths.Current.DataRootKind));
 
-            var viewModel = Services.GetRequiredService<ViewModels.MainWindowViewModel>();
-            _window = new MainWindow(
-                viewModel,
-                Services.GetRequiredService<RenderingOrchestrator>(),
-                Services.GetRequiredService<IContentTypeDetector>(),
-                Services.GetRequiredService<ContentRendererFactory>(),
-                Services.GetRequiredService<DiagramFileService>(),
-                Services.GetRequiredService<RecentFilesService>(),
-                Services.GetRequiredService<MarkdownStyleSettingsService>(),
-                Services.GetRequiredService<MermaidLinter>(),
-                Services.GetRequiredService<ILogger>(),
-                Services.GetRequiredService<IFileOperationsService>(),
-                Services.GetRequiredService<ISearchService>(),
-                Services.GetRequiredService<IMermaidUpdateService>(),
-                Services.GetRequiredService<IExportService>(),
-                Services.GetRequiredService<IZoomPanelService>(),
-                Services.GetRequiredService<IDiagramExportService>(),
-                Services.GetRequiredService<ITabService>(),
-                Services.GetRequiredService<IClipboardService>()
-            );
+                // CLI headless modes (no window): "--diff-pr …" writes a PR diagram diff / drift report
+                // (App.CliPrDiff.cs; checked first so "--diff-pr … --export" is rejected by its parser),
+                // "--export <file|folder> --format <html|svg|png|pdf>" exports (App.CliExport.cs).
+                // Any other command line is a normal launch.
+                if (TryRunCliPrDiff()) return; if (TryRunCliExport()) return;
 
-            // Only the primary instance's window (not --new-window) restores and saves the session,
-            // so a second window never overwrites the user's open tabs
-            ((MainWindow)_window).ConfigureSession(
-                singleInstance.IsPrimary && !startupArgs.NewWindow,
-                startupArgs.FilePaths);
+                var startupArgs = GetStartupArguments();
 
-            _window.Activate();
-            _logger.Log(LogLevel.Information, "Main window activated");
-
-            // Flush and stop the background log writer when the window closes
-            _window.Closed += (s, e) =>
-            {
-                _logger.Log(LogLevel.Information, "Main window closed; shutting down");
-                LoggingService.Instance.Shutdown();
-            };
-
-            var mainWindow = (MainWindow)_window;
-            if (singleInstance.IsPrimary)
-            {
-                singleInstance.FilesReceived += (s, paths) =>
+                // Single instance: if the app is already running, hand the files to it (new tab in the
+                // existing window) and exit. Plain launches without files keep opening a new window.
+                var singleInstance = new SingleInstanceService(_logger);
+                if (!singleInstance.TryClaimPrimary()
+                    && startupArgs.HasFileRequests
+                    && !startupArgs.NewWindow
+                    && singleInstance.TryForwardToPrimary(startupArgs.RequestedPaths))
                 {
-                    var request = CommandLineFileArguments.ParseForwardedPaths(paths, Environment.CurrentDirectory);
-                    mainWindow.DispatcherQueue.TryEnqueue(() => mainWindow.OpenExternalFiles(request, bringToFront: true));
+                    _logger.Log(LogLevel.Information, "Files forwarded to the running instance; exiting");
+                    singleInstance.Dispose();
+                    Exit();
+                    return;
+                }
+
+                var viewModel = Services.GetRequiredService<ViewModels.MainWindowViewModel>();
+                _window = new MainWindow(
+                    viewModel,
+                    Services.GetRequiredService<RenderingOrchestrator>(),
+                    Services.GetRequiredService<IContentTypeDetector>(),
+                    Services.GetRequiredService<ContentRendererFactory>(),
+                    Services.GetRequiredService<DiagramFileService>(),
+                    Services.GetRequiredService<RecentFilesService>(),
+                    Services.GetRequiredService<MarkdownStyleSettingsService>(),
+                    Services.GetRequiredService<MermaidLinter>(),
+                    Services.GetRequiredService<ILogger>(),
+                    Services.GetRequiredService<IFileOperationsService>(),
+                    Services.GetRequiredService<ISearchService>(),
+                    Services.GetRequiredService<IMermaidUpdateService>(),
+                    Services.GetRequiredService<IExportService>(),
+                    Services.GetRequiredService<IZoomPanelService>(),
+                    Services.GetRequiredService<IDiagramExportService>(),
+                    Services.GetRequiredService<ITabService>(),
+                    Services.GetRequiredService<IClipboardService>()
+                );
+
+                // Only the primary instance's window (not --new-window) restores and saves the session,
+                // so a second window never overwrites the user's open tabs
+                ((MainWindow)_window).ConfigureSession(
+                    singleInstance.IsPrimary && !startupArgs.NewWindow,
+                    startupArgs.FilePaths);
+
+                _window.Activate();
+                _logger.Log(LogLevel.Information, "Main window activated");
+
+                // Flush and stop the background log writer when the window closes
+                _window.Closed += (s, e) =>
+                {
+                    _logger.Log(LogLevel.Information, "Main window closed; shutting down");
+                    LoggingService.Instance.Shutdown();
                 };
-                singleInstance.StartListening();
-                _window.Closed += (s, e) => singleInstance.Dispose();
+
+                var mainWindow = (MainWindow)_window;
+                if (singleInstance.IsPrimary)
+                {
+                    singleInstance.FilesReceived += (s, paths) =>
+                    {
+                        var request = CommandLineFileArguments.ParseForwardedPaths(paths, Environment.CurrentDirectory);
+                        mainWindow.DispatcherQueue.TryEnqueue(() => mainWindow.OpenExternalFiles(request, bringToFront: true));
+                    };
+                    singleInstance.StartListening();
+                    _window.Closed += (s, e) => singleInstance.Dispose();
+                }
+
+                if (startupArgs.HasFileRequests)
+                {
+                    _logger.Log(LogLevel.Information, $"Opening {startupArgs.RequestedPaths.Count} file(s) from command line");
+                    mainWindow.OpenExternalFiles(startupArgs, bringToFront: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogFatalException("OnLaunched / MainWindow startup", ex, reportedMessage: null, isTerminating: true);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Logs every unhandled exception with its type, HRESULT, message, inner exceptions and stack
+        /// trace (CrashReportFormatter), flushing app.log synchronously when the process is going down.
+        /// </summary>
+        private void HookUnhandledExceptionLogging()
+        {
+            // UI thread (XAML, event handlers). Not marked handled: WinUI still ends the app as before.
+            this.UnhandledException += (s, e) =>
+                LogFatalException("Application.UnhandledException (UI thread)", e.Exception, e.Message, isTerminating: !e.Handled);
+
+            // Any other thread
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+                LogFatalException("AppDomain.UnhandledException", e.ExceptionObject as Exception,
+                    e.ExceptionObject is Exception ? null : e.ExceptionObject?.ToString(), e.IsTerminating);
+
+            // Faulted fire-and-forget tasks (not fatal in .NET 8): logged, then written to disk
+            TaskScheduler.UnobservedTaskException += (s, e) =>
+                LogFatalException("TaskScheduler.UnobservedTaskException", e.Exception, reportedMessage: null, isTerminating: false);
+        }
+
+        /// <summary>
+        /// Writes a crash report to app.log. When <paramref name="isTerminating"/> the log writer is
+        /// flushed and stopped (Shutdown) so nothing queued is lost; otherwise it is only flushed.
+        /// Never throws: it runs inside crash handlers.
+        /// </summary>
+        private void LogFatalException(string source, Exception? exception, string? reportedMessage, bool isTerminating)
+        {
+            try
+            {
+                _logger.Log(isTerminating ? LogLevel.Critical : LogLevel.Error,
+                    CrashReportFormatter.Format(source, exception, reportedMessage, isTerminating));
+            }
+            catch
+            {
+                // Logging must not replace the original failure
             }
 
-            if (startupArgs.HasFileRequests)
+            try
             {
-                _logger.Log(LogLevel.Information, $"Opening {startupArgs.RequestedPaths.Count} file(s) from command line");
-                mainWindow.OpenExternalFiles(startupArgs, bringToFront: false);
+                if (isTerminating)
+                {
+                    LoggingService.Instance.Shutdown();
+                }
+                else
+                {
+                    LoggingService.Instance.Flush(TimeSpan.FromSeconds(2));
+                }
+            }
+            catch
+            {
+                // Best effort
             }
         }
 

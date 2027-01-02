@@ -135,7 +135,11 @@ namespace MermaidDiagramApp
             }
         }
 
-        private void PrDiffMode_Checked(object sender, RoutedEventArgs e) => UpdatePrDiffModeUi();
+        private void PrDiffMode_Checked(object sender, RoutedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdatePrDiffModeUi();
+        }
 
         private bool IsPrDiffDriftMode => PrDiffDriftRadio.IsChecked == true;
 

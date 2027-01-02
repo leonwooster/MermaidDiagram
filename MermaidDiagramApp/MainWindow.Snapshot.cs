@@ -83,6 +83,7 @@ namespace MermaidDiagramApp
         /// <summary>Switching diagrams follows the derived title unless the user typed their own.</summary>
         private void SnapshotDiagramCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (SnapshotDiagramCombo.SelectedItem is not DiagramChoiceItem choice) return;
             if (string.IsNullOrWhiteSpace(SnapshotTitleBox.Text) || string.Equals(SnapshotTitleBox.Text, _snapshotAutoTitle, StringComparison.Ordinal))
             {
@@ -101,9 +102,17 @@ namespace MermaidDiagramApp
         private string SelectedSnapshotTheme =>
             (SnapshotThemeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? CoEditSettingsService.DefaultSnapshotTheme;
 
-        private void SnapshotEncryptCheckBox_Changed(object sender, RoutedEventArgs e) => UpdateSnapshotEncryptUi();
+        private void SnapshotEncryptCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateSnapshotEncryptUi();
+        }
 
-        private void SnapshotPassphrase_PasswordChanged(object sender, RoutedEventArgs e) => UpdateSnapshotPassphraseHint();
+        private void SnapshotPassphrase_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateSnapshotPassphraseHint();
+        }
 
         private void UpdateSnapshotEncryptUi()
         {

@@ -33,7 +33,7 @@ namespace MermaidDiagramApp.Services
 
         public const string TooLargeMessage = "This draw.io file is damaged or too large";
 
-        public string AppVersion { get; init; } = "2.0.0";
+        public string AppVersion { get; init; } = "2.0.1";
 
         /// <summary>Exports diagram <paramref name="diagramIndex"/> of <paramref name="text"/>.</summary>
         public DrawioExportResult Export(string? text, bool isMarkdown, int diagramIndex, DrawioLayoutHint? layoutHint = null, string? svg = null,

@@ -658,12 +658,14 @@ namespace MermaidDiagramApp
 
         private void CreateSubDiagramField_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingCreateSubDiagram) return;
             UpdateCreateSubDiagramPreview();
         }
 
         private void CreateSubDiagramOption_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingCreateSubDiagram) return;
             UpdateCreateSubDiagramPreview();
         }

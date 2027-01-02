@@ -382,6 +382,7 @@ namespace MermaidDiagramApp
 
         private void ThemePresetListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingThemeStudio) return;
             if (ThemePresetListView.SelectedItem is not ThemePresetItem item || item.Id == _themeStudioSelectedId) return;
 
@@ -506,6 +507,7 @@ namespace MermaidDiagramApp
 
         private void ThemeNameTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingThemeStudio || ThemeStudioDraft.IsBuiltIn) return;
             var name = ThemeNameTextBox.Text?.Trim() ?? string.Empty;
             var error = ThemePresets.ValidateName(name, excludingId: ThemeStudioDraft.Id);
@@ -519,6 +521,7 @@ namespace MermaidDiagramApp
 
         private void ThemeModeRadioButtons_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingThemeStudio) return;
             var mode = ThemeModeRadioButtons.SelectedIndex switch
             {
@@ -541,6 +544,7 @@ namespace MermaidDiagramApp
 
         private void ThemeFontFamilyComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (ThemeFontFamilyComboBox.SelectedItem is string font) SetThemeStudioFont(font);
         }
 
@@ -553,8 +557,11 @@ namespace MermaidDiagramApp
             UpdateThemeStudioDraft(p => p with { FontFamily = sanitized });
         }
 
-        private void ThemeHandDrawnToggle_Toggled(object sender, RoutedEventArgs e) =>
+        private void ThemeHandDrawnToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
             UpdateThemeStudioDraft(p => p with { Look = ThemeHandDrawnToggle.IsOn ? DiagramLook.HandDrawn : DiagramLook.Classic });
+        }
 
         /// <summary>A palette swatch: opens the shared colour flyout for that slot.</summary>
         private void ThemeSwatch_Click(object sender, RoutedEventArgs e)
@@ -579,6 +586,7 @@ namespace MermaidDiagramApp
 
         private void ThemeColorPicker_ColorChanged(ColorPicker sender, ColorChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isSettingThemeColor) return;
             var color = new ThemeColor(args.NewColor.R, args.NewColor.G, args.NewColor.B);
             _isSettingThemeColor = true;
@@ -595,6 +603,7 @@ namespace MermaidDiagramApp
 
         private void ThemeHexTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isSettingThemeColor) return;
             if (!ThemeColor.TryParse(ThemeHexTextBox.Text?.Trim(), out var color)) return;
             _isSettingThemeColor = true;
@@ -829,6 +838,7 @@ namespace MermaidDiagramApp
 
         private void ThemeSampleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (!_isPopulatingThemeStudio) ScheduleThemeStudioPreview();
         }
 

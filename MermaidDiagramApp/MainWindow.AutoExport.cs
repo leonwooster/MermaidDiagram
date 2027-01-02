@@ -118,6 +118,7 @@ namespace MermaidDiagramApp
 
         private void AutoExportFormat_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingAutoExport) return;
             AutoExportPackFolderCheckBox.IsEnabled = SelectedAutoExportFormat == BatchExportFormat.Pack;
         }

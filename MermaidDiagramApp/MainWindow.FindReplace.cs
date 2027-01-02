@@ -262,6 +262,7 @@ namespace MermaidDiagramApp
 
         private void FindTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             // TextChanged is raised asynchronously: skip it if this query was already searched
             // (e.g. pre-filled and then immediately navigated with F3)
             if (string.Equals(FindTextBox.Text, _findSnapshotQuery, StringComparison.Ordinal)) return;

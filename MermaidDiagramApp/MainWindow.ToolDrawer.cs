@@ -193,6 +193,7 @@ namespace MermaidDiagramApp
 
         private void ToolDrawerSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isSelectingToolDrawerTab) return;
             var tab = ParseToolDrawerTab(sender.SelectedItem?.Tag as string);
             if (tab == _toolDrawerTab && IsToolDrawerVisible) return;

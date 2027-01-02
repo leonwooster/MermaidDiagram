@@ -478,7 +478,11 @@ namespace MermaidDiagramApp
             }
         }
 
-        private void WalkthroughExportFormatRadio_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateWalkthroughExportUi();
+        private void WalkthroughExportFormatRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateWalkthroughExportUi();
+        }
 
         private void UpdateWalkthroughExportUi()
         {

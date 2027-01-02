@@ -111,7 +111,7 @@ namespace MermaidDiagramApp.Services
 
         private long _lastRevision;
 
-        /// <summary>The client string sent in <c>join</c>, e.g. <c>MermaidDiagram/2.0.0</c>.</summary>
+        /// <summary>The client string sent in <c>join</c>, e.g. <c>MermaidDiagram/2.0.1</c>.</summary>
         public static string ClientName
         {
             get

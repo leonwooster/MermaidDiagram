@@ -308,6 +308,7 @@ namespace MermaidDiagramApp
 
         private void AiProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating || AiProviderUi.FromTag(PickerItemTag(AiProviderComboBox.SelectedItem)) is not { } kind) return;
             SelectAiProvider(kind);
         }
@@ -351,6 +352,7 @@ namespace MermaidDiagramApp
 
         private void AiModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             if (AiModelComboBox.SelectedItem is string model && AiEndpointValidator.ValidateModel(model) == null)
             {
@@ -394,6 +396,7 @@ namespace MermaidDiagramApp
 
         private void AiModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             var mode = sender.SelectedItem == AiModeExplainItem ? AiCopilotMode.Explain
                 : sender.SelectedItem == AiModeRefactorItem ? AiCopilotMode.Refactor
@@ -1381,12 +1384,14 @@ namespace MermaidDiagramApp
 
         private void AiSettingsProviderRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating || AiProviderUi.FromTag(PickerItemTag(AiSettingsProviderRadio.SelectedItem)) is not { } kind) return;
             SelectAiProvider(kind);
         }
 
         private void AiEndpointTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             ShowAiEndpointValidation(CurrentAiProvider, AiEndpointTextBox.Text);
         }
@@ -1491,18 +1496,21 @@ namespace MermaidDiagramApp
 
         private void AiTimeoutNumberBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating || double.IsNaN(args.NewValue)) return;
             _aiSettings.SaveTimeoutSeconds((int)System.Math.Round(args.NewValue));
         }
 
         private void AiTemperatureSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             _aiSettings.SaveTemperature(e.NewValue);
         }
 
         private void AiShowFixButtonToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             _aiSettings.SaveShowFixButton(AiShowFixButtonToggle.IsOn);
             _aiShowFixButtonCache = AiShowFixButtonToggle.IsOn;

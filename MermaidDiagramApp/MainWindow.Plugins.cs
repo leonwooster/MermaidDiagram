@@ -1911,6 +1911,7 @@ namespace MermaidDiagramApp
 
         private void PluginFilter_Checked(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (sender is not RadioButton { Tag: string filter }) return;
             if (filter == _pluginFilter) return;
             _pluginFilter = filter;
@@ -1920,11 +1921,13 @@ namespace MermaidDiagramApp
 
         private void PluginSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) RefreshPluginList();
         }
 
         private void PluginListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (PluginListView.SelectedItem is PluginListItem item)
             {
                 HidePluginReview(discard: _pluginReviewMode == PluginReviewMode.Consent);
@@ -2077,12 +2080,14 @@ namespace MermaidDiagramApp
 
         private void PluginEnabledToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_suppressPluginToggle || sender is not ToggleSwitch { DataContext: PluginListItem item } toggle) return;
             _ = SetPluginEnabledFromUiAsync(item.Descriptor, toggle.IsOn);
         }
 
         private void PluginDetailsToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_suppressPluginToggle || _selectedPluginDescriptor == null) return;
             _ = SetPluginEnabledFromUiAsync(_selectedPluginDescriptor, PluginDetailsToggle.IsOn);
         }
@@ -2570,6 +2575,7 @@ namespace MermaidDiagramApp
 
         private void PluginDeveloperModeToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_suppressPluginToggle) return;
             var on = PluginDeveloperModeToggle.IsOn;
             _pluginSettings.SaveDeveloperMode(on);

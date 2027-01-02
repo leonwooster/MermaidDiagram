@@ -13,7 +13,7 @@ namespace MermaidDiagramApp.Services
     {
         public string Host { get; set; } = "MermaidDiagram";
 
-        public string AppVersion { get; set; } = "2.0.0";
+        public string AppVersion { get; set; } = "2.0.1";
 
         /// <summary>The draw.io format version written on <c>&lt;mxfile&gt;</c>.</summary>
         public string DrawioVersion { get; set; } = "24.7.0";

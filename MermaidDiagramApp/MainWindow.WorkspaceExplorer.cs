@@ -279,6 +279,7 @@ namespace MermaidDiagramApp
 
         private void WorkspaceExplorerFilterBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_explorerFilterTimer == null) return;
             _explorerFilterTimer.Stop();
             _explorerFilterTimer.Start();

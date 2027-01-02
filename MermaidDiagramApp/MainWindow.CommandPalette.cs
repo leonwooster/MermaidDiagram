@@ -275,7 +275,11 @@ namespace MermaidDiagramApp
             }
         }
 
-        private void CommandPaletteTextBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateCommandPaletteResults();
+        private void CommandPaletteTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateCommandPaletteResults();
+        }
 
         /// <summary>Ranks the commands for the current query and selects the first available one.</summary>
         private void UpdateCommandPaletteResults()
@@ -316,7 +320,11 @@ namespace MermaidDiagramApp
             CommandPaletteStatusText.Text = $"{_commandPaletteItems.Count} command(s) — Enter to run, Esc to close";
         }
 
-        private void CommandPaletteListView_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateCommandPaletteStatus();
+        private void CommandPaletteListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateCommandPaletteStatus();
+        }
 
         private void CommandPaletteTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {

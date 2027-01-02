@@ -106,6 +106,7 @@ namespace MermaidDiagramApp
 
         private void BatchExportSourceBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             // The output folder follows the source ("<folder>\export") until the user picks one
             if (_isBatchOutputAuto)
             {
@@ -117,11 +118,16 @@ namespace MermaidDiagramApp
 
         private void BatchExportOutputBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (!_isSettingBatchOutput) _isBatchOutputAuto = false;
             UpdateBatchExportUi();
         }
 
-        private void BatchExportFormatRadio_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateBatchExportUi();
+        private void BatchExportFormatRadio_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateBatchExportUi();
+        }
 
         private async void BatchExportBrowseSource_Click(object sender, RoutedEventArgs e)
         {

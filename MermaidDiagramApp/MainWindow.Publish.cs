@@ -202,6 +202,7 @@ namespace MermaidDiagramApp
 
         private void PublishDiagramCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingPublish) return;
             ClearPublishDryRun();
             RefreshPublishStatus();
@@ -209,6 +210,7 @@ namespace MermaidDiagramApp
 
         private void PublishTargetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingPublish) return;
             if (PublishTargetCombo.SelectedItem is PublishProfileItem item) PublishSettings.SaveLastProfileId(item.Id);
             ClearPublishDryRun();
@@ -586,6 +588,7 @@ namespace MermaidDiagramApp
 
         private void PublishProfileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingPublish) return;
             if (PublishProfileList.SelectedItem is PublishProfileItem item) LoadPublishProfileIntoForm(item.Profile);
         }
@@ -644,6 +647,7 @@ namespace MermaidDiagramApp
 
         private void PublishProviderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingPublish) return;
             UpdatePublishProviderFields();
         }

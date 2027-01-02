@@ -166,7 +166,11 @@ namespace MermaidDiagramApp
             }
         }
 
-        private void SnippetSearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshSnippetList(selectFirst: true);
+        private void SnippetSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            RefreshSnippetList(selectFirst: true);
+        }
 
         private void SnippetSearchBox_KeyDown(object sender, KeyRoutedEventArgs e)
         {
@@ -196,11 +200,16 @@ namespace MermaidDiagramApp
 
         private void SnippetCategoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isUpdatingSnippetCategories) return;
             RefreshSnippetList(selectFirst: true);
         }
 
-        private void SnippetListView_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSnippetPreview();
+        private void SnippetListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateSnippetPreview();
+        }
 
         private void SnippetListView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {

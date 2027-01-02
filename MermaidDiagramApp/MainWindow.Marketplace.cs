@@ -68,6 +68,7 @@ namespace MermaidDiagramApp
 
         private void PluginManagerTabSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_suppressPluginManagerTabChange) return;
             var tab = ReferenceEquals(sender.SelectedItem, PluginManagerMarketplaceTab) ? PluginManagerTab.Marketplace : PluginManagerTab.Installed;
             ShowPluginManagerPane(tab);
@@ -154,11 +155,13 @@ namespace MermaidDiagramApp
 
         private void MarketplaceSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) RefreshMarketplaceList(_selectedMarketplaceListing?.Entry.Id);
         }
 
         private void MarketplaceCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (!_marketplaceLoaded) return;
             RefreshMarketplaceList(_selectedMarketplaceListing?.Entry.Id);
         }
@@ -186,6 +189,7 @@ namespace MermaidDiagramApp
 
         private void MarketplaceListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (MarketplaceListView.SelectedItem is MarketplaceListItem item) ShowMarketplaceDetails(item.Listing);
         }
 

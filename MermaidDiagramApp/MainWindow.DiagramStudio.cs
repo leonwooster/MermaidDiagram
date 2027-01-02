@@ -195,6 +195,7 @@ namespace MermaidDiagramApp
 
         private void StudioSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (sender.SelectedItem?.Tag is not string tab) return;
             _studioTab = tab;
             if (_isPopulatingStudio) return;
@@ -207,6 +208,7 @@ namespace MermaidDiagramApp
 
         private void StudioCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio) return;
             _studioKind = (StudioCategoryList.SelectedItem as StudioCategoryItem)?.Kind;
             RefreshStudioTemplates();
@@ -219,6 +221,7 @@ namespace MermaidDiagramApp
 
         private void StudioSearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio) return;
             RefreshStudioTemplates();
             RefreshStudioIcons();
@@ -228,6 +231,7 @@ namespace MermaidDiagramApp
 
         private void StudioTemplateList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio || StudioTemplateList.SelectedItem is not StudioTemplateItem item) return;
             if (_studioTab == StudioSettingsService.SnippetsTab) return;
             SetStudioCode(item.Code, isSnippet: false);
@@ -235,6 +239,7 @@ namespace MermaidDiagramApp
 
         private void StudioIconCategoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio) return;
             RefreshStudioIcons();
         }
@@ -272,6 +277,7 @@ namespace MermaidDiagramApp
 
         private void StudioCodeTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio) return;
             UpdateStudioInsertMode();
             ScheduleStudioPreview();
@@ -328,6 +334,7 @@ namespace MermaidDiagramApp
 
         private void StudioSnippetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStudio) return;
             BuildStudioSnippetForm();
             UpdateStudioSnippetOutput();

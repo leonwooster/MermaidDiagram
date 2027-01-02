@@ -373,6 +373,7 @@ namespace MermaidDiagramApp
 
         private void GenerateSourceKind_Checked(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingGenerator) return;
             ApplyGenerateSourceKindUi();
             OnGenerateOptionsChanged();

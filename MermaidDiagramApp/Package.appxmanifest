@@ -12,7 +12,7 @@
   <Identity
     Name="7b97c586-59ba-4e5a-81e5-2650612782d6"
     Publisher="CN=leonw"
-    Version="2.0.0.0" />
+    Version="2.0.1.0" />
 
   <Properties>
     <DisplayName>Mermaid Diagram</DisplayName>

@@ -401,6 +401,7 @@ namespace MermaidDiagramApp
 
         private async void DiagramHistorySide_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingDiagramHistory || !_isDiagramHistoryOpen) return;
             try
             {
@@ -419,6 +420,7 @@ namespace MermaidDiagramApp
 
         private async void DiagramHistoryDiagram_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingDiagramHistory || !_isDiagramHistoryOpen) return;
             try
             {

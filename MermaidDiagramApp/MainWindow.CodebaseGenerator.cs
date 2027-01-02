@@ -118,11 +118,23 @@ namespace MermaidDiagramApp
             SourceKind = IsGenerateFileSource ? GeneratorSettingsService.SourceKindFile : GeneratorSettingsService.SourceKindFolder
         };
 
-        private void GenerateOption_Changed(object sender, TextChangedEventArgs e) => OnGenerateOptionsChanged();
+        private void GenerateOption_Changed(object sender, TextChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            OnGenerateOptionsChanged();
+        }
 
-        private void GenerateMode_SelectionChanged(object sender, SelectionChangedEventArgs e) => OnGenerateOptionsChanged();
+        private void GenerateMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            OnGenerateOptionsChanged();
+        }
 
-        private void GenerateNumber_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) => OnGenerateOptionsChanged();
+        private void GenerateNumber_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+        {
+            if (!_isWindowInitialized) return;
+            OnGenerateOptionsChanged();
+        }
 
         private void GenerateRespectGitIgnore_Click(object sender, RoutedEventArgs e) => OnGenerateOptionsChanged();
 

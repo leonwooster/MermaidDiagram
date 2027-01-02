@@ -179,6 +179,7 @@ namespace MermaidDiagramApp
 
         private void IconSearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingIcons || _iconSearchTimer == null) return;
             _iconSearchTimer.Stop();
             _iconSearchTimer.Start();
@@ -221,6 +222,7 @@ namespace MermaidDiagramApp
 
         private void IconPackFilterBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingIcons) return;
             _iconFilter = sender.SelectedItem?.Tag as string ?? IconPackCatalogService.AllFilter;
             IconPackSettings.SaveLastFilter(_iconFilter);
@@ -229,6 +231,7 @@ namespace MermaidDiagramApp
 
         private void IconPackKindSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingIcons) return;
             _iconShowMacros = string.Equals(sender.SelectedItem?.Tag as string, "Macros", StringComparison.Ordinal);
             if (_iconShowMacros && _iconPickCallback != null) EndIconPick(cancelled: true);
@@ -321,6 +324,7 @@ namespace MermaidDiagramApp
 
         private void IconGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (IconGrid.SelectedItem is IconTileItem tile)
             {
                 IconLabelBox.Text = tile.Title;
@@ -345,6 +349,7 @@ namespace MermaidDiagramApp
 
         private void IconMacroList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             RebuildIconMacroFields();
             UpdateIconInsertAvailability();
         }
@@ -365,6 +370,7 @@ namespace MermaidDiagramApp
 
         private void IconInsertModeRadios_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingIcons) return;
             IconPackSettings.SaveLastInsertMode(SelectedIconInsertMode());
             UpdateIconInsertAvailability();
@@ -702,7 +708,11 @@ namespace MermaidDiagramApp
             UpdateLocalPackButtons();
         }
 
-        private void LocalIconPackList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateLocalPackButtons();
+        private void LocalIconPackList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateLocalPackButtons();
+        }
 
         private void UpdateLocalPackButtons()
         {

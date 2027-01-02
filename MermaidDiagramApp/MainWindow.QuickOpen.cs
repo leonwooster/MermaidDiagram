@@ -167,6 +167,7 @@ namespace MermaidDiagramApp
 
         private void QuickOpenTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             // v1.9: ">" typed first switches to the Command Palette with the rest of the text (MainWindow.CommandPalette.cs)
             var text = QuickOpenTextBox.Text ?? string.Empty;
             if (text.StartsWith(">", StringComparison.Ordinal) && QuickOpenCard.Visibility == Visibility.Visible)
@@ -303,6 +304,7 @@ namespace MermaidDiagramApp
 
         private void WorkspaceSearchTextBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_workspaceSearchTimer == null) return;
             _workspaceSearchTimer.Stop();
             _workspaceSearchTimer.Start();

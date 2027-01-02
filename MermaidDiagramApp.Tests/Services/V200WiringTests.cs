@@ -894,25 +894,27 @@ public class V200WiringTests
         Assert.DoesNotContain("eval(", code);
     }
 
-    // ---------- V1: version 2.0.0 everywhere ----------
+    // ---------- V1: version 2.0.1 everywhere (v2.0.1 startup-crash patch; the 2.0.0 history stays documented) ----------
 
     [Fact]
-    public void V1_VersionIs200_Everywhere()
+    public void V1_VersionIs201_Everywhere()
     {
         var project = File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj"));
-        Assert.Contains("<Version>2.0.0</Version>", project);
-        Assert.Contains("<AssemblyVersion>2.0.0.0</AssemblyVersion>", project);
-        Assert.Contains("<FileVersion>2.0.0.0</FileVersion>", project);
-        Assert.Matches(new Regex(@"<Identity\b[^>]*Version=""2\.0\.0\.0"""), File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
-        Assert.Contains("#define MyAppVersion \"2.0.0\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
-        Assert.Equal("2.0.0", AppUpdateService.FallbackCurrentVersion);
-        Assert.Contains("private const string DefaultAppVersion = \"2.0.0\";", Service("CommentableHtmlSnapshotService.cs"));
-        Assert.Contains("MermaidDiagram/2.0.0", Service("LanCoEditClientService.cs"));
-        Assert.Contains("AppVersion { get; set; } = \"2.0.0\";", Service("DrawioXmlWriter.cs"));
-        Assert.Contains("AppVersion { get; init; } = \"2.0.0\";", Service("DrawioInteropService.cs"));
-        Assert.Contains("AppVersion { get; set; } = \"2.0.0\";", Source(Path.Combine("Models", "DrawioModels.cs")));
+        Assert.Contains("<Version>2.0.1</Version>", project);
+        Assert.Contains("<AssemblyVersion>2.0.1.0</AssemblyVersion>", project);
+        Assert.Contains("<FileVersion>2.0.1.0</FileVersion>", project);
+        Assert.Matches(new Regex(@"<Identity\b[^>]*Version=""2\.0\.1\.0"""), File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
+        Assert.Contains("#define MyAppVersion \"2.0.1\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
+        Assert.Equal("2.0.1", AppUpdateService.FallbackCurrentVersion);
+        Assert.Contains("private const string DefaultAppVersion = \"2.0.1\";", Service("CommentableHtmlSnapshotService.cs"));
+        Assert.Contains("MermaidDiagram/2.0.1", Service("LanCoEditClientService.cs"));
+        Assert.Contains("AppVersion { get; set; } = \"2.0.1\";", Service("DrawioXmlWriter.cs"));
+        Assert.Contains("AppVersion { get; init; } = \"2.0.1\";", Service("DrawioInteropService.cs"));
+        Assert.Contains("AppVersion { get; set; } = \"2.0.1\";", Source(Path.Combine("Models", "DrawioModels.cs")));
 
-        Assert.Contains("What's new in 2.0.0", File.ReadAllText(FindRepoFile(string.Empty, "readme.md")));
+        var readme = File.ReadAllText(FindRepoFile(string.Empty, "readme.md"));
+        Assert.Contains("What's new in 2.0.1", readme);
+        Assert.Contains("What's new in 2.0.0", readme);
         var guide = File.ReadAllText(FindRepoFile("docs", "USER_GUIDE.md"));
         foreach (var literal in new[] { "## 20. New in Version 2.0.0", "`Alt+F5`", "marketplace-cache.json", "plantuml-interop", "cloud-icons", "LM Studio" })
         {

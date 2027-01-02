@@ -330,9 +330,17 @@ namespace MermaidDiagramApp
             return new MermaidStyle(fill, stroke, width, dash, textColor, weight, radius, icon);
         }
 
-        private void StyleField_TextChanged(object sender, TextChangedEventArgs e) => MarkStyleFieldDirty(sender);
+        private void StyleField_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            MarkStyleFieldDirty(sender);
+        }
 
-        private void StyleField_SelectionChanged(object sender, SelectionChangedEventArgs e) => MarkStyleFieldDirty(sender);
+        private void StyleField_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            MarkStyleFieldDirty(sender);
+        }
 
         private void StyleCombo_TextSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
         {
@@ -361,6 +369,7 @@ namespace MermaidDiagramApp
 
         private void StyleTargetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStyle) return;
             if (StyleTargetCombo.SelectedItem is not StyleTargetItem item) return;
             _styleTarget = item.Target;
@@ -370,12 +379,14 @@ namespace MermaidDiagramApp
 
         private void StyleApplyMode_Checked(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStyle) return;
             UpdateStyleFieldState();
         }
 
         private void StyleClassCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingStyle) return;
             if (StyleClassCombo.SelectedItem != null) StyleApplyModeClassRadio.IsChecked = true;
             UpdateStyleFieldState();
@@ -428,6 +439,7 @@ namespace MermaidDiagramApp
 
         private void StyleColorPicker_ColorChanged(ColorPicker sender, ColorChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isSettingStylePickerColor || _isPopulatingStyle) return;
             var c = args.NewColor;
             GetStyleColorBox(_styleColorField).Text = string.Create(CultureInfo.InvariantCulture, $"#{c.R:x2}{c.G:x2}{c.B:x2}");

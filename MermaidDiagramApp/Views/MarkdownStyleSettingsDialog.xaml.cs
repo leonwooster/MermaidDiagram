@@ -164,21 +164,29 @@ public sealed partial class MarkdownStyleSettingsDialog : ContentDialog
 
     private void FontSizeSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        // Value="…" in XAML raises this inside InitializeComponent(), before later controls exist
+        if (_isInitializing) return;
         UpdatePreview();
     }
 
     private void LineHeightSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        // Value="…" in XAML raises this inside InitializeComponent(), before later controls exist
+        if (_isInitializing) return;
         UpdatePreview();
     }
 
     private void MaxWidthSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        // Value="…" in XAML raises this inside InitializeComponent(), before later controls exist
+        if (_isInitializing) return;
         UpdatePreview();
     }
 
     private void CodeFontSizeSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        // Value="…" in XAML raises this inside InitializeComponent(), before later controls exist
+        if (_isInitializing) return;
         UpdatePreview();
     }
 

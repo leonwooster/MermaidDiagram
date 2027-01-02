@@ -308,6 +308,7 @@ namespace MermaidDiagramApp
 
         private void InspectorField_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isPopulatingInspector) return;
             InspectorApplyButton.IsEnabled = HasInspectorChanges();
             InspectorErrorText.Visibility = Visibility.Collapsed;

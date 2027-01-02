@@ -175,6 +175,7 @@ namespace MermaidDiagramApp
 
         private void DiagramIndexFilterBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_diagramIndexFilterTimer == null) return;
             _diagramIndexFilterTimer.Stop();
             _diagramIndexFilterTimer.Start();
@@ -188,6 +189,7 @@ namespace MermaidDiagramApp
 
         private void DiagramIndexTypeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (!_isPopulatingDiagramTypes) ApplyDiagramIndexFilter();
         }
 

@@ -208,7 +208,11 @@ namespace MermaidDiagramApp
 
         private bool IsCoEditJoinModeSelected => CoEditModeSelectorBar.SelectedItem == CoEditJoinModeItem;
 
-        private void CoEditModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => UpdateCoEditModePanels();
+        private void CoEditModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateCoEditModePanels();
+        }
 
         private void UpdateCoEditModePanels()
         {
@@ -218,9 +222,17 @@ namespace MermaidDiagramApp
             UpdateCoEditLanWarning();
         }
 
-        private void CoEditBindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateCoEditLanWarning();
+        private void CoEditBindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateCoEditLanWarning();
+        }
 
-        private void CoEditPinPasswordBox_PasswordChanged(object sender, RoutedEventArgs e) => UpdateCoEditLanWarning();
+        private void CoEditPinPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_isWindowInitialized) return;
+            UpdateCoEditLanWarning();
+        }
 
         /// <summary>LAN without a PIN: anyone on the network who learns the room code can join.</summary>
         private void UpdateCoEditLanWarning()
@@ -464,6 +476,7 @@ namespace MermaidDiagramApp
 
         private void CoEditReadOnlyToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_coEditReadOnlyToggleUpdating) return;
             try
             {

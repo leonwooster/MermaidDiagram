@@ -94,6 +94,15 @@ namespace MermaidDiagramApp
         private bool _isWindowLoaded;
 
         /// <summary>
+        /// Set as the last statement of the constructor. XAML initial state (SelectedIndex, IsChecked,
+        /// IsSelected, IsOn, Value, Text) raises SelectionChanged / Checked / Toggled / ValueChanged /
+        /// TextChanged synchronously inside InitializeComponent(), before later named controls and the
+        /// constructor body exist; every such handler wired in MainWindow.xaml returns early until this
+        /// is true (v2.0.1 startup crash fix, E_XAMLPARSEFAILED 0x802B000A). Pinned by XamlStartupSafetyTests.
+        /// </summary>
+        private bool _isWindowInitialized;
+
+        /// <summary>
         /// Set once the window has closed; late callbacks (file watcher, timers) check it.
         /// </summary>
         private bool _isClosed;
@@ -234,6 +243,9 @@ namespace MermaidDiagramApp
                 _tabService.SetActiveTab(untitledTab.Id);
                 SyncTabBarFromService();
             }
+
+            // Last: XAML state-change handlers may run from here on (see _isWindowInitialized)
+            _isWindowInitialized = true;
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)

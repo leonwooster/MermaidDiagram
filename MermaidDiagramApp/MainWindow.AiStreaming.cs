@@ -89,6 +89,7 @@ namespace MermaidDiagramApp
 
         private void AiStreamToggle_Toggled(object sender, RoutedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             _aiSettings.SaveStreamResponses(AiStreamToggle.IsOn);
         }
@@ -102,6 +103,7 @@ namespace MermaidDiagramApp
 
         private void AiRefactorPresetComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             _aiSettings.SaveRefactorPreset(SelectedAiRefactorPreset);
         }
@@ -246,6 +248,7 @@ namespace MermaidDiagramApp
 
         private void AiDiffViewSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
         {
+            if (!_isWindowInitialized) return;
             if (_isAiUiUpdating) return;
             var view = sender.SelectedItem == AiDiffSideBySideItem ? AiCopilotSettingsService.DiffViewSideBySide : AiCopilotSettingsService.DiffViewUnified;
             _aiSettings.SaveDiffView(view);

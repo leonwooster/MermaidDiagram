@@ -14,6 +14,11 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 2.0.1
+
+- **Startup crash fix** – 2.0.0 could close immediately on launch (`Microsoft.UI.Xaml.dll`, `0xc000027b` / `0x802b000a`): controls with an initial selection or checked state raised their change handlers while the main window was still being built. Every such handler now waits until the window is ready.
+- **Better crash logs** – unhandled exceptions (UI thread, background threads and unobserved tasks) and startup failures are written to `Data\Logs\app.log` with the exception type, HRESULT, message, inner exceptions and stack trace, and the log is flushed before the app exits.
+
 ## What's new in 2.0.0
 
 - **AI Diagram Copilot v2** – answers now **stream live** into the Copilot panel (turn it off with **Stream responses** in the Copilot settings), and **Cancel** / `Esc` stops a stream within one chunk. Two new providers need no API key: **LM Studio (local)** (its local server, `http://localhost:1234/v1`) and **Offline (built-in rules)**, which uses deterministic rules inside the app so no data leaves this PC. Review proposals **unified** or **side by side**, accept or reject **individual hunks**, and use the new **Clean up layout** refactor preset. Every AI action is also in **Tools > AI Actions** and the Command Palette.
