@@ -1,0 +1,72 @@
+# MermaidDiagram: validate, lint, link-check, diff and export the diagrams in docs/ on every push and pull request.
+# Copy to .github/workflows/mermaid-diagrams.yml. The CLI never connects to the network; it only reads your files.
+name: Mermaid diagrams
+
+on: [pull_request, push]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  diagrams:
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history so `diff git:<base>` can read the base version
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props') }}
+
+      # Option A (this repository): build the CLI from source.
+      - name: Build mermaid-diagram-cli
+        run: |
+          dotnet build MermaidDiagramCli/MermaidDiagramCli.csproj -c Release -p:Platform=AnyCPU
+          dll="$PWD/$(find MermaidDiagramCli/bin -name mermaid-diagram-cli.dll -path '*Release*' | head -n 1)"
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec dotnet "%s" "$@"\n' "$dll" > "$HOME/.local/bin/mermaid-diagram-cli"
+          chmod +x "$HOME/.local/bin/mermaid-diagram-cli"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # Option B (other repositories): install the .NET tool from a package you downloaded or published yourself:
+      #   dotnet tool install --global MermaidDiagram.Cli --add-source ./artifacts/cli
+
+      - name: Validate
+        run: mermaid-diagram-cli validate docs
+
+      - name: Lint (SARIF)
+        continue-on-error: true
+        run: mermaid-diagram-cli lint docs --format sarif --output mermaid-lint.sarif --fail-on error
+
+      - name: Upload lint results to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: mermaid-lint.sarif
+          category: mermaid-diagram-lint
+
+      - name: Check cross-document links
+        run: mermaid-diagram-cli workspace-check docs
+
+      - name: Diagram diff for the pull request
+        if: github.event_name == 'pull_request'
+        run: |
+          mermaid-diagram-cli diff git:${{ github.event.pull_request.base.sha }} --file docs/architecture.md docs/architecture.md --format md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export HTML site and index
+        run: mermaid-diagram-cli batch-export docs --formats html,md --output site
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mermaid-site
+          path: site

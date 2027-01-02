@@ -894,24 +894,11 @@ public class V200WiringTests
         Assert.DoesNotContain("eval(", code);
     }
 
-    // ---------- V1: version 2.0.2 everywhere (v2.0.2 closed-InfoBar layout patch; the 2.0.0/2.0.1 history stays documented) ----------
+    // ---------- V1: v2.0.x release history (history-only since v2.1.0; V210WiringTests.V1 / VersionConsistencyTests pin the current version) ----------
 
     [Fact]
-    public void V1_VersionIs202_Everywhere()
+    public void V1_V200History_StaysDocumented()
     {
-        var project = File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj"));
-        Assert.Contains("<Version>2.0.2</Version>", project);
-        Assert.Contains("<AssemblyVersion>2.0.2.0</AssemblyVersion>", project);
-        Assert.Contains("<FileVersion>2.0.2.0</FileVersion>", project);
-        Assert.Matches(new Regex(@"<Identity\b[^>]*Version=""2\.0\.2\.0"""), File.ReadAllText(FindRepoFile("MermaidDiagramApp", "Package.appxmanifest")));
-        Assert.Contains("#define MyAppVersion \"2.0.2\"", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
-        Assert.Equal("2.0.2", AppUpdateService.FallbackCurrentVersion);
-        Assert.Contains("private const string DefaultAppVersion = \"2.0.2\";", Service("CommentableHtmlSnapshotService.cs"));
-        Assert.Contains("MermaidDiagram/2.0.2", Service("LanCoEditClientService.cs"));
-        Assert.Contains("AppVersion { get; set; } = \"2.0.2\";", Service("DrawioXmlWriter.cs"));
-        Assert.Contains("AppVersion { get; init; } = \"2.0.2\";", Service("DrawioInteropService.cs"));
-        Assert.Contains("AppVersion { get; set; } = \"2.0.2\";", Source(Path.Combine("Models", "DrawioModels.cs")));
-
         var readme = File.ReadAllText(FindRepoFile(string.Empty, "readme.md"));
         Assert.Contains("What's new in 2.0.2", readme);
         Assert.Contains("What's new in 2.0.1", readme);
@@ -924,6 +911,11 @@ public class V200WiringTests
         Assert.Contains("host.plantuml", File.ReadAllText(FindRepoFile("docs", "PLUGIN_SDK.md")));
         Assert.Contains("LM Studio", File.ReadAllText(FindRepoFile("docs", "PRIVACY.md")));
         Assert.Contains("AllowsMarketplaceInstall", File.ReadAllText(FindRepoFile("docs", "MICROSOFT-STORE-SUBMISSION.md")));
+
+        // The version moved on from 2.0.x in lockstep (csproj, manifest, installer)
+        var project = File.ReadAllText(FindRepoFile("MermaidDiagramApp", "MermaidDiagramApp.csproj"));
+        Assert.DoesNotContain("<Version>2.0.", project);
+        Assert.DoesNotContain("#define MyAppVersion \"2.0.", File.ReadAllText(FindRepoFile("installer", "MermaidDiagramApp.iss")));
     }
 
     private static string ExtractBodyOrEmpty(string source, string signatureStart) =>

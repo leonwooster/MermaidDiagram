@@ -542,7 +542,7 @@ namespace MermaidDiagramApp.Services
         }
 
         private static string GetToolVersion(PrDiffReportOptions options) =>
-            string.IsNullOrWhiteSpace(options.ToolVersion) ? AppUpdateService.GetInstalledVersion() : options.ToolVersion.Trim();
+            string.IsNullOrWhiteSpace(options.ToolVersion) ? AppVersionInfo.GetInstalledVersion() : options.ToolVersion.Trim();
 
         #endregion
 

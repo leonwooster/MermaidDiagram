@@ -26,7 +26,28 @@ namespace MermaidDiagramApp.Services
 
         /// <summary>Shown when <see cref="Png"/> is null; null = "Diagram could not be rendered".</summary>
         public string? FallbackText { get; init; }
+
+        /// <summary>v2.1: sanitized SVG embedded next to the PNG (<c>asvg:svgBlip</c>); ignored without a PNG or when unsafe.</summary>
+        public string? Svg { get; init; }
+
+        /// <summary>v2.1: spotlight callout (fractions of the picture box).</summary>
+        public PptxCallout? Callout { get; init; }
+
+        /// <summary>v2.1: step badge text such as "3 / 8".</summary>
+        public string? StepBadge { get; init; }
+
+        /// <summary>v2.1: small line under the title.</summary>
+        public string? Subtitle { get; init; }
+
+        /// <summary>v2.1: monospace source text shown when there is no PNG (e.g. the CLI without a renderer).</summary>
+        public string? SourceText { get; init; }
     }
+
+    /// <summary>v2.1 spotlight callout: focus box as fractions 0..1 of the picture box, and the callout text.</summary>
+    public sealed record PptxCallout(double X, double Y, double Width, double Height, string Text);
+
+    /// <summary>v2.1 theme style of the slide master (background and text colours in theme1).</summary>
+    public enum PptxThemeStyle { Light, Dark }
 
     /// <summary>The deck: its title (title slide and document properties) and the diagram slides in order.</summary>
     public sealed record PptxDeckContent(string Title, IReadOnlyList<PptxSlideContent> Slides)
@@ -50,6 +71,18 @@ namespace MermaidDiagramApp.Services
 
         /// <summary>Theme accent1 as RRGGBB; anything else falls back to <see cref="PptxDeckBuilderService.DefaultAccentHex"/>.</summary>
         public string AccentHex { get; init; } = PptxDeckBuilderService.DefaultAccentHex;
+
+        /// <summary>v2.1: Dark gives a dark master background (bg1 0D1117, tx1 E6EDF3).</summary>
+        public PptxThemeStyle ThemeStyle { get; init; } = PptxThemeStyle.Light;
+
+        /// <summary>v2.1: <c>docProps/custom.xml</c> string properties (written only when non-empty).</summary>
+        public IReadOnlyDictionary<string, string>? CustomProperties { get; init; }
+
+        /// <summary>v2.1: optional intro slide after the title slide (title; null = "Introduction" when <see cref="IntroNotes"/> is set).</summary>
+        public string? IntroTitle { get; init; }
+
+        /// <summary>v2.1: intro slide text and speaker notes.</summary>
+        public string? IntroNotes { get; init; }
     }
 
     /// <summary>A rectangle in EMUs (English Metric Units: 914400 per inch).</summary>
@@ -85,6 +118,16 @@ namespace MermaidDiagramApp.Services
         private const uint MasterId = 2147483648;
         private const uint TitleLayoutId = 2147483649;
         private const uint TitleOnlyLayoutId = 2147483650;
+        private const uint CaptionLayoutId = 2147483651;
+
+        /// <summary>v2.1: picture area when a slide has a subtitle line.</summary>
+        public static readonly PptxRect SubtitledContentBox = new(457200, 1783080, 11277600, 4617720);
+
+        /// <summary>v2.1: the subtitle line under the title.</summary>
+        public static readonly PptxRect SubtitleBand = new(457200, 1325563, 11277600, 411480);
+
+        public const string DefaultIntroTitle = "Introduction";
+        public const string SourceFont = "Consolas";
 
         #region Namespaces, content and relationship types
 
@@ -225,6 +268,9 @@ namespace MermaidDiagramApp.Services
             public PptxRect PictureBox { get; init; }
             public int? NotesNumber { get; init; }
             public string? Notes { get; init; }
+            public int? SvgIndex { get; init; }
+            public int? SvgNumber { get; set; }
+            public bool UsesCaptionLayout { get; init; }
         }
 
         /// <summary>Every package part, in the fixed entry order ([Content_Types].xml first).</summary>
@@ -232,6 +278,7 @@ namespace MermaidDiagramApp.Services
         {
             var slides = new List<SlidePlan>();
             var images = new List<byte[]>();
+            var svgs = new List<byte[]>();
             var notesCount = 0;
 
             if (options.IncludeTitleSlide)
@@ -239,12 +286,27 @@ namespace MermaidDiagramApp.Services
                 slides.Add(new SlidePlan { Number = 1, IsTitleSlide = true });
             }
 
-            foreach (var content in deck.Slides ?? Array.Empty<PptxSlideContent>())
+            IEnumerable<PptxSlideContent> contents = deck.Slides ?? Array.Empty<PptxSlideContent>();
+            if (!string.IsNullOrWhiteSpace(options.IntroTitle) || !string.IsNullOrWhiteSpace(options.IntroNotes))
+            {
+                var introTitle = string.IsNullOrWhiteSpace(options.IntroTitle) ? DefaultIntroTitle : options.IntroTitle!;
+                var intro = new PptxSlideContent(introTitle, null, 0, 0)
+                {
+                    Notes = options.IntroNotes,
+                    FallbackText = string.IsNullOrWhiteSpace(options.IntroNotes) ? introTitle : options.IntroNotes
+                };
+                contents = new[] { intro }.Concat(contents);
+            }
+
+            foreach (var content in contents)
             {
                 if (content == null) continue;
 
                 int? imageNumber = null;
-                var box = ContentBox;
+                int? svgIndex = null;
+                var usesCaption = !string.IsNullOrWhiteSpace(content.Subtitle) || content.Callout != null || !string.IsNullOrWhiteSpace(content.StepBadge);
+                var area = string.IsNullOrWhiteSpace(content.Subtitle) ? ContentBox : SubtitledContentBox;
+                var box = area;
                 if (content.Png is { Length: > 0 } png)
                 {
                     images.Add(png);
@@ -257,7 +319,12 @@ namespace MermaidDiagramApp.Services
                         height = h;
                     }
                     // Unknown size: stretch to the box rather than fail the deck
-                    if (width > 0 && height > 0) box = FitImage(width, height, ContentBox);
+                    if (width > 0 && height > 0) box = FitImage(width, height, area);
+                    if (content.Svg != null && PptxSvgBlip.IsSafe(content.Svg))
+                    {
+                        svgs.Add(new UTF8Encoding(false).GetBytes(content.Svg));
+                        svgIndex = svgs.Count;
+                    }
                 }
 
                 var notes = NormalizeNewlines(SanitizeXmlText(content.Notes)).Trim();
@@ -269,11 +336,22 @@ namespace MermaidDiagramApp.Services
                     ImageNumber = imageNumber,
                     PictureBox = box,
                     NotesNumber = notesNumber,
-                    Notes = notesNumber.HasValue ? notes : null
+                    Notes = notesNumber.HasValue ? notes : null,
+                    SvgIndex = svgIndex,
+                    UsesCaptionLayout = usesCaption
                 });
             }
 
+            foreach (var slide in slides)
+            {
+                if (slide.SvgIndex is { } svgIndexValue) slide.SvgNumber = images.Count + svgIndexValue;
+            }
+
             var hasNotes = notesCount > 0;
+            var hasSvg = svgs.Count > 0;
+            var hasCaptionLayout = slides.Any(s => s.UsesCaptionLayout);
+            var dark = options.ThemeStyle == PptxThemeStyle.Dark;
+            var hasCustom = PptxCustomProperties.HasAny(options.CustomProperties);
             var accent = options.AccentHex != null && HexColor.IsMatch(options.AccentHex) ? options.AccentHex.ToUpperInvariant() : DefaultAccentHex;
             var font = SingleLine(options.LatinFont);
             if (font.Length == 0) font = DefaultFont;
@@ -282,12 +360,17 @@ namespace MermaidDiagramApp.Services
             var parts = new List<(string Name, XDocument? Xml, byte[]? Bytes, string? ContentType)>();
             void AddXml(string name, XDocument xml, string? contentType) => parts.Add((name, xml, null, contentType));
 
-            AddXml("_rels/.rels", Relationships(
+            var rootRels = new List<(string, string)>
+            {
                 (RelOfficeDocument, "ppt/presentation.xml"),
                 (RelCoreProperties, "docProps/core.xml"),
-                (RelExtendedProperties, "docProps/app.xml")), null);
+                (RelExtendedProperties, "docProps/app.xml")
+            };
+            if (hasCustom) rootRels.Add((PptxCustomProperties.RelationshipType, PptxCustomProperties.PartName));
+            AddXml("_rels/.rels", Relationships(rootRels.ToArray()), null);
             AddXml("docProps/core.xml", CorePropertiesXml(deck, created), CtCoreProperties);
             AddXml("docProps/app.xml", AppPropertiesXml(slides.Count), CtExtendedProperties);
+            if (hasCustom) AddXml(PptxCustomProperties.PartName, PptxCustomProperties.Build(options.CustomProperties), PptxCustomProperties.ContentType);
             AddXml("ppt/presentation.xml", PresentationXml(slides.Count, hasNotes), CtPresentation);
 
             var presentationRels = new List<(string, string)> { (RelSlideMaster, "slideMasters/slideMaster1.xml") };
@@ -302,17 +385,26 @@ namespace MermaidDiagramApp.Services
             AddXml("ppt/presProps.xml", PmlRoot("presentationPr"), CtPresProps);
             AddXml("ppt/viewProps.xml", PmlRoot("viewPr"), CtViewProps);
             AddXml("ppt/tableStyles.xml", TableStylesXml(), CtTableStyles);
-            AddXml("ppt/theme/theme1.xml", ThemeXml("MermaidDiagram", accent, font), CtTheme);
+            AddXml("ppt/theme/theme1.xml", ThemeXml("MermaidDiagram", accent, font, dark), CtTheme);
 
-            AddXml("ppt/slideMasters/slideMaster1.xml", SlideMasterXml(), CtSlideMaster);
-            AddXml("ppt/slideMasters/_rels/slideMaster1.xml.rels", Relationships(
+            AddXml("ppt/slideMasters/slideMaster1.xml", SlideMasterXml(hasCaptionLayout, dark), CtSlideMaster);
+            var masterRels = new List<(string, string)>
+            {
                 (RelSlideLayout, "../slideLayouts/slideLayout1.xml"),
                 (RelSlideLayout, "../slideLayouts/slideLayout2.xml"),
-                (RelTheme, "../theme/theme1.xml")), null);
+                (RelTheme, "../theme/theme1.xml")
+            };
+            if (hasCaptionLayout) masterRels.Add((RelSlideLayout, "../slideLayouts/slideLayout3.xml"));
+            AddXml("ppt/slideMasters/_rels/slideMaster1.xml.rels", Relationships(masterRels.ToArray()), null);
             AddXml("ppt/slideLayouts/slideLayout1.xml", TitleLayoutXml(), CtSlideLayout);
             AddXml("ppt/slideLayouts/_rels/slideLayout1.xml.rels", Relationships((RelSlideMaster, "../slideMasters/slideMaster1.xml")), null);
             AddXml("ppt/slideLayouts/slideLayout2.xml", TitleOnlyLayoutXml(), CtSlideLayout);
             AddXml("ppt/slideLayouts/_rels/slideLayout2.xml.rels", Relationships((RelSlideMaster, "../slideMasters/slideMaster1.xml")), null);
+            if (hasCaptionLayout)
+            {
+                AddXml("ppt/slideLayouts/slideLayout3.xml", CaptionLayoutXml(), CtSlideLayout);
+                AddXml("ppt/slideLayouts/_rels/slideLayout3.xml.rels", Relationships((RelSlideMaster, "../slideMasters/slideMaster1.xml")), null);
+            }
 
             if (hasNotes)
             {
@@ -325,19 +417,26 @@ namespace MermaidDiagramApp.Services
             {
                 var rels = new List<(string, string)>
                 {
-                    (RelSlideLayout, slide.IsTitleSlide ? "../slideLayouts/slideLayout1.xml" : "../slideLayouts/slideLayout2.xml")
+                    (RelSlideLayout, slide.IsTitleSlide ? "../slideLayouts/slideLayout1.xml"
+                        : slide.UsesCaptionLayout ? "../slideLayouts/slideLayout3.xml" : "../slideLayouts/slideLayout2.xml")
                 };
                 string? imageRelId = null;
+                string? svgRelId = null;
                 if (slide.ImageNumber is { } image)
                 {
                     rels.Add((RelImage, $"../media/image{image}.png"));
                     imageRelId = "rId" + rels.Count;
                 }
+                if (slide.SvgNumber is { } svgNumber)
+                {
+                    rels.Add((RelImage, $"../media/image{svgNumber}.svg"));
+                    svgRelId = "rId" + rels.Count;
+                }
                 if (slide.NotesNumber is { } notesNumber) rels.Add((RelNotesSlide, $"../notesSlides/notesSlide{notesNumber}.xml"));
 
                 var xml = slide.IsTitleSlide
                     ? TitleSlideXml(SingleLine(deck.Title), deck.Subtitle == null ? DefaultSubtitle : SingleLine(deck.Subtitle))
-                    : DiagramSlideXml(slide, imageRelId);
+                    : DiagramSlideXml(slide, imageRelId, svgRelId);
                 AddXml($"ppt/slides/slide{slide.Number}.xml", xml, CtSlide);
                 AddXml($"ppt/slides/_rels/slide{slide.Number}.xml.rels", Relationships(rels.ToArray()), null);
             }
@@ -355,10 +454,14 @@ namespace MermaidDiagramApp.Services
             {
                 parts.Add(($"ppt/media/image{i + 1}.png", null, images[i], null));
             }
+            for (var i = 0; i < svgs.Count; i++)
+            {
+                parts.Add(($"ppt/media/image{images.Count + i + 1}.svg", null, svgs[i], null));
+            }
 
             var result = new List<(string Name, byte[] Bytes)>
             {
-                ("[Content_Types].xml", Serialize(ContentTypesXml(parts.Where(p => p.ContentType != null).Select(p => (p.Name, p.ContentType!)))))
+                ("[Content_Types].xml", Serialize(ContentTypesXml(parts.Where(p => p.ContentType != null).Select(p => (p.Name, p.ContentType!)), hasSvg)))
             };
             result.AddRange(parts.Select(p => (p.Name, p.Bytes ?? Serialize(p.Xml!))));
             return result;
@@ -382,12 +485,13 @@ namespace MermaidDiagramApp.Services
 
         private static XDocument Document(XElement root) => new(new XDeclaration("1.0", "UTF-8", "yes"), root);
 
-        private static XDocument ContentTypesXml(IEnumerable<(string Name, string ContentType)> overrides)
+        private static XDocument ContentTypesXml(IEnumerable<(string Name, string ContentType)> overrides, bool svg = false)
         {
             var root = new XElement(ContentTypesNs + "Types",
                 new XElement(ContentTypesNs + "Default", new XAttribute("Extension", "rels"), new XAttribute("ContentType", CtRelationships)),
                 new XElement(ContentTypesNs + "Default", new XAttribute("Extension", "xml"), new XAttribute("ContentType", "application/xml")),
                 new XElement(ContentTypesNs + "Default", new XAttribute("Extension", "png"), new XAttribute("ContentType", "image/png")));
+            if (svg) root.Add(new XElement(ContentTypesNs + "Default", new XAttribute("Extension", "svg"), new XAttribute("ContentType", PptxSvgBlip.ContentType)));
             foreach (var (name, contentType) in overrides)
             {
                 root.Add(new XElement(ContentTypesNs + "Override", new XAttribute("PartName", "/" + name), new XAttribute("ContentType", contentType)));
@@ -484,7 +588,7 @@ namespace MermaidDiagramApp.Services
 
         #region Theme
 
-        private static XDocument ThemeXml(string name, string accent, string font)
+        private static XDocument ThemeXml(string name, string accent, string font, bool dark = false)
         {
             XElement Srgb(string slot, string hex) => new(A + slot, new XElement(A + "srgbClr", new XAttribute("val", hex)));
             XElement PhClrFill() => new(A + "solidFill", new XElement(A + "schemeClr", new XAttribute("val", "phClr")));
@@ -504,10 +608,10 @@ namespace MermaidDiagramApp.Services
                 new XAttribute("name", name),
                 new XElement(A + "themeElements",
                     new XElement(A + "clrScheme", new XAttribute("name", "MermaidDiagram"),
-                        Srgb("dk1", "000000"),
-                        Srgb("lt1", "FFFFFF"),
-                        Srgb("dk2", "1F2328"),
-                        Srgb("lt2", "F6F8FA"),
+                        Srgb("dk1", dark ? "E6EDF3" : "000000"),
+                        Srgb("lt1", dark ? "0D1117" : "FFFFFF"),
+                        Srgb("dk2", dark ? "C9D1D9" : "1F2328"),
+                        Srgb("lt2", dark ? "161B22" : "F6F8FA"),
                         Srgb("accent1", accent),
                         Srgb("accent2", "1A7F37"),
                         Srgb("accent3", "9A6700"),
@@ -638,7 +742,7 @@ namespace MermaidDiagramApp.Services
         private static readonly PptxRect CenteredTitleBox = new(1524000, 1122363, 9144000, 2387600);
         private static readonly PptxRect SubtitleBox = new(1524000, 3602038, 9144000, 1655762);
 
-        private static XDocument SlideMasterXml()
+        private static XDocument SlideMasterXml(bool captionLayout = false, bool dark = false)
         {
             var title = Placeholder(2, "Title Placeholder 1", "title", null, MasterTitleBox,
                 TextBody(new[] { "Click to edit Master title style" },
@@ -655,12 +759,22 @@ namespace MermaidDiagramApp.Services
                 return level;
             }
 
+            var commonSlideData = CommonSlideData(null, title, body);
+            if (dark)
+            {
+                // Dark: paint the master background with bg1 (lt1 = 0D1117 in the dark theme)
+                commonSlideData.AddFirst(new XElement(P + "bg",
+                    new XElement(P + "bgRef", new XAttribute("idx", 1001), new XElement(A + "schemeClr", new XAttribute("val", "bg1")))));
+            }
+            var layoutIds = new XElement(P + "sldLayoutIdLst",
+                new XElement(P + "sldLayoutId", new XAttribute("id", TitleLayoutId), new XAttribute(R + "id", "rId1")),
+                new XElement(P + "sldLayoutId", new XAttribute("id", TitleOnlyLayoutId), new XAttribute(R + "id", "rId2")));
+            if (captionLayout) layoutIds.Add(new XElement(P + "sldLayoutId", new XAttribute("id", CaptionLayoutId), new XAttribute(R + "id", "rId4")));
+
             return PmlRoot("sldMaster",
-                CommonSlideData(null, title, body),
+                commonSlideData,
                 ClrMap(),
-                new XElement(P + "sldLayoutIdLst",
-                    new XElement(P + "sldLayoutId", new XAttribute("id", TitleLayoutId), new XAttribute(R + "id", "rId1")),
-                    new XElement(P + "sldLayoutId", new XAttribute("id", TitleOnlyLayoutId), new XAttribute(R + "id", "rId2"))),
+                layoutIds,
                 new XElement(P + "txStyles",
                     new XElement(P + "titleStyle", Level("lvl1pPr", 3600, "tx1", "+mj-lt", "l")),
                     new XElement(P + "bodyStyle", Level("lvl1pPr", 2400, "tx1", "+mn-lt")),
@@ -690,6 +804,16 @@ namespace MermaidDiagramApp.Services
                 MasterClrMapOverride());
         }
 
+        /// <summary>v2.1 layout 3 "Title, Diagram and Caption": a title; the slide adds its subtitle, callout and badge.</summary>
+        private static XDocument CaptionLayoutXml()
+        {
+            var title = Placeholder(2, "Title 1", "title", null, null, TextBody(new[] { "Click to edit Master title style" }));
+            return PmlRoot("sldLayout",
+                new XAttribute("type", "cust"), new XAttribute("preserve", 1),
+                CommonSlideData("Title, Diagram and Caption", title),
+                MasterClrMapOverride());
+        }
+
         private static XDocument NotesMasterXml()
         {
             var image = Placeholder(2, "Slide Image Placeholder 1", "sldImg", 2, new PptxRect(685800, 1143000, 5486400, 3086100), null, noRotation: true);
@@ -713,7 +837,7 @@ namespace MermaidDiagramApp.Services
             return PmlRoot("sld", CommonSlideData(null, titleShape, subtitleShape), MasterClrMapOverride());
         }
 
-        private static XDocument DiagramSlideXml(SlidePlan slide, string? imageRelId)
+        private static XDocument DiagramSlideXml(SlidePlan slide, string? imageRelId, string? svgRelId = null)
         {
             var content = slide.Content!;
             var title = SingleLine(content.Title);
@@ -729,11 +853,17 @@ namespace MermaidDiagramApp.Services
                         new XElement(P + "cNvPicPr", new XElement(A + "picLocks", new XAttribute("noChangeAspect", 1))),
                         new XElement(P + "nvPr")),
                     new XElement(P + "blipFill",
-                        new XElement(A + "blip", new XAttribute(R + "embed", imageRelId)),
+                        svgRelId == null
+                            ? new XElement(A + "blip", new XAttribute(R + "embed", imageRelId))
+                            : new XElement(A + "blip", new XAttribute(R + "embed", imageRelId), PptxSvgBlip.BuildExtensionList(svgRelId)),
                         new XElement(A + "stretch", new XElement(A + "fillRect"))),
                     new XElement(P + "spPr",
                         Transform(slide.PictureBox),
                         new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst"))));
+            }
+            else if (!string.IsNullOrWhiteSpace(content.SourceText))
+            {
+                body = SourceTextShape(content.SourceText!, string.IsNullOrWhiteSpace(content.Subtitle) ? ContentBox : SubtitledContentBox);
             }
             else
             {
@@ -751,7 +881,66 @@ namespace MermaidDiagramApp.Services
                         new XElement(A + "bodyPr", new XAttribute("wrap", "square"), new XAttribute("anchor", "ctr")), "ctr", 2400));
             }
 
-            return PmlRoot("sld", CommonSlideData(null, titleShape, body), MasterClrMapOverride());
+            var shapes = new List<XElement> { titleShape, body };
+            if (!string.IsNullOrWhiteSpace(content.Subtitle))
+            {
+                shapes.Add(new XElement(P + "sp",
+                    new XElement(P + "nvSpPr",
+                        new XElement(P + "cNvPr", new XAttribute("id", 4), new XAttribute("name", "Subtitle 3")),
+                        new XElement(P + "cNvSpPr", new XAttribute("txBox", 1)),
+                        new XElement(P + "nvPr")),
+                    new XElement(P + "spPr",
+                        Transform(SubtitleBand),
+                        new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst")),
+                        new XElement(A + "noFill")),
+                    TextBody(new[] { SingleLine(content.Subtitle) },
+                        new XElement(A + "bodyPr", new XAttribute("wrap", "square"), new XAttribute("anchor", "t")), "l", 1600)));
+            }
+            if (content.Callout != null && imageRelId != null && !string.IsNullOrWhiteSpace(content.Callout.Text))
+            {
+                shapes.Add(PptxCalloutWriter.BuildCallout(5, content.Callout, slide.PictureBox));
+            }
+            if (!string.IsNullOrWhiteSpace(content.StepBadge))
+            {
+                shapes.Add(PptxCalloutWriter.BuildStepBadge(6, content.StepBadge!));
+            }
+
+            return PmlRoot("sld", CommonSlideData(null, shapes.ToArray()), MasterClrMapOverride());
+        }
+
+        /// <summary>v2.1: monospace text box with the Mermaid source (no rendered image available).</summary>
+        private static XElement SourceTextShape(string source, PptxRect box)
+        {
+            var body = new XElement(P + "txBody",
+                new XElement(A + "bodyPr", new XAttribute("wrap", "square"), new XAttribute("anchor", "t"), new XElement(A + "normAutofit")),
+                new XElement(A + "lstStyle"));
+            var lines = NormalizeNewlines(SanitizeXmlText(source)).Trim('\n').Split('\n').Take(200).ToList();
+            foreach (var line in lines)
+            {
+                var text = line.TrimEnd().Replace("\t", "    ", StringComparison.Ordinal);
+                var paragraph = new XElement(A + "p");
+                if (text.Length > 0)
+                {
+                    paragraph.Add(new XElement(A + "r",
+                        new XElement(A + "rPr", new XAttribute("lang", "en-US"), new XAttribute("sz", 1200), new XAttribute("dirty", 0),
+                            new XElement(A + "latin", new XAttribute("typeface", SourceFont))),
+                        new XElement(A + "t", text)));
+                }
+                paragraph.Add(new XElement(A + "endParaRPr", new XAttribute("lang", "en-US"), new XAttribute("sz", 1200), new XAttribute("dirty", 0)));
+                body.Add(paragraph);
+            }
+            if (lines.Count == 0) body.Add(new XElement(A + "p", new XElement(A + "endParaRPr", new XAttribute("lang", "en-US"), new XAttribute("dirty", 0))));
+
+            return new XElement(P + "sp",
+                new XElement(P + "nvSpPr",
+                    new XElement(P + "cNvPr", new XAttribute("id", 3), new XAttribute("name", "Source Text 2"), new XAttribute("descr", "Mermaid source")),
+                    new XElement(P + "cNvSpPr", new XAttribute("txBox", 1)),
+                    new XElement(P + "nvPr")),
+                new XElement(P + "spPr",
+                    Transform(box),
+                    new XElement(A + "prstGeom", new XAttribute("prst", "rect"), new XElement(A + "avLst")),
+                    new XElement(A + "noFill")),
+                body);
         }
 
         private static XDocument NotesSlideXml(string notes)

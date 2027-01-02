@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/leonwooster/MermaidDiagram/main/MermaidDiagramApp/Assets/mermaidlint.schema.json",
+  "version": 1,
+  "extends": "recommended",
+  "diagramTypes": ["flowchart", "sequence", "class", "er", "state"],
+  "rules": {
+    "LINK005": "warn"
+  },
+  "thresholds": {
+    "maxNodesPerSubgraph": 12,
+    "maxFanIn": 6,
+    "maxFanOut": 6,
+    "maxCrossings": 8,
+    "maxNesting": 3,
+    "maxLabelLength": 60,
+    "maxNodes": 60,
+    "maxEdges": 120,
+    "maxParticipants": 10,
+    "maxClassMembers": 15
+  },
+  "naming": { "idCasing": "auto", "requireEdgeLabels": "decisions" },
+  "ignore": ["**/node_modules/**", "**/*.generated.md"],
+  "health": { "weights": { "structure": 40, "complexity": 30, "readability": 30 }, "minScore": 0 },
+  "failOn": "error"
+}

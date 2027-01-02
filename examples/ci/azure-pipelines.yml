@@ -1,0 +1,40 @@
+# MermaidDiagram for Azure Pipelines (mirrors the GitHub Actions template). The CLI never connects to the network.
+trigger:
+  - main
+pr:
+  - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 0
+
+  - task: UseDotNet@2
+    inputs:
+      packageType: sdk
+      version: 8.0.x
+
+  - script: |
+      dotnet build MermaidDiagramCli/MermaidDiagramCli.csproj -c Release -p:Platform=AnyCPU
+      echo "##vso[task.setvariable variable=MDD_CLI]$(find MermaidDiagramCli/bin -name mermaid-diagram-cli.dll -path '*Release*' | head -n 1)"
+    displayName: Build mermaid-diagram-cli
+
+  - script: dotnet "$(MDD_CLI)" validate docs
+    displayName: Validate
+
+  - script: dotnet "$(MDD_CLI)" lint docs --format sarif --output $(Build.ArtifactStagingDirectory)/mermaid-lint.sarif --fail-on error
+    displayName: Lint (SARIF)
+    continueOnError: true
+
+  - script: dotnet "$(MDD_CLI)" workspace-check docs
+    displayName: Check cross-document links
+
+  - script: dotnet "$(MDD_CLI)" batch-export docs --formats html,md --output $(Build.ArtifactStagingDirectory)/site
+    displayName: Export HTML site and index
+
+  - task: PublishBuildArtifacts@1
+    inputs:
+      PathtoPublish: $(Build.ArtifactStagingDirectory)
+      ArtifactName: mermaid-diagrams

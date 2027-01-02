@@ -10,10 +10,10 @@ namespace MermaidDiagramApp.Tests.Services;
 /// </summary>
 public class VersionConsistencyTests
 {
-    private const string ExpectedVersion = "2.0.2";
+    private const string ExpectedVersion = "2.1.0";
 
     [Fact]
-    public void Installer_MyAppVersion_Is_2_0_2()
+    public void Installer_MyAppVersion_Is_2_1_0()
     {
         Assert.Equal(ExpectedVersion, ReadInstallerVersion());
     }
@@ -27,6 +27,19 @@ public class VersionConsistencyTests
         Assert.Equal(ExpectedVersion, Property("Version"));
         Assert.Equal(ExpectedVersion + ".0", Property("AssemblyVersion"));
         Assert.Equal(ExpectedVersion + ".0", Property("FileVersion"));
+    }
+
+    [Fact]
+    public void CliCsproj_Version_MatchesAppProject()
+    {
+        // v2.1.0: mermaid-diagram-cli ships in lockstep with the app (AppVersionInfo fallback included)
+        var cli = XDocument.Load(FindRepoFile("MermaidDiagramCli", "MermaidDiagramCli.csproj"));
+        string? Property(string name) => cli.Descendants(name).Select(e => e.Value.Trim()).FirstOrDefault();
+
+        Assert.Equal(ExpectedVersion, Property("Version"));
+        Assert.Equal(ExpectedVersion + ".0", Property("AssemblyVersion"));
+        Assert.Equal(ExpectedVersion + ".0", Property("FileVersion"));
+        Assert.Equal(ExpectedVersion, MermaidDiagramApp.Services.AppVersionInfo.FallbackVersion);
     }
 
     [Fact]

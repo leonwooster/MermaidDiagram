@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mermaidlint.schema.json",
+  "title": "MermaidDiagram .mermaidlint.json",
+  "description": "Configuration of the MermaidDiagram architecture linter and workspace link checks (version 1).",
+  "type": "object",
+  "$defs": {
+    "severity": {
+      "type": "string",
+      "enum": [
+        "off",
+        "info",
+        "warn",
+        "error"
+      ]
+    },
+    "ruleSetting": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/severity"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "severity": {
+              "$ref": "#/$defs/severity"
+            },
+            "options": {
+              "type": "object",
+              "properties": {
+                "maxNodesPerSubgraph": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 12
+                },
+                "maxFanIn": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 6
+                },
+                "maxFanOut": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 6
+                },
+                "maxCrossings": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 8
+                },
+                "maxNesting": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 3
+                },
+                "maxLabelLength": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 60
+                },
+                "maxNodes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 60
+                },
+                "maxEdges": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 120
+                },
+                "maxParticipants": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 10
+                },
+                "maxClassMembers": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "default": 15
+                },
+                "includeState": {
+                  "type": "boolean"
+                },
+                "allTypes": {
+                  "type": "boolean"
+                },
+                "legendPattern": {
+                  "type": "string"
+                },
+                "idSource": {
+                  "type": "string"
+                },
+                "requireEdgeLabels": {
+                  "description": "STYLE003 mode.",
+                  "type": "string",
+                  "enum": [
+                    "decisions",
+                    "all",
+                    "off"
+                  ]
+                }
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "extends": {
+      "description": "Preset the file starts from.",
+      "type": "string",
+      "enum": [
+        "recommended",
+        "strict",
+        "none"
+      ]
+    },
+    "diagramTypes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "flowchart",
+          "sequence",
+          "class",
+          "er",
+          "state"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "ARCH001": {
+          "description": "cyclic-dependency: Nodes that depend on each other in a cycle (strongly connected components).",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH002": {
+          "description": "orphan-node: A node with no incoming or outgoing edges.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH003": {
+          "description": "disconnected-components: The diagram splits into several unconnected groups of nodes.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH004": {
+          "description": "dense-subgraph: A subgraph (or composite state / namespace) holds too many nodes directly.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH005": {
+          "description": "high-fan-out: A node points at too many other nodes.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH006": {
+          "description": "high-fan-in: Too many nodes point at one node.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH007": {
+          "description": "crossing-hotspot: Many edges cross each other, which makes the layout hard to follow.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH008": {
+          "description": "excessive-nesting: Subgraphs, composite states or sequence blocks are nested too deeply.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ARCH009": {
+          "description": "oversized-diagram: The diagram has too many nodes or edges to read comfortably.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE001": {
+          "description": "duplicate-label: Several nodes show the same text, so readers can't tell them apart.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE002": {
+          "description": "inconsistent-id-casing: Ids mix naming styles (camelCase, PascalCase, snake_case, kebab-case, UPPER).",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE003": {
+          "description": "unlabeled-edge: An edge without a label where one is expected (e.g. the branches of a decision).",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE004": {
+          "description": "missing-direction: The diagram doesn't state its layout direction.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE005": {
+          "description": "long-label: A label is too long to read at a glance.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "STYLE006": {
+          "description": "generic-id: Ids like A, B1 or node12 say nothing; derive them from the label.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "SEQ001": {
+          "description": "too-many-participants: The sequence diagram has too many participants to fit side by side.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "SEQ002": {
+          "description": "unused-participant: A declared participant never sends or receives a message.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "CLS001": {
+          "description": "god-class: A class has too many members; it probably does too much.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "ER001": {
+          "description": "entity-without-key: An entity lists attributes but none is marked PK.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK001": {
+          "description": "broken-file-link: The linked file doesn't exist.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK002": {
+          "description": "broken-anchor: The heading or line the link points at doesn't exist.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK003": {
+          "description": "broken-diagram-ref: The diagram number or diagram id doesn't exist in the target.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK004": {
+          "description": "blocked-link: The link leaves the workspace, uses a blocked scheme or an invalid path.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK005": {
+          "description": "cyclic-doc-links: Documents link to each other in a cycle.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK006": {
+          "description": "ambiguous-wiki-link: A [[wiki]] link matches several files.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK007": {
+          "description": "unsupported-link-target: The link target isn't a document MermaidDiagram can open.",
+          "$ref": "#/$defs/ruleSetting"
+        },
+        "LINK008": {
+          "description": "orphan-document: A document neither links nor is linked (reportOrphanDocuments).",
+          "$ref": "#/$defs/ruleSetting"
+        }
+      },
+      "additionalProperties": false
+    },
+    "thresholds": {
+      "type": "object",
+      "properties": {
+        "maxNodesPerSubgraph": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 12
+        },
+        "maxFanIn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 6
+        },
+        "maxFanOut": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 6
+        },
+        "maxCrossings": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 8
+        },
+        "maxNesting": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 3
+        },
+        "maxLabelLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 60
+        },
+        "maxNodes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 60
+        },
+        "maxEdges": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 120
+        },
+        "maxParticipants": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 10
+        },
+        "maxClassMembers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "default": 15
+        }
+      }
+    },
+    "naming": {
+      "type": "object",
+      "properties": {
+        "idCasing": {
+          "description": "STYLE002 id style.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "camel",
+            "pascal",
+            "snake",
+            "kebab"
+          ]
+        },
+        "requireEdgeLabels": {
+          "description": "STYLE003 mode.",
+          "type": "string",
+          "enum": [
+            "decisions",
+            "all",
+            "off"
+          ]
+        },
+        "direction": {
+          "description": "Direction the add-direction fix appends.",
+          "type": "string",
+          "enum": [
+            "TD",
+            "TB",
+            "BT",
+            "RL",
+            "LR"
+          ]
+        }
+      }
+    },
+    "ignore": {
+      "description": "Workspace-relative globs of files to skip (**, *, ?, [abc], !negation).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ignoreElements": {
+      "description": "Element ids every rule skips.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "health": {
+      "type": "object",
+      "properties": {
+        "weights": {
+          "type": "object",
+          "properties": {
+            "structure": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 40
+            },
+            "complexity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 30
+            },
+            "readability": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "default": 30
+            }
+          }
+        },
+        "minScore": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        }
+      }
+    },
+    "failOn": {
+      "description": "Lowest severity that fails the CLI.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "info",
+        "never"
+      ]
+    },
+    "reportOrphanDocuments": {
+      "type": "boolean"
+    }
+  }
+}

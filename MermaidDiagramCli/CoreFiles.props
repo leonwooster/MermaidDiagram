@@ -1,0 +1,74 @@
+<Project>
+  <!-- v2.1 CLI closure (spec Appendix A): existing pure .NET services linked into mermaid-diagram-cli.
+       One file per line. Never add BatchExportService, AppUpdateService, Services/Export/**, AppStoragePaths,
+       AppEnvironment, DistributionPolicy, *SecretStore*, *PublishClient*, Logging/* (except LogSanitizer). -->
+  <ItemGroup>
+    <Compile Include="..\MermaidDiagramApp\Models\ContentType.cs" Link="Core\Models\ContentType.cs" />
+    <Compile Include="..\MermaidDiagramApp\Models\ImportMetadataModels.cs" Link="Core\Models\ImportMetadataModels.cs" />
+    <Compile Include="..\MermaidDiagramApp\Models\OutlineHeading.cs" Link="Core\Models\OutlineHeading.cs" />
+    <Compile Include="..\MermaidDiagramApp\Models\SubDiagramModels.cs" Link="Core\Models\SubDiagramModels.cs" />
+    <Compile Include="..\MermaidDiagramApp\Models\WalkthroughModels.cs" Link="Core\Models\WalkthroughModels.cs" />
+    <Compile Include="..\MermaidDiagramApp\Models\WorkspaceExplorerModels.cs" Link="Core\Models\WorkspaceExplorerModels.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\AiSecretRedactor.cs" Link="Core\AiSecretRedactor.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\ClassStatementParser.cs" Link="Core\ClassStatementParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CliPrDiffOptionsParser.cs" Link="Core\CliPrDiffOptionsParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseImportParsers.cs" Link="Core\CodebaseImportParsers.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseMermaidEmitter.cs" Link="Core\CodebaseMermaidEmitter.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseMermaidGeneratorService.cs" Link="Core\CodebaseMermaidGeneratorService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseProjectParsers.cs" Link="Core\CodebaseProjectParsers.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseRefreshService.cs" Link="Core\CodebaseRefreshService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseSchemaParsers.cs" Link="Core\CodebaseSchemaParsers.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CodebaseTypeParsers.cs" Link="Core\CodebaseTypeParsers.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\ConfluenceStorageBuilder.cs" Link="Core\ConfluenceStorageBuilder.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\CrossFileLinkResolverService.cs" Link="Core\CrossFileLinkResolverService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\DrawioFlowchartStructure.cs" Link="Core\DrawioFlowchartStructure.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\DriftMarkerParser.cs" Link="Core\DriftMarkerParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\ErStatementParser.cs" Link="Core\ErStatementParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\ExtendedCanvasModels.cs" Link="Core\ExtendedCanvasModels.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\FlowchartStatementParser.cs" Link="Core\FlowchartStatementParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\FlowchartSubgraphIndex.cs" Link="Core\FlowchartSubgraphIndex.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\GitDiagramHistoryService.cs" Link="Core\GitDiagramHistoryService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\GitIgnoreMatcher.cs" Link="Core\GitIgnoreMatcher.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\GitRefValidator.cs" Link="Core\GitRefValidator.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\GitWorkspaceStatusService.cs" Link="Core\GitWorkspaceStatusService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\IGitCommandRunner.cs" Link="Core\IGitCommandRunner.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\ImportMetadataService.cs" Link="Core\ImportMetadataService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\Logging\LogSanitizer.cs" Link="Core\Logging\LogSanitizer.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MarkdownDiffService.cs" Link="Core\MarkdownDiffService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MarkdownFenceScanner.cs" Link="Core\MarkdownFenceScanner.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MarkdownOutlineParser.cs" Link="Core\MarkdownOutlineParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidCanvasEditService.cs" Link="Core\MermaidCanvasEditService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidDiagramDiffService.cs" Link="Core\MermaidDiagramDiffService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidElementLocator.cs" Link="Core\MermaidElementLocator.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidLayoutCleanup.cs" Link="Core\MermaidLayoutCleanup.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidSourceEditService.cs" Link="Core\MermaidSourceEditService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidSourcePatcher.cs" Link="Core\MermaidSourcePatcher.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MiniYamlReader.cs" Link="Core\MiniYamlReader.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\OpenApiMermaidEmitter.cs" Link="Core\OpenApiMermaidEmitter.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\OpenApiModelReader.cs" Link="Core\OpenApiModelReader.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PhysicalCodebaseFileSource.cs" Link="Core\PhysicalCodebaseFileSource.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PngInfo.cs" Link="Core\PngInfo.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PptxDeckBuilderService.cs" Link="Core\PptxDeckBuilderService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PptxDeckPlanner.cs" Link="Core\PptxDeckPlanner.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PrDiagramDiffService.cs" Link="Core\PrDiagramDiffService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PublishContentHasher.cs" Link="Core\PublishContentHasher.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SequenceStatementParser.cs" Link="Core\SequenceStatementParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SingleFileCodebaseFileSource.cs" Link="Core\SingleFileCodebaseFileSource.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SlideNotesExtractor.cs" Link="Core\SlideNotesExtractor.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SlideSplitter.cs" Link="Core\SlideSplitter.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\StateStatementParser.cs" Link="Core\StateStatementParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SubDiagramNavigationService.cs" Link="Core\SubDiagramNavigationService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\SubDiagramTemplates.cs" Link="Core\SubDiagramTemplates.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\TextPatch.cs" Link="Core\TextPatch.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\TextSearchService.cs" Link="Core\TextSearchService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\WalkthroughDirectiveParser.cs" Link="Core\WalkthroughDirectiveParser.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\WorkspaceExplorerService.cs" Link="Core\WorkspaceExplorerService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\WorkspaceIndexService.cs" Link="Core\WorkspaceIndexService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\WorkspaceSearchQuery.cs" Link="Core\WorkspaceSearchQuery.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidDiagramIndexService.cs" Link="Core\MermaidDiagramIndexService.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PrDiffReportBuilder.cs" Link="Core\PrDiffReportBuilder.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PrDiffHighlightBuilder.cs" Link="Core\PrDiffHighlightBuilder.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\PrDiffCliOutput.cs" Link="Core\PrDiffCliOutput.cs" />
+    <Compile Include="..\MermaidDiagramApp\Services\MermaidErrorDiagnosticParser.cs" Link="Core\MermaidErrorDiagnosticParser.cs" />
+  </ItemGroup>
+</Project>

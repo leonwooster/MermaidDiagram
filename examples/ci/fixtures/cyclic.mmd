@@ -1,0 +1,4 @@
+flowchart TD
+  OrderService[Order service] --> PaymentService[Payment service]
+  PaymentService --> LedgerService[Ledger service]
+  LedgerService --> OrderService

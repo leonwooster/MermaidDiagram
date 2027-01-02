@@ -293,6 +293,22 @@ public sealed class CommandPaletteService
         new BuiltInPaletteEntry("File.ExportWalkthroughHtml", "Export walkthrough (HTML)", "File"),
         new BuiltInPaletteEntry("File.ExportWalkthroughPng", "Export walkthrough (PNG sequence)", "File"),
         new BuiltInPaletteEntry("Plugins.Marketplace", "Browse plugin marketplace", "Plugins"),
+        // v2.1 (§7.4)
+        new BuiltInPaletteEntry("Tools.LintDiagram", "Lint & Health: Current Document", "Tools"),
+        new BuiltInPaletteEntry("Tools.LintWorkspace", "Lint Workspace", "Tools"),
+        new BuiltInPaletteEntry("Tools.LintFixAll", "Lint: Fix All Safe Problems", "Tools"),
+        new BuiltInPaletteEntry("Tools.CreateLintConfig", "Create .mermaidlint.json", "Tools"),
+        new BuiltInPaletteEntry("Tools.CheckWorkspaceLinks", "Check Workspace Links", "Tools"),
+        new BuiltInPaletteEntry("Tools.SaveLocalVersion", "Save Local Version", "Tools"),
+        new BuiltInPaletteEntry("View.InsightsDock", "Toggle Insights Dock", "View"),
+        new BuiltInPaletteEntry("View.DiffSideBySide", "Diff: Side-by-Side", "View"),
+        new BuiltInPaletteEntry("View.DiffOverlay", "Diff: Overlay", "View"),
+        new BuiltInPaletteEntry("File.ExportPrReview", "Export PR Review (Markdown + PNG)", "File"),
+        new BuiltInPaletteEntry("File.WorkspaceBatchExport", "Export Workspace…", "File"),
+        new BuiltInPaletteEntry("File.ExportWalkthroughPptx", "Export Walkthrough as PowerPoint", "File"),
+        new BuiltInPaletteEntry("File.ExportWiki", "Export Diagram to Wiki File…", "File"),
+        new BuiltInPaletteEntry("File.ImportFromWiki", "Import Diagram from Wiki File…", "File"),
+        new BuiltInPaletteEntry("File.WikiPullCompare", "Wiki: Pull & Compare", "File"),
     };
 
     /// <summary>

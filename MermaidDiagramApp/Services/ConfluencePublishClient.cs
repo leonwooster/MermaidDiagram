@@ -20,7 +20,7 @@ namespace MermaidDiagramApp.Services
     /// the anchored sync section (<see cref="ConfluenceStorageBuilder"/>) and PUTs version n+1. A 409 on
     /// the PUT re-reads the page and retries once. Never throws from the async methods.
     /// </summary>
-    internal sealed class ConfluencePublishClient : PublishHttpClientBase
+    internal sealed class ConfluencePublishClient : PublishHttpClientBase, IWikiPullClient
     {
         public const string AtlassianTokenHeader = "X-Atlassian-Token";
         public const string VersionMessage = "Diagram synced from MermaidDiagram";
@@ -330,6 +330,59 @@ namespace MermaidDiagramApp.Services
 
         #endregion
 
+        #region Pull (v2.1)
+
+        internal static string PullUrl(string baseUrl, string pageId) => $"{baseUrl}/rest/api/content/{pageId}?expand=body.storage,version";
+
+        /// <inheritdoc />
+        public async Task<WikiPullResult> PullAsync(PublishTargetProfile profile, string secret, PublishFileState? state, CancellationToken ct)
+        {
+            var known = Secrets(secret);
+            WikiPullResult PullFail(PublishErrorKind kind, string message) =>
+                new(false, kind, Clean(message, known), null, WikiFormat.ConfluenceStorage, null, null, null, null);
+            try
+            {
+                var validation = PublishTargetValidator.ValidateProfile(profile);
+                if (!validation.IsValid) return PullFail(PublishErrorKind.InvalidConfig, validation.Error!);
+                var p = validation.Normalized!;
+                if (p.Provider != _kind) return PullFail(PublishErrorKind.InvalidConfig, "The target doesn't match this publisher.");
+                if (string.IsNullOrWhiteSpace(secret)) return PullFail(PublishErrorKind.MissingToken, $"Add a token for {p.Name} first.");
+                secret = secret.Trim();
+                known = KnownSecrets(p, secret);
+
+                using var message = CreateRequest(HttpMethod.Get, PullUrl(p.BaseUrl!, p.PageId!), Headers(p, secret));
+                var response = await SendAsync(message, known, ct).ConfigureAwait(false);
+                if (!response.Success) return PullFail(response.Kind, Describe(response, p));
+
+                using var document = JsonDocument.Parse(response.Body);
+                var root = document.RootElement;
+                var storage = TryGet(root, "body", JsonValueKind.Object, out var body) && TryGet(body, "storage", JsonValueKind.Object, out var s)
+                    ? GetString(s, "value") ?? string.Empty
+                    : string.Empty;
+                int? version = null;
+                DateTimeOffset? when = null;
+                string? by = null;
+                if (TryGet(root, "version", JsonValueKind.Object, out var v))
+                {
+                    if (GetInt64(v, "number") is long n && n >= 0 && n < int.MaxValue) version = (int)n;
+                    if (DateTimeOffset.TryParse(GetString(v, "when"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)) when = parsed.ToUniversalTime();
+                    if (TryGet(v, "by", JsonValueKind.Object, out var author)) by = GetString(author, "displayName");
+                }
+                return new WikiPullResult(true, PublishErrorKind.None, Clean($"Read page {p.PageId}" + (version is int vv ? $" (version {vv.ToString(CultureInfo.InvariantCulture)})" : string.Empty) + ".", known),
+                    storage, WikiFormat.ConfluenceStorage, version, p.PageId, when, by == null ? null : Clean(by, known));
+            }
+            catch (Exception ex) when (IsShapeException(ex))
+            {
+                return PullFail(PublishErrorKind.UnexpectedResponse, "Confluence returned an unexpected response.");
+            }
+            catch (Exception ex)
+            {
+                return PullFail(PublishErrorKind.UnexpectedResponse, $"The pull failed: {ex.Message}");
+            }
+        }
+
+        #endregion
+
         #region Shared
 
         // Validates the request and picks the image bytes. Null + error when the request can't be published.
@@ -381,8 +434,12 @@ namespace MermaidDiagramApp.Services
         }
 
         private static string BuildSection(PublishRequest request, PublishTargetProfile profile, string fileName) =>
-            ConfluenceStorageBuilder.BuildSection(request.MarkerId, request.DiagramTitle, fileName, request.MermaidSource, profile.IncludeSource,
-                request.AppVersion, request.NowUtc, request.ContentHash);
+            profile.RoundTripMetadata
+                // v2.1: the round-trip header is the first line of the code macro (the source is always included)
+                ? ConfluenceStorageBuilder.BuildSection(request.MarkerId, request.DiagramTitle, fileName, WikiPublishRoundTrip.ComposeSource(request), true,
+                    request.AppVersion, request.NowUtc, request.ContentHash)
+                : ConfluenceStorageBuilder.BuildSection(request.MarkerId, request.DiagramTitle, fileName, request.MermaidSource, profile.IncludeSource,
+                    request.AppVersion, request.NowUtc, request.ContentHash);
 
         private string Describe(PublishHttpResponse response, PublishTargetProfile profile) => response.Kind switch
         {

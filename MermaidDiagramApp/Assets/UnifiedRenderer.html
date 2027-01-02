@@ -88,6 +88,21 @@
             --mdd-wt-dim-opacity: 0.22;
             --mdd-wt-notes-bg: rgba(13, 17, 23, 0.94);
             --mdd-wt-notes-fg: #e6edf3;
+
+            /* v2.1 tokens: visual diff filters / overlay / pulse, lint hotspots, reveal pulse and workspace links */
+            --mdd-diff-hidden-opacity: 0.12;
+            --mdd-diff-removed-dash: 6 4;
+            --mdd-diff-pulse: #58a6ff;
+            --mdd-lint-error: #f85149;
+            --mdd-lint-error-fill: rgba(248, 81, 73, 0.16);
+            --mdd-lint-warn: #d29922;
+            --mdd-lint-warn-fill: rgba(210, 153, 34, 0.16);
+            --mdd-lint-info: #58a6ff;
+            --mdd-lint-info-fill: rgba(88, 166, 255, 0.14);
+            --mdd-lint-badge-fg: #0d1117;
+            --mdd-reveal-pulse: #58a6ff;
+            --mdd-wikilink: #58a6ff;
+            --mdd-broken-link: #f85149;
         }
 
         body.light-theme {
@@ -147,6 +162,20 @@
             --mdd-wt-dim-opacity: 0.22;
             --mdd-wt-notes-bg: rgba(246, 248, 250, 0.97);
             --mdd-wt-notes-fg: #1f2328;
+
+            --mdd-diff-hidden-opacity: 0.12;
+            --mdd-diff-removed-dash: 6 4;
+            --mdd-diff-pulse: #0969da;
+            --mdd-lint-error: #cf222e;
+            --mdd-lint-error-fill: rgba(207, 34, 46, 0.12);
+            --mdd-lint-warn: #9a6700;
+            --mdd-lint-warn-fill: rgba(154, 103, 0, 0.14);
+            --mdd-lint-info: #0969da;
+            --mdd-lint-info-fill: rgba(9, 105, 218, 0.12);
+            --mdd-lint-badge-fg: #ffffff;
+            --mdd-reveal-pulse: #0969da;
+            --mdd-wikilink: #0969da;
+            --mdd-broken-link: #cf222e;
         }
 
         #content-container {
@@ -2075,6 +2104,217 @@
         @media print {
             .walkthrough-root { display: none !important; }
         }
+
+        /* v2.1 visual diff */
+        .mdd-diff-toolbar {
+            display: none;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-bottom: 1px solid var(--mdd-surface-stroke);
+            font-size: 12px;
+        }
+
+        .mdd-diff-view.mdd-diff-v21 .mdd-diff-toolbar { display: flex; }
+        .mdd-diff-view.mdd-diff-v21 .mdd-diff-legend > .mdd-diff-chip { display: none; }
+
+        .mdd-diff-mode-switch {
+            display: inline-flex;
+            border: 1px solid var(--mdd-surface-stroke);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .mdd-diff-toolbar button {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid transparent;
+            border-radius: 4px;
+            padding: 2px 10px;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .mdd-diff-toolbar button:focus-visible,
+        .mdd-diff-filter:focus-within {
+            outline: 2px solid var(--mdd-accent);
+            outline-offset: 1px;
+        }
+
+        .mdd-diff-mode-switch button { border-radius: 0; }
+        .mdd-diff-mode-switch button[aria-pressed="true"] { background: var(--mdd-accent-subtle); color: var(--mdd-accent); }
+
+        .mdd-diff-filter {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 1px 8px;
+            border-radius: 999px;
+            border: 1px solid currentColor;
+            cursor: pointer;
+        }
+
+        .mdd-diff-filter.mdd-diff-chip-added { color: var(--mdd-diff-added); background: var(--mdd-diff-added-fill); }
+        .mdd-diff-filter.mdd-diff-chip-removed { color: var(--mdd-diff-removed); background: var(--mdd-diff-removed-fill); }
+        .mdd-diff-filter.mdd-diff-chip-modified { color: var(--mdd-diff-modified); background: var(--mdd-diff-modified-fill); }
+        .mdd-diff-filter.mdd-diff-chip-unchanged { color: var(--mdd-text-secondary); }
+        .mdd-diff-filter input { margin: 0; accent-color: currentColor; }
+
+        .mdd-diff-onion { display: none; align-items: center; gap: 4px; color: var(--mdd-text-secondary); }
+        .mdd-diff-view.mdd-diff-onion-on[data-mode="overlay"] .mdd-diff-onion { display: inline-flex; }
+
+        .mdd-diff-overlay-header {
+            padding: 6px 12px;
+            font-size: 12px;
+            color: var(--mdd-text-secondary);
+            border-bottom: 1px solid var(--mdd-surface-stroke);
+        }
+
+        .mdd-diff-overlay-pane {
+            display: none;
+            flex: 1;
+            min-height: 0;
+            flex-direction: column;
+        }
+
+        .mdd-diff-view[data-mode="overlay"] .mdd-diff-grid { display: none; }
+        .mdd-diff-view[data-mode="overlay"] .mdd-diff-overlay-pane { display: flex; }
+
+        .mdd-diff-view.mdd-diff-pz .mdd-diff-stage {
+            position: relative;
+            overflow: hidden;
+            padding: 0;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .mdd-diff-view.mdd-diff-pz .mdd-diff-stage.mdd-diff-panning { cursor: grabbing; }
+
+        .mdd-diff-view.mdd-diff-pz .mdd-diff-stage > svg {
+            position: absolute;
+            left: 0;
+            top: 0;
+            max-width: none;
+            transform-origin: 0 0;
+        }
+
+        .mdd-diff-view .mdd-diff-stage > svg.mdd-diff-onion-after { pointer-events: none; }
+
+        html.mdd-diff-hide-added .mdd-diff-view [data-mdd-diff="added"],
+        html.mdd-diff-hide-removed .mdd-diff-view [data-mdd-diff="removed"],
+        html.mdd-diff-hide-modified .mdd-diff-view [data-mdd-diff="modified"],
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.node:not([data-mdd-diff]),
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.cluster:not([data-mdd-diff]),
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.edgePaths > g:not([data-mdd-diff]),
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.edgePaths > path:not([data-mdd-diff]),
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.edgeLabel,
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.participant:not([data-mdd-diff]),
+        html.mdd-diff-hide-unchanged .mdd-diff-view .mdd-diff-stage g.message:not([data-mdd-diff]) {
+            opacity: var(--mdd-diff-hidden-opacity) !important;
+        }
+
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > rect,
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > polygon,
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > circle,
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > ellipse,
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > path,
+        .mdd-diff-overlay-pane g.mdd-diff-node.mdd-diff-removed > g > rect,
+        .mdd-diff-overlay-pane g.mdd-diff-edge.mdd-diff-removed path:not(.marker),
+        .mdd-diff-overlay-pane path.mdd-diff-edge.mdd-diff-removed,
+        .mdd-diff-overlay-pane line.mdd-diff-edge.mdd-diff-removed {
+            stroke-dasharray: var(--mdd-diff-removed-dash) !important;
+        }
+
+        .mdd-diff-view path.mdd-diff-edge.mdd-diff-added { stroke: var(--mdd-diff-added) !important; stroke-width: 2.5px !important; }
+        .mdd-diff-view path.mdd-diff-edge.mdd-diff-removed { stroke: var(--mdd-diff-removed) !important; stroke-width: 2.5px !important; }
+        .mdd-diff-view path.mdd-diff-edge.mdd-diff-modified { stroke: var(--mdd-diff-modified) !important; stroke-width: 2.5px !important; }
+        .mdd-diff-view text.mdd-diff-node.mdd-diff-removed { fill: var(--mdd-diff-removed) !important; }
+
+        .mdd-diff-pulse {
+            outline: 3px solid var(--mdd-diff-pulse);
+            outline-offset: 3px;
+            animation: mdd-diff-pulse 0.5s ease-in-out 3;
+        }
+
+        @keyframes mdd-diff-pulse {
+            50% { opacity: 0.3; }
+        }
+
+        /* v2.1 lint hotspots */
+        .mdd-lint-layer { pointer-events: none; }
+        .mdd-lint-outline { fill: none; stroke-width: 2px; }
+        .mdd-lint-outline.mdd-lint-error { stroke: var(--mdd-lint-error); fill: var(--mdd-lint-error-fill); }
+        .mdd-lint-outline.mdd-lint-warn { stroke: var(--mdd-lint-warn); fill: var(--mdd-lint-warn-fill); }
+        .mdd-lint-outline.mdd-lint-info { stroke: var(--mdd-lint-info); fill: var(--mdd-lint-info-fill); }
+        .mdd-lint-outline.mdd-lint-cycle { stroke-dasharray: 5 3; }
+
+        path.mdd-lint-edge.mdd-lint-error, g.mdd-lint-edge.mdd-lint-error path:not(.marker) { stroke: var(--mdd-lint-error) !important; stroke-width: 2.5px !important; }
+        path.mdd-lint-edge.mdd-lint-warn, g.mdd-lint-edge.mdd-lint-warn path:not(.marker) { stroke: var(--mdd-lint-warn) !important; stroke-width: 2.5px !important; }
+        path.mdd-lint-edge.mdd-lint-info, g.mdd-lint-edge.mdd-lint-info path:not(.marker) { stroke: var(--mdd-lint-info) !important; stroke-width: 2px !important; }
+        path.mdd-lint-edge.mdd-lint-cycle, g.mdd-lint-edge.mdd-lint-cycle path:not(.marker) { stroke-dasharray: 6 4 !important; }
+
+        .mdd-lint-badge { pointer-events: all; cursor: pointer; }
+        .mdd-lint-badge circle { stroke: var(--mdd-lint-badge-fg); stroke-width: 1px; }
+        .mdd-lint-badge.mdd-lint-error circle { fill: var(--mdd-lint-error); }
+        .mdd-lint-badge.mdd-lint-warn circle { fill: var(--mdd-lint-warn); }
+        .mdd-lint-badge.mdd-lint-info circle { fill: var(--mdd-lint-info); }
+        .mdd-lint-badge text { fill: var(--mdd-lint-badge-fg); font-size: 10px; font-weight: 700; font-family: 'Segoe UI', sans-serif; }
+        .mdd-lint-badge:focus-visible circle { stroke: var(--text-color); stroke-width: 2px; }
+        .mdd-lint-badge.mdd-lint-focus { animation: mdd-lint-badge-pulse 0.5s ease-in-out 3; }
+
+        @keyframes mdd-lint-badge-pulse {
+            50% { opacity: 0.35; }
+        }
+
+        /* v2.1 workspace links */
+        .markdown-body a.mdd-wikilink {
+            color: var(--mdd-wikilink);
+            border-bottom: 1px dotted var(--mdd-wikilink);
+        }
+
+        #content-container a.mdd-broken-link {
+            color: var(--mdd-broken-link);
+            text-decoration: underline wavy var(--mdd-broken-link);
+        }
+
+        .mdd-reveal-pulse {
+            outline: 3px solid var(--mdd-reveal-pulse);
+            outline-offset: 4px;
+            animation: mdd-reveal-pulse 0.6s ease-in-out 3;
+        }
+
+        @keyframes mdd-reveal-pulse {
+            50% { opacity: 0.35; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .mdd-diff-pulse,
+            .mdd-reveal-pulse,
+            .mdd-lint-badge,
+            .mdd-lint-badge.mdd-lint-focus {
+                animation: none !important;
+            }
+        }
+
+        @media (forced-colors: active) {
+            .mdd-diff-view g.mdd-diff-node > rect,
+            .mdd-diff-view g.mdd-diff-node > polygon,
+            .mdd-diff-view g.mdd-diff-node > path,
+            .mdd-diff-view path.mdd-diff-edge,
+            .mdd-diff-view g.mdd-diff-edge path:not(.marker),
+            .mdd-lint-outline,
+            path.mdd-lint-edge,
+            g.mdd-lint-edge path:not(.marker) {
+                stroke: CanvasText !important;
+            }
+            .mdd-lint-badge circle { fill: Highlight !important; stroke: CanvasText !important; }
+            .mdd-lint-badge text { fill: HighlightText !important; }
+            .mdd-diff-pulse,
+            .mdd-reveal-pulse { outline-color: Highlight !important; }
+            .markdown-body a.mdd-wikilink { color: LinkText !important; border-bottom-color: LinkText !important; }
+            #content-container a.mdd-broken-link { color: Mark !important; text-decoration-color: Mark !important; }
+        }
     </style>
 </head>
 <body>
@@ -2207,6 +2447,20 @@
             <label class="mdd-diff-dim-toggle"><input type="checkbox" class="mdd-diff-dim-checkbox" checked> Dim unchanged</label>
             <span class="mdd-diff-note" aria-live="polite"></span>
         </div>
+        <!-- v2.1 visual diff toolbar: mode switch (S / O), filter chips (1–4), Fit (F) / 1:1 (0), onion-skin opacity -->
+        <div class="mdd-diff-toolbar" role="toolbar" aria-label="Diff view options">
+            <span class="mdd-diff-mode-switch" role="group" aria-label="Diff mode">
+                <button type="button" data-mode="side" aria-pressed="true" title="Side-by-side (S)">Side-by-side</button>
+                <button type="button" data-mode="overlay" aria-pressed="false" title="Overlay (O)">Overlay</button>
+            </span>
+            <label class="mdd-diff-filter mdd-diff-chip-added" title="Toggle added (1)"><input type="checkbox" data-filter="added" checked> + Added</label>
+            <label class="mdd-diff-filter mdd-diff-chip-removed" title="Toggle removed (2)"><input type="checkbox" data-filter="removed" checked> &#x2212; Removed</label>
+            <label class="mdd-diff-filter mdd-diff-chip-modified" title="Toggle modified (3)"><input type="checkbox" data-filter="modified" checked> ~ Modified</label>
+            <label class="mdd-diff-filter mdd-diff-chip-unchanged" title="Toggle unchanged (4)"><input type="checkbox" data-filter="unchanged" checked> Unchanged</label>
+            <button type="button" class="mdd-diff-fit" title="Fit (F)">Fit</button>
+            <button type="button" class="mdd-diff-actual" title="Actual size (0)">1:1</button>
+            <label class="mdd-diff-onion" title="Onion-skin: After opacity">After <input type="range" class="mdd-diff-onion-range" min="0" max="100" value="50" aria-label="After opacity"></label>
+        </div>
         <div class="mdd-diff-grid">
             <section class="mdd-diff-pane" data-side="before">
                 <div class="mdd-diff-pane-header">Before</div>
@@ -2217,6 +2471,11 @@
                 <div class="mdd-diff-stage"></div>
             </section>
         </div>
+        <!-- v2.1 visual diff: single-stage overlay (union diagram, or onion-skin for non-structural types) -->
+        <section class="mdd-diff-overlay-pane" data-side="overlay" aria-label="Overlay diff">
+            <div class="mdd-diff-overlay-header">Overlay</div>
+            <div class="mdd-diff-stage"></div>
+        </section>
     </div>
     
     <script>
@@ -2399,10 +2658,12 @@
             // v1.9: Ctrl+Shift+P Command Palette, Ctrl+Shift+X Plugin Manager
             const isCommandPalette = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'P' || e.key === 'p');
             const isPluginManager = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'X' || e.key === 'x');
+            // v2.1: Ctrl+Shift+Q Insights Dock (Shift+F7 Lint and Alt+F7 Check Workspace Links are forwarded F7 + modifiers)
+            const isInsightsDock = e.ctrlKey && e.shiftKey && !e.altKey && (e.key === 'Q' || e.key === 'q');
             const drillKey = drillState.active && e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !isTextInput(e.target)
                 ? (e.key === 'ArrowLeft' ? 'DrillBack' : e.key === 'ArrowRight' ? 'DrillForward' : e.key === 'ArrowUp' ? 'DrillUp' : null)
                 : null;
-            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !isStyleInspector && !isIconPacks && !isPublish && !isCoEdit && !isCommandPalette && !isPluginManager && !drillKey && !FORWARDED_KEYS.has(e.key)) return;
+            if (!isCopyAsImage && !isOutlineToggle && !isTabCycle && !isExport && !isQuickOpen && !isWorkspaceSearch && !isSnippetPicker && !isReopenTab && !isSplitCompare && !zoomKey && !isGitHistory && !isCanvasToggle && !isCanvasUndo && !isAiCopilot && !isExplorer && !isStudio && !isStyleInspector && !isIconPacks && !isPublish && !isCoEdit && !isCommandPalette && !isPluginManager && !isInsightsDock && !drillKey && !FORWARDED_KEYS.has(e.key)) return;
 
             e.preventDefault();
             postToHost({
@@ -2411,7 +2672,7 @@
                     : isGitHistory ? 'G' : isCanvasToggle ? 'M' : isCanvasUndo ? (e.key.toLowerCase() === 'y' || e.shiftKey ? 'Y' : 'Z')
                     : isAiCopilot ? 'A' : isExplorer ? 'B' : isStudio ? 'N'
                     : isStyleInspector ? 'L' : isIconPacks ? 'K' : isPublish ? 'U' : isCoEdit ? 'H'
-                    : isCommandPalette ? 'P' : isPluginManager ? 'X' : drillKey ? drillKey : e.key,
+                    : isCommandPalette ? 'P' : isPluginManager ? 'X' : isInsightsDock ? 'Q' : drillKey ? drillKey : e.key,
                 ctrlKey: e.ctrlKey,
                 shiftKey: e.shiftKey,
                 altKey: e.altKey
@@ -2905,6 +3166,7 @@
             afterCanvasContentSwap();
             afterV180ContentSwap(request);
             afterV190ContentSwap();
+            afterV210ContentSwap();
         }
 
         // Clears the preview (empty document). Supersedes any in-flight render and drops stale
@@ -4658,6 +4920,8 @@
                     }
 
                     window.md.use(sourceLinePlugin);
+                    // v2.1: [[wiki]] links (registered after texmath; see the v2.1 workspace links section)
+                    registerWikiLinkRule(window.md);
                     log('markdown-it initialized');
                 }
 
@@ -5118,6 +5382,7 @@
                 diagramHeights.set(job.cacheKey, div.offsetHeight);
                 scheduleV180Decorations();
                 afterV190DiagramFilled();
+                afterV210DiagramFilled(job.index);
             }
         }
 
@@ -6361,13 +6626,21 @@
             stripCanvasDecorations(clone);
             const round = v => Math.round(v * 100) / 100;
             const b = spot.box;
+            // v2.1 (PPTX callouts): the focus elements' box in frame coordinates (clipped to the frame), null without focus
+            const focusBox = r.focus.size > 0 ? unionBox(svg, Array.from(r.focus)) : null;
+            let focus = null;
+            if (focusBox) {
+                const fx = Math.max(0, focusBox.x - b.x), fy = Math.max(0, focusBox.y - b.y);
+                const fw = Math.min(b.w, focusBox.x - b.x + focusBox.w) - fx, fh = Math.min(b.h, focusBox.y - b.y + focusBox.h) - fy;
+                if (fw > 0 && fh > 0) focus = { x: round(fx), y: round(fy), width: round(fw), height: round(fh) };
+            }
             clone.setAttribute('viewBox', `${round(b.x)} ${round(b.y)} ${round(b.w)} ${round(b.h)}`);
             clone.setAttribute('width', String(round(b.w)));
             clone.setAttribute('height', String(round(b.h)));
             ['width', 'height', 'max-width', 'margin-left', 'margin-top', 'visibility'].forEach(prop => clone.style.removeProperty(prop));
             clone.removeAttribute('data-walkthrough');
             const xml = serializeSvg(clone);
-            return JSON.stringify({ svg: window.fixSvgZOrder ? window.fixSvgZOrder(xml, theme) : xml, width: round(b.w), height: round(b.h) });
+            return JSON.stringify({ svg: window.fixSvgZOrder ? window.fixSvgZOrder(xml, theme) : xml, width: round(b.w), height: round(b.h), focus: focus });
         }
 
         // Offscreen frames (no walkthrough on screen): getWalkthroughFrameSvg(i, payload) renders the payload's
@@ -6633,6 +6906,12 @@
             // drag ghost and drop-target highlight
             svg.querySelectorAll('#mdd-canvas-inline-editor, #mdd-canvas-context, .mdd-canvas-ghost').forEach(el => el.remove());
             svg.querySelectorAll('.mdd-canvas-drop-target').forEach(el => el.classList.remove('mdd-canvas-drop-target'));
+            // v2.1: lint hotspot layer (outlines / badges) and edge tints, reveal / diff pulses (page-only decorations)
+            svg.querySelectorAll('.mdd-lint-layer').forEach(el => el.remove());
+            svg.querySelectorAll('.mdd-lint-edge, .mdd-reveal-pulse, .mdd-diff-pulse').forEach(el => {
+                el.classList.remove('mdd-lint-edge', 'mdd-lint-error', 'mdd-lint-warn', 'mdd-lint-info', 'mdd-lint-cycle', 'mdd-reveal-pulse', 'mdd-diff-pulse');
+                el.removeAttribute('data-mdd-lint');
+            });
             // v1.7: every data-canvas-* tag (family, participants, messages, entities, classes, relationships);
             // v1.8: data-drill-* and data-peer tags
             [svg].concat(Array.from(svg.querySelectorAll('*'))).forEach(el => {
@@ -9305,6 +9584,7 @@
                     if (svgElement) {
                         svgElement.removeAttribute('tabindex');
                         if (structural) applyDiffHighlights(svgElement, highlights[side]);
+                        if (structural && typeof applyV210SideExtras === 'function') applyV210SideExtras(svgElement, side, highlights);
                         svgElement.classList.toggle('mdd-diff-dim', diffState.dim && structural);
                     }
                 } catch (error) {
@@ -9403,6 +9683,782 @@
             });
             return result;
         };
+
+        // ------------------------------------------------------------------
+        // v2.1 visual diff: BEGIN (spec §2.7 / §8.2)
+        // ------------------------------------------------------------------
+        // Extends the v1.6 #mdd-diff-view. A payload with `mode` ("side" | "overlay") turns on the v2.1 toolbar:
+        // mode switch, filter chips (html.mdd-diff-hide-*: filtered elements fade to --mdd-diff-hidden-opacity, the
+        // layout never moves), synchronized pan/zoom (createPanZoom; both panes fit the union of both viewBoxes, so the
+        // same diagram point sits at the same screen position), a single-stage overlay (payload.overlay = the host's
+        // union diagram + statuses; onion-skin of both versions for non-structural types), focus / pulse, element
+        // clicks → diagramDiffElementClick and a composed export SVG. A payload without `mode` keeps the v1.6
+        // behaviour exactly. Page → host: diagramDiffModeChanged {mode}, diagramDiffFilterChanged {filter},
+        // diagramDiffElementClick {key, side, line}. SVG markup is parsed with DOMParser and imported (no markup sinks).
+        const V21_DIFF_FILTERS = ['added', 'removed', 'modified', 'unchanged'];
+        const V21_DIFF_MODES = ['side', 'overlay'];
+        const V21_DIFF_NS = 'http://www.w3.org/2000/svg';
+        const v21Diff = {
+            installed: false, enabled: false, mode: 'side', onion: false,
+            filter: { added: true, removed: true, modified: true, unchanged: true },
+            zoomers: null, pulseTimer: 0, exportSeq: 0
+        };
+
+        function v21TextEntry(element) {
+            if (!element || !(element instanceof Element)) return false;
+            if (element.tagName === 'TEXTAREA' || element.tagName === 'SELECT' || element.isContentEditable) return true;
+            return element.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(String(element.type).toLowerCase());
+        }
+
+        // Mermaid SVG markup → an imported <svg> element (XML first; HTML parser for foreignObject labels)
+        function parseSvgMarkup(markup) {
+            const text = String(markup || '');
+            let root = null;
+            try {
+                const xml = new DOMParser().parseFromString(text, 'image/svg+xml');
+                const el = xml.documentElement;
+                if (el && el.nodeName.toLowerCase() === 'svg' && el.getElementsByTagName('parsererror').length === 0) root = el;
+            } catch (_) { root = null; }
+            if (!root) {
+                const html = new DOMParser().parseFromString('<!DOCTYPE html><body>' + text, 'text/html');
+                root = html.body ? html.body.querySelector('svg') : null;
+            }
+            return root ? document.importNode(root, true) : null;
+        }
+
+        function renderV21Code(code, theme, tag) {
+            return enqueueRender(async () => {
+                ensureMermaidConfig('preview', theme);
+                const id = 'mdd-diff-' + tag + '-' + (++diffState.seq);
+                try {
+                    const { svg } = await mermaid.render(id, window.preprocessMermaidCode(code));
+                    return applyHandDrawnFallback(svg);
+                } finally {
+                    cleanupMermaidArtifacts(id);
+                }
+            });
+        }
+
+        function astFind(svg, value) {
+            if (!svg) return null;
+            for (const el of svg.querySelectorAll('[data-ast]')) {
+                if (el.getAttribute('data-ast') === value) return el;
+            }
+            return null;
+        }
+
+        // Elements by Mermaid DOM id (classId-X-0, state-X-0, entity-X-0, flowchart-X-0)
+        function domIdFind(svg, id) {
+            if (!svg) return null;
+            for (const el of svg.querySelectorAll('g[id]')) {
+                const match = MERMAID_DOM_ID_PATTERN.exec(el.id);
+                if (match && match[1] === id) return el;
+            }
+            return null;
+        }
+
+        // Diff / lint element keys: "API", "API>Queue#0", "S>L:audit#0", "Order.member", and prefixed forms
+        // "n:A", "p:A", "s:G", "c:A", "t:E", "st:S", "e:A>B#0", "m:A>B#1" (occurrences are 0-based).
+        function findKeyedElement(svg, key) {
+            if (!svg || typeof key !== 'string' || !key || key.length > 512) return null;
+            let kind = null, id = key.trim();
+            const prefixed = /^(n|p|s|c|t|st|e|m):(.+)$/.exec(id);
+            if (prefixed) { kind = prefixed[1]; id = prefixed[2]; }
+            if (kind === null || kind === 'e' || kind === 'm') {
+                const edge = /^(.+?)>(.+?)(?::[^#]*)?(?:#(\d+))?$/.exec(id);
+                if (edge && (kind !== null || /#\d+$/.test(id))) {
+                    const occ = edge[3] ? parseInt(edge[3], 10) : 0;
+                    const suffix = occ > 0 ? '#' + (occ + 1) : '';
+                    if (kind !== 'm') {
+                        const el = findEdgeElement(svg, edge[1], edge[2], occ) || astFind(svg, 'e:' + edge[1] + '>' + edge[2] + suffix);
+                        if (el) return el;
+                    }
+                    return astFind(svg, 'm:' + edge[1] + '>' + edge[2] + suffix) || (occ === 0 ? astFind(svg, 'm:' + edge[1] + '>' + edge[2] + '#1') : null);
+                }
+                if (kind === 'e' || kind === 'm') return null;
+            }
+            if (kind === 's') return astFind(svg, 's:' + id) || findCluster(svg, id);
+            const node = id => findDiagramNode(svg, id) || astFind(svg, 'p:' + id) || astFind(svg, 'a:' + id) || domIdFind(svg, id);
+            const direct = node(id) || (kind === null ? (astFind(svg, 's:' + id) || findCluster(svg, id)) : null);
+            if (direct) return direct;
+            // class members / ER attributes ("Owner.member") → their owner
+            const dot = id.indexOf('.');
+            return dot > 0 ? node(id.slice(0, dot)) : null;
+        }
+
+        function svgUnionBounds(svgs) {
+            let b = null;
+            svgs.forEach(svg => {
+                const vb = svgViewBox(svg);
+                if (!b) { b = { x: vb.x, y: vb.y, w: vb.w, h: vb.h }; return; }
+                const x2 = Math.max(b.x + b.w, vb.x + vb.w), y2 = Math.max(b.y + b.h, vb.y + vb.h);
+                b.x = Math.min(b.x, vb.x); b.y = Math.min(b.y, vb.y); b.w = x2 - b.x; b.h = y2 - b.y;
+            });
+            return b;
+        }
+
+        // Pan / zoom for one stage (generalized lightbox maths: 0.1–8×, wheel exp(-delta*0.0015), 4 px drag threshold).
+        // Transforms are in diagram units relative to the shared bounds: an SVG whose viewBox starts at (vx, vy) is
+        // offset by (vx - bounds.x) * scale, so equal transforms show equal diagram points at equal screen positions.
+        function createPanZoom(stage, opts) {
+            const o = opts || {};
+            const st = { s: 1, tx: 0, ty: 0, bounds: null, drag: null, suppressClick: false, listeners: [] };
+            const clampScale = s => Math.min(8, Math.max(0.1, Number.isFinite(s) ? s : 1));
+            const r2 = v => Math.round(v * 100) / 100;
+            const getTransform = () => ({ scale: Math.round(st.s * 10000) / 10000, x: r2(st.tx), y: r2(st.ty) });
+            function apply() {
+                stage.querySelectorAll(':scope > svg').forEach(svg => {
+                    const vb = svgViewBox(svg);
+                    const b = st.bounds || vb;
+                    svg.style.maxWidth = 'none';
+                    svg.style.width = vb.w + 'px';
+                    svg.style.height = vb.h + 'px';
+                    svg.style.transform = `translate(${r2(st.tx + (vb.x - b.x) * st.s)}px, ${r2(st.ty + (vb.y - b.y) * st.s)}px) scale(${Math.round(st.s * 10000) / 10000})`;
+                });
+            }
+            function emit(source) { const t = getTransform(); st.listeners.forEach(fn => { try { fn(t, source); } catch (_) { /* listener errors stay local */ } }); }
+            function setTransform(t, silent) {
+                if (!t || typeof t !== 'object') return getTransform();
+                st.s = clampScale(Number(t.scale));
+                st.tx = Number(t.x) || 0;
+                st.ty = Number(t.y) || 0;
+                apply();
+                if (!silent) emit('set');
+                return getTransform();
+            }
+            function stageSize() { const rect = stage.getBoundingClientRect(); return { w: rect.width, h: rect.height }; }
+            function fit(silent) {
+                const b = st.bounds || (stage.querySelector(':scope > svg') ? svgViewBox(stage.querySelector(':scope > svg')) : null);
+                const size = stageSize();
+                if (!b || !(size.w > 0) || !(size.h > 0)) return getTransform();
+                const pad = o.padding === undefined ? 16 : o.padding;
+                st.s = clampScale(Math.min((size.w - pad * 2) / Math.max(1, b.w), (size.h - pad * 2) / Math.max(1, b.h)));
+                st.tx = (size.w - b.w * st.s) / 2;
+                st.ty = (size.h - b.h * st.s) / 2;
+                apply();
+                if (!silent) emit('fit');
+                return getTransform();
+            }
+            function reset(silent) {
+                const b = st.bounds || (stage.querySelector(':scope > svg') ? svgViewBox(stage.querySelector(':scope > svg')) : { w: 0, h: 0 });
+                const size = stageSize();
+                st.s = 1;
+                st.tx = (size.w - b.w) / 2;
+                st.ty = (size.h - b.h) / 2;
+                apply();
+                if (!silent) emit('reset');
+                return getTransform();
+            }
+            function zoomAt(scale, px, py) {
+                const next = clampScale(scale);
+                const ratio = next / st.s;
+                st.tx = px - (px - st.tx) * ratio;
+                st.ty = py - (py - st.ty) * ratio;
+                st.s = next;
+                apply();
+                emit('zoom');
+            }
+            stage.addEventListener('wheel', (e) => {
+                if (e.ctrlKey || !stage.closest('.mdd-diff-pz') || !stage.querySelector(':scope > svg')) return;
+                e.preventDefault();
+                const rect = stage.getBoundingClientRect();
+                const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+                zoomAt(st.s * Math.exp(-delta * 0.0015), e.clientX - rect.left, e.clientY - rect.top);
+            }, { passive: false });
+            stage.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0 || !stage.closest('.mdd-diff-pz')) return;
+                st.drag = { x: e.clientX, y: e.clientY, tx: st.tx, ty: st.ty, moved: false, id: e.pointerId };
+                st.suppressClick = false;
+            });
+            stage.addEventListener('pointermove', (e) => {
+                const d = st.drag;
+                if (!d) return;
+                const dx = e.clientX - d.x, dy = e.clientY - d.y;
+                if (!d.moved && Math.hypot(dx, dy) < 4) return;
+                if (!d.moved) {
+                    d.moved = true;
+                    stage.classList.add('mdd-diff-panning');
+                    try { stage.setPointerCapture(d.id); } catch (_) { /* synthetic pointers */ }
+                }
+                st.tx = d.tx + dx;
+                st.ty = d.ty + dy;
+                apply();
+                emit('pan');
+            });
+            const endDrag = () => {
+                if (!st.drag) return;
+                st.suppressClick = st.drag.moved;
+                st.drag = null;
+                stage.classList.remove('mdd-diff-panning');
+            };
+            stage.addEventListener('pointerup', endDrag);
+            stage.addEventListener('pointercancel', endDrag);
+            // A drag never ends in an element click
+            stage.addEventListener('click', (e) => {
+                if (!st.suppressClick) return;
+                st.suppressClick = false;
+                e.preventDefault();
+                e.stopPropagation();
+            }, true);
+            return {
+                getTransform: getTransform, setTransform: setTransform, fit: fit, reset: reset, zoomAt: zoomAt, apply: apply,
+                setBounds: b => { st.bounds = b ? { x: b.x, y: b.y, w: b.w, h: b.h } : null; apply(); },
+                getBounds: () => (st.bounds ? Object.assign({}, st.bounds) : null),
+                onChange: fn => { if (typeof fn === 'function') st.listeners.push(fn); },
+                stage: stage
+            };
+        }
+
+        function v21Stage(side) {
+            const view = getDiffView();
+            return side === 'overlay' ? view.querySelector('.mdd-diff-overlay-pane .mdd-diff-stage') : diffPane(side).querySelector('.mdd-diff-stage');
+        }
+
+        function v21VisibleSides() {
+            return v21Diff.mode === 'overlay' ? ['overlay'] : ['before', 'after'];
+        }
+
+        function installV21Diff() {
+            if (v21Diff.installed) return;
+            v21Diff.installed = true;
+            const view = getDiffView();
+            const z = { before: createPanZoom(v21Stage('before')), after: createPanZoom(v21Stage('after')), overlay: createPanZoom(v21Stage('overlay')) };
+            v21Diff.zoomers = z;
+            // Synchronized side panes (silent set: no echo, no re-entry)
+            let syncing = false;
+            const link = (from, to) => from.onChange(t => {
+                if (syncing) return;
+                syncing = true;
+                try { to.setTransform(t, true); } finally { syncing = false; }
+            });
+            link(z.before, z.after);
+            link(z.after, z.before);
+
+            view.querySelectorAll('.mdd-diff-mode-switch button[data-mode]').forEach(button => {
+                button.addEventListener('click', () => setV21Mode(button.getAttribute('data-mode'), true));
+            });
+            view.querySelectorAll('.mdd-diff-filter input[data-filter]').forEach(input => {
+                input.addEventListener('change', () => {
+                    const next = Object.assign({}, v21Diff.filter);
+                    next[input.getAttribute('data-filter')] = input.checked;
+                    setV21Filter(next, true);
+                });
+            });
+            view.querySelector('.mdd-diff-fit').addEventListener('click', () => fitV21Visible());
+            view.querySelector('.mdd-diff-actual').addEventListener('click', () => resetV21Visible());
+            view.querySelector('.mdd-diff-onion-range').addEventListener('input', (e) => setOnionOpacity(Number(e.target.value) / 100));
+
+            // Element clicks → host (jump to the source line)
+            view.addEventListener('click', (e) => {
+                if (!v21Diff.enabled || !diffState.open) return;
+                const target = e.target instanceof Element ? e.target : null;
+                const stage = target ? target.closest('.mdd-diff-stage') : null;
+                if (!stage || !target.closest('svg')) return;
+                const info = diffElementKey(target);
+                if (!info) return;
+                const holder = stage.closest('[data-side]');
+                const side = holder ? holder.getAttribute('data-side') : 'after';
+                const message = { type: 'diagramDiffElementClick', key: info.key.slice(0, 512), side: V21_SIDES.includes(side) ? side : 'after' };
+                const line = diffChangeLine(info.key);
+                if (line !== null) message.line = line;
+                postToHost(message);
+            });
+
+            // Page keys while the diff view is open: S / O / F / 0 / 1–4 (Esc stays with installDiagramDiff)
+            window.addEventListener('keydown', (e) => {
+                if (!diffState.open || !v21Diff.enabled || isLightboxOpen()) return;
+                if (e.ctrlKey || e.altKey || e.metaKey || v21TextEntry(e.target)) return;
+                let handled = true;
+                switch (e.key) {
+                    case 's': case 'S': setV21Mode('side', true); break;
+                    case 'o': case 'O': setV21Mode('overlay', true); break;
+                    case 'f': case 'F': fitV21Visible(); break;
+                    case '0': resetV21Visible(); break;
+                    case '1': case '2': case '3': case '4': {
+                        const name = V21_DIFF_FILTERS[Number(e.key) - 1];
+                        const next = Object.assign({}, v21Diff.filter);
+                        next[name] = !next[name];
+                        setV21Filter(next, true);
+                        break;
+                    }
+                    default: handled = false;
+                }
+                if (!handled) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }, true);
+        }
+
+        const V21_SIDES = ['before', 'after', 'overlay'];
+
+        // Key of a clicked diff element: node / participant / subgraph id, or "from>to#occ" for edges and messages
+        function diffElementKey(target) {
+            const astEl = target.closest('[data-ast]');
+            if (astEl) {
+                const ast = astEl.getAttribute('data-ast') || '';
+                const edge = /^(e|m):(.+?)>(.+?)(?:#(\d+))?$/.exec(ast);
+                if (edge) {
+                    const occ = edge[4] ? Math.max(0, parseInt(edge[4], 10) - 1) : 0;
+                    if (edge[1] === 'm') {
+                        const p = diffState.payload;
+                        const changes = p && Array.isArray(p.changes) ? p.changes : [];
+                        const prefix = edge[2] + '>' + edge[3] + ':';
+                        const match = changes.filter(c => c && typeof c.key === 'string' && c.key.startsWith(prefix) && c.key.endsWith('#' + occ))[0];
+                        if (match) return { key: match.key };
+                    }
+                    return { key: edge[2] + '>' + edge[3] + '#' + occ };
+                }
+                const simple = /^[a-z]+:(.+)$/.exec(ast);
+                if (simple) return { key: simple[1] };
+            }
+            const node = target.closest('g.node');
+            if (node && node.getAttribute('data-id')) return { key: node.getAttribute('data-id') };
+            const cluster = target.closest('g.cluster');
+            if (cluster) { const id = clusterIdOf(cluster); if (id) return { key: id }; }
+            return null;
+        }
+
+        function diffChangeLine(key) {
+            const p = diffState.payload;
+            const changes = p && Array.isArray(p.changes) ? p.changes : [];
+            const hit = changes.find(c => c && c.key === key);
+            const line = hit ? Number(hit.line) : NaN;
+            return Number.isInteger(line) && line >= 1 ? line : null;
+        }
+
+        function readV21Filter(value) {
+            const source = value && typeof value === 'object' ? (value.filter && typeof value.filter === 'object' ? value.filter : value) : null;
+            if (!source) return null;
+            const out = {};
+            for (const name of V21_DIFF_FILTERS) {
+                const flag = source[name];
+                if (flag === undefined || flag === null) out[name] = true;
+                else if (typeof flag === 'boolean') out[name] = flag;
+                else return null;
+            }
+            return out;
+        }
+
+        function setV21Filter(filter, post) {
+            v21Diff.filter = Object.assign({}, filter);
+            const html = document.documentElement;
+            V21_DIFF_FILTERS.forEach(name => {
+                html.classList.toggle('mdd-diff-hide-' + name, v21Diff.enabled && !v21Diff.filter[name]);
+                const input = getDiffView().querySelector(`.mdd-diff-filter input[data-filter="${name}"]`);
+                if (input) input.checked = !!v21Diff.filter[name];
+            });
+            if (post) postToHost({ type: 'diagramDiffFilterChanged', filter: Object.assign({}, v21Diff.filter) });
+        }
+
+        function setV21Mode(mode, post) {
+            if (!V21_DIFF_MODES.includes(mode)) return false;
+            const changed = v21Diff.mode !== mode;
+            v21Diff.mode = mode;
+            const view = getDiffView();
+            if (v21Diff.enabled) view.setAttribute('data-mode', mode);
+            view.querySelectorAll('.mdd-diff-mode-switch button[data-mode]').forEach(button => {
+                button.setAttribute('aria-pressed', button.getAttribute('data-mode') === mode ? 'true' : 'false');
+            });
+            if (v21Diff.enabled && changed) fitV21Visible();
+            if (post) postToHost({ type: 'diagramDiffModeChanged', mode: mode });
+            return true;
+        }
+
+        function fitV21Visible() {
+            if (!v21Diff.zoomers) return null;
+            const z = v21Diff.zoomers;
+            if (v21Diff.mode === 'overlay') return z.overlay.fit();
+            const t = z.before.fit(true);
+            z.after.setTransform(t, true);
+            return t;
+        }
+
+        function resetV21Visible() {
+            if (!v21Diff.zoomers) return null;
+            const z = v21Diff.zoomers;
+            if (v21Diff.mode === 'overlay') return z.overlay.reset();
+            const t = z.before.reset(true);
+            z.after.setTransform(t, true);
+            return t;
+        }
+
+        function setOnionOpacity(value) {
+            const v = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0.5));
+            const after = v21Stage('overlay').querySelector(':scope > svg.mdd-diff-onion-after');
+            if (after) after.style.opacity = String(v);
+            const range = getDiffView().querySelector('.mdd-diff-onion-range');
+            if (range) range.value = String(Math.round(v * 100));
+            return v;
+        }
+
+        function markDiffSubgraphs(svg, map, allowed) {
+            if (!svg || !map || typeof map !== 'object') return 0;
+            let count = 0;
+            Object.keys(map).forEach(id => {
+                const status = map[id];
+                if (!DIFF_STATUSES.includes(status) || (allowed && !allowed.includes(status))) return;
+                const cluster = astFind(svg, 's:' + id) || findCluster(svg, id);
+                if (!cluster) return;
+                markDiffElement(cluster, status, 'node');
+                count++;
+            });
+            return count;
+        }
+
+        // Side panes: subgraph statuses (removed only Before, added only After, modified both); called by renderDiagramDiff
+        function applyV210SideExtras(svg, side, highlights) {
+            if (!highlights || typeof highlights !== 'object') return 0;
+            return markDiffSubgraphs(svg, highlights.subgraphs, side === 'before' ? ['removed', 'modified'] : ['added', 'modified']);
+        }
+
+        // Union overlay: node / edge / subgraph statuses; re-inserted sequence messages ("⌫ label") count as removed
+        function applyOverlayStatuses(svg, overlay) {
+            if (!svg || !overlay || typeof overlay !== 'object') return { nodes: 0, edges: 0, subgraphs: 0 };
+            const counts = applyDiffHighlights(svg, { nodes: overlay.nodes, edges: overlay.edges });
+            counts.subgraphs = markDiffSubgraphs(svg, overlay.subgraphs, null);
+            svg.querySelectorAll('text').forEach(text => {
+                if (!/^\s*⌫/.test(text.textContent || '')) return;
+                markDiffElement(text, 'removed', 'node');
+                const next = text.nextElementSibling;
+                if (next && (next.tagName.toLowerCase() === 'line' || next.tagName.toLowerCase() === 'path')) markDiffElement(next, 'removed', 'edge');
+                counts.edges++;
+            });
+            return counts;
+        }
+
+        async function renderDiffOverlay(p, token) {
+            const stage = v21Stage('overlay');
+            const view = getDiffView();
+            const structural = p.structural !== false && !(p.highlights && p.highlights.structural === false);
+            const overlay = p.overlay && typeof p.overlay === 'object' && typeof p.overlay.code === 'string' && p.overlay.code.trim() ? p.overlay : null;
+            const header = view.querySelector('.mdd-diff-overlay-pane .mdd-diff-overlay-header');
+            const code = side => (p[side] && typeof p[side].code === 'string' && p[side].code.trim() ? p[side].code : null);
+            try {
+                if (structural && overlay) {
+                    v21Diff.onion = false;
+                    header.textContent = 'Overlay · removed elements are dashed';
+                    const svg = parseSvgMarkup(await renderV21Code(overlay.code, currentAppTheme, 'overlay'));
+                    if (token !== diffState.token || !diffState.open) return 'superseded';
+                    if (!svg) throw new Error('Mermaid returned no SVG');
+                    svg.removeAttribute('tabindex');
+                    stage.replaceChildren(svg);
+                    applyOverlayStatuses(svg, overlay);
+                    svg.classList.toggle('mdd-diff-dim', diffState.dim);
+                } else if (code('before') && code('after')) {
+                    v21Diff.onion = true;
+                    header.textContent = 'Overlay · onion skin (Before under After)';
+                    const before = parseSvgMarkup(await renderV21Code(code('before'), currentAppTheme, 'onion-before'));
+                    const after = parseSvgMarkup(await renderV21Code(code('after'), currentAppTheme, 'onion-after'));
+                    if (token !== diffState.token || !diffState.open) return 'superseded';
+                    if (!before || !after) throw new Error('Mermaid returned no SVG');
+                    before.classList.add('mdd-diff-onion-before');
+                    after.classList.add('mdd-diff-onion-after');
+                    stage.replaceChildren(before, after);
+                    const range = view.querySelector('.mdd-diff-onion-range');
+                    setOnionOpacity(range ? Number(range.value) / 100 : 0.5);
+                } else {
+                    v21Diff.onion = false;
+                    header.textContent = 'Overlay';
+                    const message = document.createElement('div');
+                    message.className = 'mdd-diff-message';
+                    message.textContent = code('before') ? 'Diagram removed: not in this version' : 'Diagram added: not in this version';
+                    stage.replaceChildren(message);
+                }
+                view.classList.toggle('mdd-diff-onion-on', v21Diff.onion);
+                return 'success';
+            } catch (error) {
+                if (token !== diffState.token) return 'superseded';
+                v21Diff.onion = false;
+                view.classList.remove('mdd-diff-onion-on');
+                const banner = document.createElement('div');
+                banner.className = 'mdd-diff-error';
+                banner.setAttribute('role', 'alert');
+                banner.textContent = 'The overlay could not be rendered: ' + ((error && error.message) || error);
+                stage.replaceChildren(banner);
+                return 'error: overlay failed to render';
+            }
+        }
+
+        function layoutV21() {
+            const z = v21Diff.zoomers;
+            if (!z) return;
+            const sideSvgs = ['before', 'after'].map(s => v21Stage(s).querySelector(':scope > svg')).filter(Boolean);
+            const sideBounds = svgUnionBounds(sideSvgs);
+            z.before.setBounds(sideBounds);
+            z.after.setBounds(sideBounds);
+            z.overlay.setBounds(svgUnionBounds(Array.from(v21Stage('overlay').querySelectorAll(':scope > svg'))));
+            z.overlay.fit(true);
+            const t = z.before.fit(true);
+            z.after.setTransform(t, true);
+        }
+
+        function enableV21(p) {
+            const view = getDiffView();
+            v21Diff.enabled = true;
+            view.classList.add('mdd-diff-v21', 'mdd-diff-pz');
+            if (typeof p.mode === 'string' && V21_DIFF_MODES.includes(p.mode)) v21Diff.mode = p.mode;
+            setV21Mode(v21Diff.mode, false);
+            const filter = readV21Filter(p.filter);
+            setV21Filter(filter || v21Diff.filter, false);
+        }
+
+        function disableV21() {
+            const view = getDiffView();
+            v21Diff.enabled = false;
+            v21Diff.onion = false;
+            view.classList.remove('mdd-diff-v21', 'mdd-diff-pz', 'mdd-diff-onion-on');
+            view.removeAttribute('data-mode');
+            V21_DIFF_FILTERS.forEach(name => document.documentElement.classList.remove('mdd-diff-hide-' + name));
+            view.querySelector('.mdd-diff-overlay-pane .mdd-diff-stage').replaceChildren();
+        }
+
+        async function finishV21(p, result) {
+            if (result === 'superseded' || !diffState.open || diffState.payload !== p || !v21Diff.enabled) return result;
+            const token = diffState.token;
+            const overlay = await renderDiffOverlay(p, token);
+            if (overlay === 'superseded' || token !== diffState.token || !diffState.open) return 'superseded';
+            layoutV21();
+            if (result === 'success' && overlay !== 'success') return overlay;
+            return result;
+        }
+
+        function v21Wrap(original) {
+            return function (payload) {
+                const p = readHostJson(payload);
+                installV21Diff();
+                const wasOpen = diffState.open;
+                if (p && typeof p === 'object' && typeof p.mode === 'string') enableV21(p);
+                else disableV21();
+                const result = original(p && typeof p === 'object' ? p : payload);
+                if (!wasOpen && !diffState.open) return result;
+                return Promise.resolve(result).then(r => finishV21(p, r)).catch(error => 'error: ' + ((error && error.message) || error));
+            };
+        }
+
+        const v16ExitDiagramDiff = window.exitDiagramDiff;
+        window.enterDiagramDiff = v21Wrap(window.enterDiagramDiff);
+        window.updateDiagramDiff = v21Wrap(window.updateDiagramDiff);
+        window.exitDiagramDiff = function () {
+            clearTimeout(v21Diff.pulseTimer);
+            const result = v16ExitDiagramDiff();
+            if (v21Diff.installed) disableV21();
+            return result;
+        };
+
+        // Host → page: 'side' | 'overlay' (persisted by the host through diagramDiffModeChanged)
+        window.setDiagramDiffMode = function (mode) {
+            if (!V21_DIFF_MODES.includes(mode)) return 'error: unknown mode';
+            installV21Diff();
+            if (diffState.open && !v21Diff.enabled && diffState.payload) {
+                const p = Object.assign({}, diffState.payload, { mode: mode });
+                diffState.payload = p;
+                enableV21(p);
+                setV21Mode(mode, true);
+                finishV21(p, 'success');
+                return 'success';
+            }
+            setV21Mode(mode, true);
+            return 'success';
+        };
+
+        // Host → page: {added, removed, modified, unchanged} (flat or {filter:{…}}); missing flags are visible
+        window.setDiagramDiffFilter = function (json) {
+            const filter = readV21Filter(readHostJson(json));
+            if (!filter) return 'error: invalid filter';
+            installV21Diff();
+            setV21Filter(filter, false);
+            return 'success';
+        };
+
+        window.getDiagramDiffState = function () {
+            const z = v21Diff.zoomers;
+            return JSON.parse(JSON.stringify({
+                open: diffState.open, enabled: v21Diff.enabled, mode: v21Diff.mode, onion: v21Diff.onion, filter: v21Diff.filter,
+                transforms: z ? { before: z.before.getTransform(), after: z.after.getTransform(), overlay: z.overlay.getTransform() } : null
+            }));
+        };
+
+        // Centres the element in the visible stage(s) and pulses it (reduced motion: outline only)
+        window.focusDiagramDiffElement = function (key) {
+            if (!diffState.open || typeof key !== 'string' || !key) return 'not-found';
+            const sides = v21Diff.enabled ? (v21Diff.mode === 'overlay' ? ['overlay'] : ['after', 'before']) : ['after', 'before'];
+            for (const side of sides) {
+                const stage = v21Stage(side);
+                const svgs = Array.from(stage.querySelectorAll(':scope > svg')).reverse();
+                let el = null;
+                for (const svg of svgs) { el = findKeyedElement(svg, key); if (el) break; }
+                if (!el) continue;
+                const z = v21Diff.zoomers && v21Diff.zoomers[side];
+                if (v21Diff.enabled && z) {
+                    const box = el.getBoundingClientRect();
+                    const rect = stage.getBoundingClientRect();
+                    const t = z.getTransform();
+                    z.setTransform({ scale: t.scale, x: t.x + (rect.left + rect.width / 2) - (box.left + box.width / 2), y: t.y + (rect.top + rect.height / 2) - (box.top + box.height / 2) });
+                } else if (el.scrollIntoView) {
+                    el.scrollIntoView({ block: 'center', inline: 'center' });
+                }
+                getDiffView().querySelectorAll('.mdd-diff-pulse').forEach(x => x.classList.remove('mdd-diff-pulse'));
+                el.classList.add('mdd-diff-pulse');
+                clearTimeout(v21Diff.pulseTimer);
+                v21Diff.pulseTimer = setTimeout(() => el.classList.remove('mdd-diff-pulse'), 1800);
+                return 'success';
+            }
+            return 'not-found';
+        };
+
+        function readThemeTokens(theme, names) {
+            const body = document.body;
+            const wasLight = body.classList.contains('light-theme');
+            body.classList.toggle('light-theme', theme === 'light');
+            const style = getComputedStyle(body);
+            const out = {};
+            names.forEach(name => { out[name] = style.getPropertyValue(name).trim(); });
+            out.__css = resolvedDiffCss();
+            body.classList.toggle('light-theme', wasLight);
+            return out;
+        }
+
+        // Renders a code string for the export, applies statuses offscreen, returns a stripped clone
+        async function exportPiece(code, theme, decorate) {
+            const svg = parseSvgMarkup(await renderV21Code(code, theme, 'export'));
+            if (!svg) throw new Error('Mermaid returned no SVG');
+            const holder = document.createElement('div');
+            holder.setAttribute('aria-hidden', 'true');
+            holder.style.cssText = 'position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;';
+            document.body.appendChild(holder);
+            try {
+                holder.appendChild(svg);
+                if (decorate) decorate(svg);
+                svg.classList.toggle('mdd-diff-dim', diffState.dim);
+                const clone = svg.cloneNode(true);
+                stripCanvasDecorations(clone);
+                clone.classList.remove('mdd-diff-pulse');
+                clone.querySelectorAll('.mdd-diff-pulse').forEach(el => el.classList.remove('mdd-diff-pulse'));
+                clone.removeAttribute('style');
+                return clone;
+            } finally {
+                holder.remove();
+            }
+        }
+
+        function svgText(x, y, text, attrs) {
+            const t = document.createElementNS(V21_DIFF_NS, 'text');
+            t.setAttribute('x', String(x));
+            t.setAttribute('y', String(y));
+            Object.keys(attrs || {}).forEach(k => t.setAttribute(k, String(attrs[k])));
+            t.textContent = text;
+            return t;
+        }
+
+        // One standalone SVG: side = both panes with labels + legend; overlay = the union (or onion skin) + legend.
+        // Resolved inline CSS (no var()), no page-only decorations, light theme unless asked otherwise.
+        async function composeDiffExport(mode, theme) {
+            const p = diffState.payload || {};
+            const hl = p.highlights && typeof p.highlights === 'object' ? p.highlights : {};
+            const structural = p.structural !== false && hl.structural !== false;
+            const code = side => (p[side] && typeof p[side].code === 'string' && p[side].code.trim() ? p[side].code : null);
+            const label = side => (p[side] && typeof p[side].label === 'string' && p[side].label ? p[side].label : '');
+            const pieces = [];
+            if (mode === 'overlay') {
+                const overlay = structural && p.overlay && typeof p.overlay.code === 'string' && p.overlay.code.trim() ? p.overlay : null;
+                if (overlay) {
+                    pieces.push({ title: 'Overlay', svgs: [await exportPiece(overlay.code, theme, svg => applyOverlayStatuses(svg, overlay))] });
+                } else if (code('before') && code('after')) {
+                    const before = await exportPiece(code('before'), theme, null);
+                    const after = await exportPiece(code('after'), theme, null);
+                    after.setAttribute('opacity', '0.5');
+                    pieces.push({ title: 'Overlay (onion skin)', svgs: [before, after] });
+                }
+            } else {
+                for (const side of ['before', 'after']) {
+                    if (!code(side)) continue;
+                    const svg = await exportPiece(code(side), theme, structural ? (el => { applyDiffHighlights(el, hl[side]); applyV210SideExtras(el, side, hl); }) : null);
+                    pieces.push({ title: (side === 'before' ? 'Before' : 'After') + (label(side) ? ' · ' + label(side) : ''), svgs: [svg] });
+                }
+            }
+            if (pieces.length === 0) return '';
+            const tokens = readThemeTokens(theme, ['--bg-color', '--text-color', '--mdd-text-secondary', '--mdd-diff-added', '--mdd-diff-removed', '--mdd-diff-modified',
+                '--mdd-diff-added-fill', '--mdd-diff-removed-fill', '--mdd-diff-modified-fill', '--mdd-diff-removed-dash']);
+            const GAP = 32, PAD = 24, HEAD = 44, LEGEND = 40;
+            const sizes = pieces.map(piece => svgUnionBounds(piece.svgs));
+            const width = Math.ceil(sizes.reduce((sum, b) => sum + b.w, 0) + GAP * (pieces.length - 1) + PAD * 2);
+            const height = Math.ceil(Math.max(...sizes.map(b => b.h)) + HEAD + LEGEND + PAD);
+            const root = document.createElementNS(V21_DIFF_NS, 'svg');
+            root.setAttribute('xmlns', V21_DIFF_NS);
+            root.setAttribute('width', String(width));
+            root.setAttribute('height', String(height));
+            root.setAttribute('viewBox', `0 0 ${width} ${height}`);
+            root.setAttribute('data-mdd-export', 'diagram-diff');
+            root.setAttribute('data-mode', mode);
+            const style = document.createElementNS(V21_DIFF_NS, 'style');
+            style.textContent = tokens.__css + '\n.mdd-diff-export-overlay g.mdd-diff-removed > rect, .mdd-diff-export-overlay g.mdd-diff-removed > polygon, ' +
+                '.mdd-diff-export-overlay g.mdd-diff-removed > path, .mdd-diff-export-overlay g.mdd-diff-edge.mdd-diff-removed path:not(.marker), ' +
+                '.mdd-diff-export-overlay path.mdd-diff-edge.mdd-diff-removed { stroke-dasharray: ' + (tokens['--mdd-diff-removed-dash'] || '6 4') + ' !important; }\n' +
+                'path.mdd-diff-edge.mdd-diff-added { stroke: ' + tokens['--mdd-diff-added'] + ' !important; stroke-width: 2.5px !important; }\n' +
+                'path.mdd-diff-edge.mdd-diff-removed { stroke: ' + tokens['--mdd-diff-removed'] + ' !important; stroke-width: 2.5px !important; }\n' +
+                'path.mdd-diff-edge.mdd-diff-modified { stroke: ' + tokens['--mdd-diff-modified'] + ' !important; stroke-width: 2.5px !important; }';
+            root.appendChild(style);
+            const bg = document.createElementNS(V21_DIFF_NS, 'rect');
+            bg.setAttribute('class', 'mdd-diff-export-bg');
+            bg.setAttribute('width', '100%');
+            bg.setAttribute('height', '100%');
+            bg.setAttribute('fill', tokens['--bg-color']);
+            root.appendChild(bg);
+            const title = typeof p.title === 'string' && p.title ? p.title : 'Diagram';
+            root.appendChild(svgText(PAD, 26, title, { 'font-family': 'Segoe UI, sans-serif', 'font-size': 16, 'font-weight': 600, fill: tokens['--text-color'], class: 'mdd-diff-export-title' }));
+            let x = PAD;
+            pieces.forEach((piece, i) => {
+                const b = sizes[i];
+                const group = document.createElementNS(V21_DIFF_NS, 'g');
+                group.setAttribute('class', 'mdd-diff-export-pane' + (mode === 'overlay' ? ' mdd-diff-export-overlay' : ''));
+                group.appendChild(svgText(x, HEAD - 6, piece.title, { 'font-family': 'Segoe UI, sans-serif', 'font-size': 12, fill: tokens['--mdd-text-secondary'], class: 'mdd-diff-export-label' }));
+                piece.svgs.forEach(svg => {
+                    const vb = svgViewBox(svg);
+                    svg.setAttribute('x', String(Math.round((x + vb.x - b.x) * 100) / 100));
+                    svg.setAttribute('y', String(Math.round((HEAD + vb.y - b.y) * 100) / 100));
+                    svg.setAttribute('width', String(vb.w));
+                    svg.setAttribute('height', String(vb.h));
+                    group.appendChild(svg);
+                });
+                root.appendChild(group);
+                x += b.w + GAP;
+            });
+            const legend = document.createElementNS(V21_DIFF_NS, 'g');
+            legend.setAttribute('class', 'mdd-diff-export-legend');
+            let lx = PAD;
+            const ly = height - LEGEND / 2 - 6;
+            [['added', '+ Added'], ['removed', '− Removed'], ['modified', '~ Modified']].forEach(([status, text]) => {
+                const swatch = document.createElementNS(V21_DIFF_NS, 'rect');
+                swatch.setAttribute('x', String(lx));
+                swatch.setAttribute('y', String(ly));
+                swatch.setAttribute('width', '14');
+                swatch.setAttribute('height', '14');
+                swatch.setAttribute('rx', '3');
+                swatch.setAttribute('fill', tokens['--mdd-diff-' + status + '-fill']);
+                swatch.setAttribute('stroke', tokens['--mdd-diff-' + status]);
+                if (status === 'removed' && mode === 'overlay') swatch.setAttribute('stroke-dasharray', '3 2');
+                legend.appendChild(swatch);
+                legend.appendChild(svgText(lx + 20, ly + 12, text, { 'font-family': 'Segoe UI, sans-serif', 'font-size': 12, fill: tokens['--mdd-diff-' + status] }));
+                lx += 110;
+            });
+            root.appendChild(legend);
+            return new XMLSerializer().serializeToString(root);
+        }
+
+        // Host → page: Promise of one composed SVG for the PR review PNG ('' when the diff view is closed)
+        window.getDiagramDiffExportSvg = function (mode, theme) {
+            if (!diffState.open || !diffState.payload) return Promise.resolve('');
+            const m = V21_DIFF_MODES.includes(mode) ? mode : v21Diff.mode;
+            const t = theme === 'dark' ? 'dark' : 'light';
+            // The export renders with its own Mermaid config; ensureMermaidConfig re-initializes for the next preview render
+            return composeDiffExport(m, t).catch(error => {
+                logWarn('Diff export failed:', (error && error.message) || error);
+                return '';
+            });
+        };
+        // ------------------------------------------------------------------
+        // v2.1 visual diff: END
+        // ------------------------------------------------------------------
 
         // Start initialization
         init();
@@ -11606,6 +12662,314 @@
         if (window.__mddReadyPosted) startPluginRuntime();
         // ------------------------------------------------------------------
         // v1.9 plugin runtime: END
+        // ------------------------------------------------------------------
+
+        // ------------------------------------------------------------------
+        // v2.1 lint hotspots: BEGIN (spec §4.8 / §8.3)
+        // ------------------------------------------------------------------
+        // Host → page: setLintOverlays({docId, renderId, diagrams:[{diagramIndex (0-based, = data-canvas-diagram),
+        // items:[{key, severity: error|warn|info, ruleId, count, tooltip, cycle}]}]}), clearLintOverlays(),
+        // focusLintHotspot(diagramIndex, key). Draws into g.mdd-lint-layer per svg[data-canvas-diagram=i]: severity
+        // outlines on nodes / subgraphs, tinted (dashed for cycles) edges and a badge (glyph + count, <title> tooltip).
+        // Cached per document and re-applied after every render. Page → host: lintHotspotClick {docId, diagramIndex
+        // (1-based, like LintIssue.DiagramIndex), ruleId, key}. Keys are LintElementRef keys ("n:A", "e:A>B#0", "s:G").
+        const LINT_SEVERITIES = ['error', 'warn', 'info'];
+        const LINT_GLYPHS = { error: '!', warn: '▲', info: 'i' };
+        const LINT_WORDS = { error: 'Error', warn: 'Warning', info: 'Info' };
+        const LINT_MAX_ITEMS = 500;
+        const LINT_RULE_ID = /^[A-Z]{2,6}\d{3}$/;
+        const lintState = { docId: null, diagrams: new Map(), focusTimer: 0 };
+
+        function lintText(value, max) {
+            if (typeof value !== 'string') return '';
+            // eslint-disable-next-line no-control-regex
+            return value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+        }
+
+        function normalizeLintItem(item) {
+            if (!isPlainObject(item) || typeof item.key !== 'string' || !item.key.trim() || item.key.length > 512) return null;
+            const severity = item.severity === 'warning' ? 'warn' : item.severity;
+            if (!LINT_SEVERITIES.includes(severity)) return null;
+            const ruleId = typeof item.ruleId === 'string' ? item.ruleId.trim() : '';
+            if (!LINT_RULE_ID.test(ruleId)) return null;
+            const count = Number.isInteger(item.count) && item.count > 0 ? Math.min(999, item.count) : 1;
+            return { key: item.key.trim(), severity: severity, ruleId: ruleId, count: count, tooltip: lintText(item.tooltip, 500), cycle: item.cycle === true };
+        }
+
+        function lintDiagramSvg(index) {
+            return Number.isInteger(index) && index >= 0 ? getContainer().querySelector(`svg[data-canvas-diagram="${index}"]`) : null;
+        }
+
+        function clearLintFrom(svg) {
+            if (!svg) return;
+            svg.querySelectorAll('g.mdd-lint-layer').forEach(layer => layer.remove());
+            svg.querySelectorAll('.mdd-lint-edge').forEach(el => {
+                el.classList.remove('mdd-lint-edge', 'mdd-lint-error', 'mdd-lint-warn', 'mdd-lint-info', 'mdd-lint-cycle');
+                el.removeAttribute('data-mdd-lint');
+            });
+        }
+
+        function isEdgeKey(key) { return /^(e|m):/.test(key); }
+
+        function drawLintItem(svg, layer, diagramIndex, item) {
+            const element = findKeyedElement(svg, item.key);
+            if (!element) return false;
+            const box = boxInSvg(svg, element);
+            if (!box) return false;
+            const severityClass = 'mdd-lint-' + item.severity;
+            if (isEdgeKey(item.key)) {
+                element.classList.add('mdd-lint-edge', severityClass);
+                if (item.cycle) element.classList.add('mdd-lint-cycle');
+                element.setAttribute('data-mdd-lint', item.ruleId);
+            } else {
+                layer.appendChild(svgElement('rect', {
+                    'class': 'mdd-lint-outline ' + severityClass + (item.cycle ? ' mdd-lint-cycle' : ''), x: box.x - 4, y: box.y - 4,
+                    width: box.w + 8, height: box.h + 8, rx: 6, ry: 6, 'data-key': item.key
+                }));
+            }
+            const text = LINT_GLYPHS[item.severity] + (item.count > 1 ? String(item.count) : '');
+            const r = 8 + Math.max(0, text.length - 1) * 3;
+            const vb = svg.viewBox && svg.viewBox.baseVal;
+            let cx = isEdgeKey(item.key) ? box.x + box.w / 2 : box.x + box.w;
+            let cy = isEdgeKey(item.key) ? box.y + box.h / 2 : box.y;
+            if (vb && vb.width > 0) {
+                cx = Math.min(Math.max(cx, vb.x + r), vb.x + vb.width - r);
+                cy = Math.min(Math.max(cy, vb.y + r), vb.y + vb.height - r);
+            }
+            const label = LINT_WORDS[item.severity] + ' ' + item.ruleId + (item.tooltip ? ': ' + item.tooltip.split('\n')[0] : '');
+            const badge = svgElement('g', {
+                'class': 'mdd-lint-badge ' + severityClass, role: 'button', tabindex: '0', 'aria-label': label.slice(0, 300),
+                'data-key': item.key, 'data-rule-id': item.ruleId, 'data-severity': item.severity, 'data-diagram-index': diagramIndex,
+                transform: `translate(${Math.round(cx * 10) / 10}, ${Math.round(cy * 10) / 10})`
+            });
+            badge.appendChild(svgElement('circle', { cx: 0, cy: 0, r: r }));
+            const glyph = svgElement('text', { x: 0, y: 3.5, 'text-anchor': 'middle' });
+            glyph.textContent = text;
+            badge.appendChild(glyph);
+            const title = svgElement('title', {});
+            title.textContent = item.tooltip ? item.tooltip : item.ruleId;
+            badge.appendChild(title);
+            layer.appendChild(badge);
+            return true;
+        }
+
+        function applyLintOverlayAt(diagramIndex) {
+            const svg = lintDiagramSvg(diagramIndex);
+            if (!svg) return 0;
+            clearLintFrom(svg);
+            const items = lintState.diagrams.get(diagramIndex) || [];
+            if (items.length === 0) return 0;
+            const layer = svgElement('g', { 'class': 'mdd-lint-layer', 'data-diagram-index': diagramIndex });
+            svg.appendChild(layer);
+            let drawn = 0;
+            items.forEach(item => {
+                try { if (drawLintItem(svg, layer, diagramIndex, item)) drawn++; } catch (_) { /* one bad item never breaks the rest */ }
+            });
+            if (!layer.firstChild) layer.remove();
+            return drawn;
+        }
+
+        function applyAllLintOverlays() {
+            let drawn = 0;
+            lintState.diagrams.forEach((items, index) => { drawn += applyLintOverlayAt(index); });
+            return drawn;
+        }
+
+        function lintDocMatches() {
+            return lintState.docId === null || renderState.currentDocId === null || renderState.currentDocId === undefined ||
+                String(renderState.currentDocId) === String(lintState.docId);
+        }
+
+        window.setLintOverlays = function (json) {
+            const o = readHostJson(json);
+            if (!isPlainObject(o) || !Array.isArray(o.diagrams)) return 'error: invalid payload';
+            const docId = typeof o.docId === 'string' && o.docId.length <= 200 ? o.docId : (typeof o.docId === 'number' ? String(o.docId) : null);
+            lintState.docId = docId;
+            lintState.diagrams.clear();
+            getContainer().querySelectorAll('svg[data-canvas-diagram]').forEach(clearLintFrom);
+            let total = 0;
+            for (const d of o.diagrams) {
+                if (!isPlainObject(d) || !Number.isInteger(d.diagramIndex) || d.diagramIndex < 0 || !Array.isArray(d.items)) continue;
+                const items = [];
+                for (const raw of d.items) {
+                    if (total >= LINT_MAX_ITEMS) break;
+                    const item = normalizeLintItem(raw);
+                    if (item) { items.push(item); total++; }
+                }
+                lintState.diagrams.set(d.diagramIndex, items);
+            }
+            if (!lintDocMatches()) return 'error: stale document';
+            applyAllLintOverlays();
+            return 'success';
+        };
+
+        window.clearLintOverlays = function () {
+            lintState.diagrams.clear();
+            lintState.docId = null;
+            getContainer().querySelectorAll('svg[data-canvas-diagram]').forEach(clearLintFrom);
+            return true;
+        };
+
+        window.getLintOverlayState = function () {
+            const out = [];
+            lintState.diagrams.forEach((items, index) => out.push({ diagramIndex: index, items: items.length }));
+            return { docId: lintState.docId, diagrams: out, drawnBadges: getContainer().querySelectorAll('g.mdd-lint-badge').length };
+        };
+
+        window.focusLintHotspot = function (diagramIndex, key) {
+            const svg = lintDiagramSvg(Number(diagramIndex));
+            const element = svg ? findKeyedElement(svg, String(key || '')) : null;
+            if (!element) return 'not-found';
+            if (element.scrollIntoView) element.scrollIntoView({ block: 'center', inline: 'center' });
+            getContainer().querySelectorAll('.mdd-lint-focus').forEach(el => el.classList.remove('mdd-lint-focus'));
+            getContainer().querySelectorAll('.mdd-reveal-pulse').forEach(el => el.classList.remove('mdd-reveal-pulse'));
+            element.classList.add('mdd-reveal-pulse');
+            const badge = Array.from(svg.querySelectorAll('g.mdd-lint-badge')).find(b => b.getAttribute('data-key') === String(key));
+            if (badge) badge.classList.add('mdd-lint-focus');
+            clearTimeout(lintState.focusTimer);
+            lintState.focusTimer = setTimeout(() => {
+                element.classList.remove('mdd-reveal-pulse');
+                if (badge) badge.classList.remove('mdd-lint-focus');
+            }, 2000);
+            return 'success';
+        };
+
+        function postLintBadge(badge) {
+            const index = parseInt(badge.getAttribute('data-diagram-index'), 10);
+            const docId = lintState.docId !== null ? lintState.docId : (renderState.currentDocId !== null && renderState.currentDocId !== undefined ? String(renderState.currentDocId) : '');
+            postToHost({
+                type: 'lintHotspotClick', docId: docId, diagramIndex: (Number.isInteger(index) ? index : 0) + 1,
+                ruleId: badge.getAttribute('data-rule-id') || '', key: badge.getAttribute('data-key') || ''
+            });
+        }
+
+        // Badge click / Enter / Space (window capture: before the canvas, inspector and link handlers)
+        window.addEventListener('click', (e) => {
+            const badge = e.target instanceof Element ? e.target.closest('g.mdd-lint-badge') : null;
+            if (!badge || !getContainer().contains(badge)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            postLintBadge(badge);
+        }, true);
+        window.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const badge = e.target instanceof Element ? e.target.closest('g.mdd-lint-badge') : null;
+            if (!badge || !getContainer().contains(badge)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            postLintBadge(badge);
+        }, true);
+        // ------------------------------------------------------------------
+        // v2.1 lint hotspots: END
+        // ------------------------------------------------------------------
+
+        // ------------------------------------------------------------------
+        // v2.1 workspace links: BEGIN (spec §3.1 / §3.5 / §8.4)
+        // ------------------------------------------------------------------
+        // [[target]], [[target#anchor]], [[target|label]] in Markdown text (markdown-it inline rule mddWikiLink,
+        // registered in init after texmath; code spans / fences are never inline text) → <a class="mdd-wikilink"
+        // href="wiki:target">; the v1.7 capture-phase interception posts workspaceNavigateLink {href:"wiki:…"}.
+        // Host → page: revealDiagramElement(diagramIndex, elementId) → 'success' | 'not-found' (pulse),
+        // setBrokenLinkMarkers([{href, message}]) → marks matching rendered <a> (re-applied after each render).
+        const WIKI_LINK_MAX = 300;
+        const brokenLinkState = { docId: null, list: [] , revealTimer: 0 };
+
+        function registerWikiLinkRule(md) {
+            if (!md || !md.inline || !md.inline.ruler) return false;
+            md.inline.ruler.before('link', 'mddWikiLink', (state, silent) => {
+                const src = state.src;
+                const start = state.pos;
+                if (src.charCodeAt(start) !== 0x5B || src.charCodeAt(start + 1) !== 0x5B) return false;
+                const end = src.indexOf(']]', start + 2);
+                if (end < 0 || end - start - 2 > WIKI_LINK_MAX) return false;
+                const inner = src.slice(start + 2, end);
+                if (!inner || /[[\]\n\r]/.test(inner)) return false;
+                const bar = inner.indexOf('|');
+                const target = (bar >= 0 ? inner.slice(0, bar) : inner).trim();
+                const label = (bar >= 0 ? inner.slice(bar + 1) : inner).trim() || target;
+                if (!target || /[<>"'`\u0000-\u001f]/.test(target) || /^[a-z][a-z0-9+.-]*:/i.test(target)) return false;
+                if (!silent) {
+                    const open = state.push('link_open', 'a', 1);
+                    open.attrSet('href', 'wiki:' + target);
+                    open.attrSet('class', 'mdd-wikilink');
+                    open.attrSet('data-wiki-target', target);
+                    const text = state.push('text', '', 0);
+                    text.content = label;
+                    state.push('link_close', 'a', -1);
+                }
+                state.pos = end + 2;
+                return true;
+            });
+            return true;
+        }
+
+        window.revealDiagramElement = function (diagramIndex, elementId) {
+            const svg = lintDiagramSvg(Number(diagramIndex));
+            if (!svg) return 'not-found';
+            const id = typeof elementId === 'string' ? elementId.trim() : '';
+            const element = id ? findKeyedElement(svg, id) : svg;
+            if (!element) return 'not-found';
+            if (element.scrollIntoView) element.scrollIntoView({ block: 'center', inline: 'center' });
+            getContainer().querySelectorAll('.mdd-reveal-pulse').forEach(el => el.classList.remove('mdd-reveal-pulse'));
+            element.classList.add('mdd-reveal-pulse');
+            clearTimeout(brokenLinkState.revealTimer);
+            brokenLinkState.revealTimer = setTimeout(() => element.classList.remove('mdd-reveal-pulse'), 2000);
+            return 'success';
+        };
+
+        function applyBrokenLinkMarkers() {
+            const container = getContainer();
+            container.querySelectorAll('a.mdd-broken-link').forEach(a => {
+                a.classList.remove('mdd-broken-link');
+                if (a.hasAttribute('data-mdd-title')) {
+                    const previous = a.getAttribute('data-mdd-title');
+                    if (previous) a.setAttribute('title', previous); else a.removeAttribute('title');
+                    a.removeAttribute('data-mdd-title');
+                }
+            });
+            if (brokenLinkState.list.length === 0) return 0;
+            const byHref = new Map(brokenLinkState.list.map(entry => [entry.href, entry.message]));
+            let marked = 0;
+            container.querySelectorAll('a').forEach(a => {
+                const href = linkHref(a);
+                if (href === null || !byHref.has(href)) return;
+                a.setAttribute('data-mdd-title', a.getAttribute('title') || '');
+                a.classList.add('mdd-broken-link');
+                a.setAttribute('title', byHref.get(href) || 'Broken link');
+                marked++;
+            });
+            return marked;
+        }
+
+        window.setBrokenLinkMarkers = function (json) {
+            const list = readHostJson(json);
+            if (!Array.isArray(list)) return -1;
+            brokenLinkState.docId = renderState.currentDocId === undefined ? null : renderState.currentDocId;
+            brokenLinkState.list = list.filter(entry => isPlainObject(entry) && typeof entry.href === 'string' && entry.href && entry.href.length <= MAX_LINK_HREF)
+                .slice(0, 500).map(entry => ({ href: entry.href, message: lintText(entry.message, 300) }));
+            return applyBrokenLinkMarkers();
+        };
+
+        // After every content swap / lazily rendered diagram: re-apply cached lint overlays and broken-link markers
+        function afterV210ContentSwap() {
+            if (lintState.diagrams.size > 0) {
+                if (lintDocMatches()) applyAllLintOverlays();
+                else { lintState.diagrams.clear(); lintState.docId = null; }
+            }
+            if (brokenLinkState.list.length > 0) {
+                if (brokenLinkState.docId === null || String(brokenLinkState.docId) === String(renderState.currentDocId)) applyBrokenLinkMarkers();
+                else brokenLinkState.list = [];
+            }
+        }
+
+        function afterV210DiagramFilled(diagramIndex) {
+            if (lintState.diagrams.size > 0 && lintDocMatches()) {
+                if (Number.isInteger(diagramIndex)) applyLintOverlayAt(diagramIndex); else applyAllLintOverlays();
+            }
+            if (brokenLinkState.list.length > 0) applyBrokenLinkMarkers();
+        }
+        // ------------------------------------------------------------------
+        // v2.1 workspace links: END
         // ------------------------------------------------------------------
 
     </script>

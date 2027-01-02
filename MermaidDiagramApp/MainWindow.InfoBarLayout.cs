@@ -39,7 +39,11 @@ namespace MermaidDiagramApp
                 CompareInfoBar,
                 AiTestConnectionInfoBar,
                 AiConsentInfoBar,
-                AiStatusInfoBar);
+                AiStatusInfoBar,
+                DiffExportInfoBar,
+                LintFixInfoBar,
+                WorkspaceExportInfoBar,
+                WikiSyncInfoBar);
         }
     }
 }

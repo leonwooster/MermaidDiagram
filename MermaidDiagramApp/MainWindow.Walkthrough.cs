@@ -448,7 +448,10 @@ namespace MermaidDiagramApp
         private void ExportWalkthroughPng_Click(object sender, RoutedEventArgs e) => _ = ExportWalkthroughAsync(png: true);
 
         /// <summary>Opens <c>WalkthroughExportDialog</c> with HTML (or PNG sequence) preselected; the dialog runs the export.</summary>
-        internal async Task ExportWalkthroughAsync(bool png)
+        internal Task ExportWalkthroughAsync(bool png) => ShowWalkthroughExportDialogAsync(png ? 1 : 0);
+
+        /// <summary>Opens <c>WalkthroughExportDialog</c> with format 0 HTML, 1 PNG sequence or 2 PowerPoint (v2.1, MainWindow.V210Pptx.cs).</summary>
+        private async Task ShowWalkthroughExportDialogAsync(int format)
         {
             try
             {
@@ -459,7 +462,7 @@ namespace MermaidDiagramApp
                     return;
                 }
 
-                WalkthroughExportFormatRadio.SelectedIndex = png ? 1 : 0;
+                WalkthroughExportFormatRadio.SelectedIndex = System.Math.Clamp(format, 0, 2);
                 if (WalkthroughExportThemeComboBox.SelectedIndex < 0) WalkthroughExportThemeComboBox.SelectedIndex = 0;
                 WalkthroughExportIncludeNotesCheckBox.IsChecked = LoadWalkthroughBool(WalkthroughIncludeNotesKey, true);
                 WalkthroughExportScaleNumberBox.Value = WalkthroughPngPlanner.ClampScale((int)System.Math.Round(LoadWalkthroughDouble(WalkthroughExportScaleKey, WalkthroughPngPlanner.DefaultScale)));
@@ -487,7 +490,8 @@ namespace MermaidDiagramApp
         private void UpdateWalkthroughExportUi()
         {
             var png = WalkthroughExportFormatRadio.SelectedIndex == 1;
-            WalkthroughExportScaleNumberBox.Visibility = png ? Visibility.Visible : Visibility.Collapsed;
+            var pptx = WalkthroughExportFormatRadio.SelectedIndex == 2;
+            WalkthroughExportScaleNumberBox.Visibility = png || pptx ? Visibility.Visible : Visibility.Collapsed;
             WalkthroughExportDialog.IsPrimaryButtonEnabled = !_isWalkthroughExporting;
         }
 
@@ -503,6 +507,7 @@ namespace MermaidDiagramApp
             if (_isWalkthroughExporting) return;
             var deferral = args.GetDeferral();
             var png = WalkthroughExportFormatRadio.SelectedIndex == 1;
+            var pptx = WalkthroughExportFormatRadio.SelectedIndex == 2;
             try
             {
                 var document = BuildWalkthroughDocument(null, out var source, out _, out var generated, out var problem);
@@ -516,14 +521,20 @@ namespace MermaidDiagramApp
                 var themeChoice = WalkthroughExportThemeComboBox.SelectedIndex; // 0 match preview, 1 light, 2 dark
                 var dark = themeChoice == 2 || themeChoice <= 0 && PreviewTheme != ThemeMode.Light;
                 var scale = WalkthroughPngPlanner.ClampScale(double.IsFinite(WalkthroughExportScaleNumberBox.Value) ? (int)System.Math.Round(WalkthroughExportScaleNumberBox.Value) : WalkthroughPngPlanner.DefaultScale);
-                SaveWalkthroughSetting(WalkthroughExportFormatKey, png ? "png" : "html");
+                SaveWalkthroughSetting(WalkthroughExportFormatKey, pptx ? "pptx" : png ? "png" : "html");
                 SaveWalkthroughSetting(WalkthroughIncludeNotesKey, includeNotes);
                 SaveWalkthroughSetting(WalkthroughExportScaleKey, scale);
 
                 var stem = Path.GetFileNameWithoutExtension(_tabService.ActiveTab?.FilePath);
                 if (string.IsNullOrWhiteSpace(stem)) stem = "diagram";
 
-                if (png)
+                if (pptx)
+                {
+                    var path = await PickWalkthroughPptxPathAsync(document);
+                    if (path == null) return;
+                    await RunWalkthroughPptxExportAsync(document, source, path, scale, includeNotes, dark);
+                }
+                else if (png)
                 {
                     var folderPicker = new FolderPicker { SuggestedStartLocation = PickerLocationId.PicturesLibrary, SettingsIdentifier = "ExportWalkthroughPng" };
                     WinRT_InterOp.InitializeWithWindow(folderPicker, this);

@@ -117,8 +117,18 @@ namespace MermaidDiagramApp.Services
             // v2.0: walkthrough (C15; Alt+F5 is the only new window gesture)
             W("F5", ShortcutModifiers.Alt, "View.StartWalkthrough"),
 
+            // v2.1: linter, workspace links and the Insights Dock (C24: Shift+F7, Alt+F7, Ctrl+Shift+Q)
+            W("F7", ShortcutModifiers.Shift, "Tools.LintDiagram"),
+            W("F7", ShortcutModifiers.Alt, "Tools.CheckWorkspaceLinks"),
+            W("Q", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "View.InsightsDock"),
+
             // Page-only
             new ShortcutEntry("D", ShortcutModifiers.Ctrl | ShortcutModifiers.Shift, "Preview.DebugPanel", ShortcutScope.Page),
+            // v2.1 visual diff view (page-local while the diff has focus)
+            new ShortcutEntry("S", ShortcutModifiers.None, "Diff.SideBySide", ShortcutScope.Page),
+            new ShortcutEntry("O", ShortcutModifiers.None, "Diff.Overlay", ShortcutScope.Page),
+            new ShortcutEntry("F", ShortcutModifiers.None, "Diff.Fit", ShortcutScope.Page),
+            new ShortcutEntry("0", ShortcutModifiers.None, "Diff.Reset", ShortcutScope.Page),
 
             // Presentation (page-local, with a window fallback while presenting)
             P("ArrowRight", ShortcutModifiers.None, "Presentation.Next"),

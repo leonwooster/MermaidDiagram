@@ -1708,3 +1708,127 @@ ever affect the current tab. Canvas edits are refused while a co-editing session
 `Generator.EmbedMetadata`, `Generator.IncludeExternal`, `Walkthrough.*` and `Marketplace.LastTab` keys;
 `session.json`, `plugins-state.json` and `ai-secrets.dat` are unchanged.
 
+
+## 21. New in Version 2.1.0
+
+Version 2.1.0 adds a visual git diff with diagram history and local versions, an **Insights Dock** with Problems,
+Links and Changes tabs, an architecture linter with a layout health score, multi-file workspace links, native
+PowerPoint walkthrough export, lossless wiki round-trip (Confluence, Notion, Jira Cloud) and the headless
+`mermaid-diagram-cli` for CI. **View** gains **Insights Dock** (`Ctrl+Shift+Q`) and **Show Lint Hotspots**.
+**Tools** gains a **Linter** submenu, **Check Workspace Links** (`Alt+F7`) and **Save Local Version** (after
+**Git Diagram History**). **File** gains **Export Workspace…**, **Export PR Review…**, **Wiki Round-Trip** and
+**File > Export > Walkthrough as PowerPoint…**. Earlier "New in" sections still apply.
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+Shift+G` | Open the Diagram History bar (unchanged) |
+| `Shift+F7` | Lint & Health for the current document (opens the Problems tab) |
+| `Alt+F7` | Check Workspace Links (rebuilds the link graph and opens the Links tab) |
+| `Ctrl+Shift+Q` | Show or hide the Insights Dock |
+| `S` / `O` (visual diff) | Side-by-side / overlay |
+| `F` / `0` (visual diff) | Fit / reset zoom |
+| `1`–`4` (visual diff) | Toggle the Added / Removed / Modified / Unchanged filters |
+| `Esc` | Leave the visual diff; then close the Insights Dock |
+
+`F7` is still **Check & Fix Mermaid Syntax**; `Shift+F7` is the architecture and health linter.
+
+### Visual Git Diff & Diagram History
+
+The History bar compares any two versions of the current file: the working copy, the saved file, git commits,
+branches and tags (**All history** / ref picker) and **Local Versions**. Switch between **Side-by-Side** (both panes
+pan and zoom together) and **Overlay** (one union diagram; removed elements are dashed). Filter chips show or hide
+**+ Added**, **− Removed**, **~ Modified** and **Unchanged** elements. Structural diff supports flowchart, sequence,
+class, state and ER diagrams (subgraph membership, class members, ER attributes, participant order and renames);
+other types get a text diff and an onion-skin overlay.
+
+**Local Versions** are saved automatically on every save and before automatic fixes, restores and wiki pulls, so
+History works in folders that aren't git repositories. **Save version** saves one on demand; **Clear local
+versions…** (Restore menu) deletes them. They live in the `diagram-versions` folder of the app data folder
+(Microsoft Store edition: `LocalState\diagram-versions`, removed on uninstall).
+
+**Export PR Review…** (History bar, Changes tab or **File**) writes `<name>.review/review.md` (metrics table, change
+tables, collapsible before/after Mermaid source and a PNG visual diff per changed diagram) plus `review.json`.
+
+### Insights Dock
+
+A resizable panel under the preview (`Ctrl+Shift+Q`, drag its top edge). **Problems** lists lint findings with the
+health grade and category meters; **Links** lists broken links, cycles and backlinks across the open folder;
+**Changes** lists the structural changes of the current visual diff. Click a row to jump to the source line and
+highlight the element in the preview. The dock remembers its height, tab and open state.
+
+### Architecture Linter & Layout Health
+
+**Tools > Linter > Lint & Health** (`Shift+F7`) checks flowchart, sequence, class, ER and state diagrams:
+
+| Rule | Checks |
+|------|--------|
+| <a id="lint-arch001"></a>`ARCH001` cyclic-dependency | Cycles between nodes (warn) |
+| <a id="lint-arch002"></a>`ARCH002` orphan-node | Nodes with no edges (warn, fix: remove orphans) |
+| <a id="lint-arch003"></a>`ARCH003` disconnected-components | Diagram splits into unconnected groups (info) |
+| <a id="lint-arch004"></a>`ARCH004` dense-subgraph | More than 12 direct members (warn) |
+| <a id="lint-arch005"></a><a id="lint-arch006"></a>`ARCH005` / `ARCH006` high-fan-out / high-fan-in | More than 6 outgoing / incoming edges (warn) |
+| <a id="lint-arch007"></a>`ARCH007` crossing-hotspot | More than 8 estimated edge crossings (warn) |
+| <a id="lint-arch008"></a>`ARCH008` excessive-nesting | Subgraphs nested deeper than 3 (warn) |
+| <a id="lint-arch009"></a>`ARCH009` oversized-diagram | More than 60 nodes or 120 edges (info) |
+| <a id="lint-style001"></a><a id="lint-style002"></a><a id="lint-style003"></a><a id="lint-style004"></a><a id="lint-style005"></a><a id="lint-style006"></a>`STYLE001`–`STYLE006` | Duplicate labels, inconsistent id casing, unlabeled decision edges, missing direction, long labels, generic ids (opt-in) |
+| <a id="lint-seq001"></a><a id="lint-seq002"></a>`SEQ001` / `SEQ002` | Too many participants / unused participant |
+| <a id="lint-cls001"></a><a id="lint-er001"></a>`CLS001` god-class · `ER001` entity-without-key | Class with more than 15 members · entity without a `PK` |
+
+The **health score** (0–100, grade A–F) weighs Structure 40, Complexity 30 and Readability 30. The status bar shows
+`Health B · 84`; the preview marks offending nodes and edges (toggle with **View > Show Lint Hotspots**). **Fix all
+safe** applies the safe fixes as one undoable edit (a local version is saved first); each fix shows a preview first.
+
+Suppress findings in the source with `%% mermaidlint-disable ARCH002`, `%% mermaidlint-enable`,
+`%% mermaidlint-disable-next-line ARCH005` or `%% mermaidlint-disable-file`.
+
+**`.mermaidlint.json`** (found by searching upward from the file to the workspace or git root; create one with
+**Tools > Linter > Create .mermaidlint.json**) sets `extends` (`recommended`, `strict`, `none`), per-rule severities
+and options, `thresholds`, `naming`, `ignore` globs, `ignoreElements`, `health.weights` and `failOn`. The bundled
+`mermaidlint.schema.json` gives editors IntelliSense. A config with errors isn't applied; its errors appear in
+Problems as `CFG` issues.
+
+### Multi-file workspace links
+
+Link documents and diagrams with `[[payments]]`, `[[arch/payments#checkout-flow]]` or `[[payments#checkout-flow|Checkout]]`
+(Markdown text), name a diagram with `%% @id checkout-flow` (or front matter `id:`), and keep using Markdown links,
+`click … href`, `%% @link` and `%% @parent`. **Tools > Check Workspace Links** (`Alt+F7`) reports broken files,
+anchors and diagram ids (`LINK001`–`LINK004`), cycles (`LINK005`) and ambiguous wiki links (`LINK006`); the status
+bar shows `⚠ 3 links` while any are broken. **File > Export Workspace…** writes SVG/PNG per diagram, an `INDEX.md`
+catalogue, a self-contained offline HTML bundle and PowerPoint decks, plus `export-report.json` / `export-report.md`.
+
+### PowerPoint and wiki round-trip
+
+**File > Export > Walkthrough as PowerPoint…** (also the third format in the walkthrough export dialog) writes one
+slide per step with the diagram as SVG (PNG fallback for older readers), a callout for the focused element, a step
+badge and the step notes as speaker notes.
+
+Publish profiles can target **Jira Cloud** (issue comment or a section of the description; email + API token, stored
+with DPAPI). **Embed round-trip metadata** adds one Mermaid comment line (`%% mdd-wiki v=1 id=… sha256=…`) that
+renders nothing, so **File > Wiki Round-Trip** can export to / import from Confluence storage (`.confluence.xhtml`),
+Notion blocks (`.notion.json`) and Jira ADF (`.jira-adf.json`) files, and **Pull & compare** tells you whether the
+wiki, your copy or both changed (pull, push or resolve in the diff view).
+
+### `mermaid-diagram-cli`
+
+A cross-platform command-line tool (.NET 8) for CI pipelines, shipped separately from the app:
+
+```
+mermaid-diagram-cli lint docs --format sarif --output mermaid.sarif
+mermaid-diagram-cli validate docs
+mermaid-diagram-cli diff git:main:docs/payments.md docs/payments.md --format md
+mermaid-diagram-cli workspace-check docs
+mermaid-diagram-cli batch-export docs --formats html,md,svg --output site
+```
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | OK |
+| `1` | Findings at or above `--fail-on` (or changes with `--fail-on-change`, or failed export items) |
+| `2` | Usage or I/O error, invalid config, missing renderer, cancellation |
+
+SVG/PNG export starts a local headless Chrome or Edge with networking blocked; without one, `svg`/`png` fail with
+exit code 2 and everything else still works. The CLI never connects to the network. Templates for GitHub Actions,
+Bitbucket Pipelines and Azure Pipelines are in `examples/ci/`.
+
+`settings.json` gains `Insights.DockOpen`, `Insights.DockHeight`, `Insights.Tab`, `Lint.ShowHotspots`,
+`History.DiffMode` and `History.LocalVersionsEnabled`; `session.json` is unchanged.

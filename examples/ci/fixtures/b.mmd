@@ -1,0 +1,5 @@
+flowchart LR
+  Client[Client] --> Gateway[API gateway]
+  Gateway --> Orders[Orders]
+  Gateway --> Billing[Billing service]
+  Orders --> Billing

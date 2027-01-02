@@ -3,7 +3,10 @@ using System.Collections.Generic;
 
 namespace MermaidDiagramApp.Models;
 
-public enum PublishProviderKind { ConfluenceCloud, ConfluenceServer, GitHubPullRequest, Notion }
+public enum PublishProviderKind { ConfluenceCloud, ConfluenceServer, GitHubPullRequest, Notion, JiraCloud }
+
+/// <summary>v2.1: where a Jira Cloud profile writes the diagram.</summary>
+public enum JiraPublishTarget { Comment, DescriptionSection }
 
 public enum PublishSyncState { NeverPublished, UpToDate, OutOfSync, Failed }
 
@@ -31,6 +34,12 @@ public sealed record PublishTargetProfile(string Id, string Name, PublishProvide
     public PublishAttachmentFormat AttachmentFormat { get; init; } = PublishAttachmentFormat.Svg;
     public bool IncludeSource { get; init; } = true;
     public bool IncludeMetadata { get; init; } = true;
+    /// <summary>v2.1 Jira Cloud: issue key such as "ARCH-42".</summary>
+    public string? IssueKey { get; init; }
+    /// <summary>v2.1 Jira Cloud: comment (default) or a section of the issue description.</summary>
+    public JiraPublishTarget JiraTarget { get; init; } = JiraPublishTarget.Comment;
+    /// <summary>v2.1: embed the <c>%% mdd-wiki</c> round-trip header (opt-in; existing profiles stay unchanged).</summary>
+    public bool RoundTripMetadata { get; init; }
 }
 
 /// <summary>Per file + diagram + profile sync state. RemoteObjectId = comment id / block id / attachment id.</summary>

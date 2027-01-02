@@ -299,6 +299,11 @@ namespace MermaidDiagramApp
 
             // Workspace Explorer badges and broken links follow saved workspace files (MainWindow.WorkspaceExplorer.cs)
             UpdateWorkspaceExplorerFile(filePath, content);
+
+            // v2.1: a deduplicated local version of every save, and the workspace link graph follows the saved file
+            // (MainWindow.V210History.cs / MainWindow.V210Workspace.cs)
+            CaptureLocalVersion(filePath, content, LocalVersionReason.Save);
+            UpdateWorkspaceGraphAfterSave(filePath, content);
             await _fileOperationsService.AddRecentFileAsync(filePath);
             PopulateRecentFilesMenu();
             return true;

@@ -107,6 +107,7 @@ namespace MermaidDiagramApp
                 ToolDrawerToggleButton.IsChecked = _isToolDrawerOpen;
                 StyleInspectorMenuItem.IsChecked = _isToolDrawerOpen && _toolDrawerTab == ToolDrawerTab.Style;
                 IconPacksMenuItem.IsChecked = _isToolDrawerOpen && _toolDrawerTab == ToolDrawerTab.Icons;
+                ApplyInsightsDockLayout(); // v2.1: Focus / Presentation / Walkthrough hide the Insights Dock too
             }
             catch (Exception ex)
             {

@@ -55,6 +55,7 @@
                               SelectionChanged="WalkthroughExportFormatRadio_SelectionChanged">
                     <x:String>Interactive HTML (one file, works offline)</x:String>
                     <x:String>PNG sequence (one image per step)</x:String>
+                    <x:String>PowerPoint (.pptx)</x:String>
                 </RadioButtons>
                 <ComboBox x:Name="WalkthroughExportThemeComboBox"
                           Header="Theme"
@@ -606,6 +607,71 @@
             </StackPanel>
         </ContentDialog>
 
+        <!-- v2.1 File > Export Workspace…: link-graph driven export of the open folder (MainWindow.V210Workspace.cs).
+             Completion closes the dialog and opens WorkspaceExportInfoBar in the Insights Dock Links tab -->
+        <ContentDialog x:Name="WorkspaceExportDialog"
+                       Title="Export Workspace"
+                       PrimaryButtonText="Export"
+                       CloseButtonText="Cancel"
+                       DefaultButton="Primary"
+                       AutomationProperties.Name="Export Workspace"
+                       PrimaryButtonClick="WorkspaceExportDialog_PrimaryButtonClick"
+                       Closing="WorkspaceExportDialog_Closing">
+            <ContentDialog.Resources>
+                <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+            </ContentDialog.Resources>
+            <StackPanel Width="560" Spacing="12">
+                <TextBlock x:Name="WorkspaceExportSourceText" TextWrapping="Wrap"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock Text="Formats" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <CheckBox x:Name="WorkspaceExportSvgCheckBox" Content="SVG" AutomationProperties.Name="SVG" Click="WorkspaceExportFormatCheckBox_Click"/>
+                    <CheckBox x:Name="WorkspaceExportPngCheckBox" Content="PNG" AutomationProperties.Name="PNG" Click="WorkspaceExportFormatCheckBox_Click"/>
+                    <CheckBox x:Name="WorkspaceExportIndexCheckBox" Content="INDEX.md" AutomationProperties.Name="Markdown index" Click="WorkspaceExportFormatCheckBox_Click"/>
+                    <CheckBox x:Name="WorkspaceExportHtmlCheckBox" Content="HTML bundle" AutomationProperties.Name="HTML bundle" Click="WorkspaceExportFormatCheckBox_Click"/>
+                    <CheckBox x:Name="WorkspaceExportPptxCheckBox" Content="PowerPoint" AutomationProperties.Name="PowerPoint" Click="WorkspaceExportFormatCheckBox_Click"/>
+                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="WorkspaceExportOutputBox"
+                             Header="Output folder"
+                             PlaceholderText="Defaults to an 'export' folder in the workspace"
+                             AutomationProperties.Name="Output folder"/>
+                    <Button x:Name="WorkspaceExportBrowseButton"
+                            Grid.Column="1"
+                            Content="Browse…"
+                            VerticalAlignment="Bottom"
+                            AutomationProperties.Name="Browse for the output folder"
+                            Click="WorkspaceExportBrowse_Click"/>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox x:Name="WorkspaceExportThemeCombo" Header="Diagram theme" MinWidth="220"
+                              AutomationProperties.Name="Diagram theme">
+                        <x:String>Current theme preset</x:String>
+                        <x:String>Default (light)</x:String>
+                    </ComboBox>
+                    <NumberBox x:Name="WorkspaceExportScaleNumberBox" Header="PNG scale" Minimum="1" Maximum="4" Value="2"
+                               SpinButtonPlacementMode="Inline" AutomationProperties.Name="PNG scale"/>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                    <ProgressBar x:Name="WorkspaceExportProgressBar" Minimum="0" Maximum="1" Value="0"
+                                 AutomationProperties.Name="Export progress"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="WorkspaceExportStatusText"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <Button x:Name="WorkspaceExportCancelButton" Grid.Column="1" Content="Stop"
+                                IsEnabled="False"
+                                AutomationProperties.Name="Stop the export"
+                                Click="WorkspaceExportCancel_Click"/>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ContentDialog>
+
         <!-- Tools > Generate from Folder…: an offline scan of a source folder (no network, no external tools)
              into an ER / class / dependency / folder diagram, opened in a new untitled tab.
              MainWindow.CodebaseGenerator.cs -->
@@ -1114,6 +1180,7 @@
                                 <ComboBoxItem Content="Confluence Server/DC" Tag="ConfluenceServer"/>
                                 <ComboBoxItem Content="GitHub PR" Tag="GitHubPullRequest"/>
                                 <ComboBoxItem Content="Notion" Tag="Notion"/>
+                                <ComboBoxItem Content="Jira Cloud" Tag="JiraCloud"/>
                             </ComboBox>
                             <TextBox x:Name="PublishProfileNameBox"
                                      Grid.Column="1"
@@ -1148,6 +1215,24 @@
                                      MaxLength="10"
                                      AutomationProperties.Name="Pull request number"/>
                         </Grid>
+                        <!-- v2.1 Jira Cloud target (MainWindow.V210Wiki.cs) -->
+                        <Grid x:Name="PublishJiraFieldsPanel" ColumnDefinitions="*,*" ColumnSpacing="8" Visibility="Collapsed">
+                            <TextBox x:Name="PublishIssueKeyBox"
+                                     Header="Issue key"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     MaxLength="21"
+                                     PlaceholderText="ARCH-42"
+                                     AutomationProperties.Name="Jira issue key"/>
+                            <ComboBox x:Name="PublishJiraTargetCombo"
+                                      Grid.Column="1"
+                                      Header="Publish to"
+                                      HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="Jira publish target"
+                                      SelectionChanged="PublishJiraTargetCombo_SelectionChanged">
+                                <ComboBoxItem Content="Comment" Tag="Comment"/>
+                                <ComboBoxItem Content="Description section" Tag="DescriptionSection"/>
+                            </ComboBox>
+                        </Grid>
                         <TextBox x:Name="PublishImageTemplateBox"
                                  Header="Public image URL template (optional)"
                                  FontFamily="Cascadia Mono, Consolas"
@@ -1168,6 +1253,15 @@
                                   Content="Add metadata (callout / rendered image link)"
                                   IsChecked="True"
                                   AutomationProperties.Name="Add metadata"/>
+                        <CheckBox x:Name="PublishRoundTripCheckBox"
+                                  Content="Embed round-trip metadata (lossless re-import)"
+                                  AutomationProperties.Name="Embed round-trip metadata"
+                                  Click="PublishRoundTripCheckBox_Click"/>
+                        <TextBlock x:Name="PublishRoundTripHintText"
+                                   TextWrapping="Wrap"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="Adds one '%% mdd-wiki' comment line to the Mermaid source on the page. It renders nothing and lets MermaidDiagram detect wiki edits and re-import the diagram losslessly."/>
                         <TextBlock x:Name="PublishValidationText"
                                    TextWrapping="Wrap"
                                    Visibility="Collapsed"
@@ -1236,6 +1330,52 @@
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
+        </ContentDialog>
+
+        <!-- v2.1 (§5.7) wiki round-trip state: MainWindow.V210Wiki.cs. Buttons are set per drift state in code. -->
+        <ContentDialog x:Name="WikiSyncDialog"
+                       Title="Wiki Round-Trip"
+                       CloseButtonText="Close"
+                       DefaultButton="Primary"
+                       AutomationProperties.Name="Wiki round-trip"
+                       PrimaryButtonClick="WikiSyncDialog_PrimaryButtonClick"
+                       SecondaryButtonClick="WikiSyncDialog_SecondaryButtonClick">
+            <StackPanel Width="480" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon x:Name="WikiSyncStateGlyph" Glyph="&#xE946;" FontSize="18"/>
+                    <TextBlock x:Name="WikiSyncStateText"
+                               TextWrapping="Wrap"
+                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+                <TextBlock x:Name="WikiSyncDetailsText"
+                           TextWrapping="Wrap"
+                           FontFamily="Cascadia Mono, Consolas"
+                           Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           IsTextSelectionEnabled="True"
+                           AutomationProperties.Name="Wiki sync details"/>
+                <ListView x:Name="WikiSyncBlocksList"
+                          MaxHeight="220"
+                          SelectionMode="Single"
+                          Visibility="Collapsed"
+                          AutomationProperties.Name="Diagrams found in the wiki document"
+                          SelectionChanged="WikiSyncBlocksList_SelectionChanged">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="viewmodels:WikiBlockItem">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                <FontIcon Glyph="{x:Bind StateGlyph}" FontSize="14" VerticalAlignment="Top"/>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{x:Bind StateText}"
+                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
         </ContentDialog>
 
         <!-- v1.8 File > Export Commentable HTML Snapshot…: MainWindow.Snapshot.cs. The passphrase boxes are
@@ -3009,6 +3149,8 @@
                 <!-- v2.0 (§5.6): interactive walkthrough exports (MainWindow.Walkthrough.cs) -->
                 <MenuFlyoutItem x:Name="ExportWalkthroughHtmlMenuItem" Text="Export Interactive Walkthrough (HTML)…" AutomationProperties.Name="Export interactive walkthrough as HTML" Click="ExportWalkthroughHtml_Click"/>
                 <MenuFlyoutItem x:Name="ExportWalkthroughPngMenuItem" Text="Export Walkthrough as PNG Sequence…" AutomationProperties.Name="Export walkthrough as PNG sequence" Click="ExportWalkthroughPng_Click"/>
+                <!-- v2.1 (§5.2): walkthrough as a native PowerPoint deck (MainWindow.V210Pptx.cs) -->
+                <MenuFlyoutItem x:Name="ExportWalkthroughPptxMenuItem" Text="Export Walkthrough as PowerPoint…" AutomationProperties.Name="Export walkthrough as PowerPoint" Click="ExportWalkthroughPptx_Click"/>
                 <!-- The Markdown with diagrams as images + an assets folder (zip or folder): MainWindow.PortablePack.cs -->
                 <MenuFlyoutItem x:Name="ExportPortablePackMenuItem" Text="Export Portable Markdown Pack…" Click="ExportPortablePack_Click">
                     <MenuFlyoutItem.Icon>
@@ -3021,9 +3163,23 @@
                         <FontIcon Glyph="&#xE8B7;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v2.1 (MainWindow.V210Workspace.cs): whole-folder export driven by the workspace link graph
+                     (SVG / PNG / INDEX.md / HTML bundle / PowerPoint + export report) -->
+                <MenuFlyoutItem x:Name="WorkspaceBatchExportMenuItem" Text="Export Workspace (SVG/PNG/HTML/Index)…"
+                                AutomationProperties.Name="Export Workspace" Click="WorkspaceBatchExport_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8B7;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <!-- v1.7: Markdown / HTML summary of the Mermaid diagram changes between two Git refs: MainWindow.PrDiff.cs -->
                 <MenuFlyoutItem x:Name="ExportPrDiffMenuItem" Text="Export PR Diff Summary…" Click="ExportPrDiffMenuItem_Click"
                                 AutomationProperties.Name="Export PR Diff Summary">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE8A5;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <!-- v2.1 (§2.8): Markdown + PNG review of the History comparison (MainWindow.V210History.cs) -->
+                <MenuFlyoutItem x:Name="ExportPrReviewMenuItem" Text="Export PR Review…" AutomationProperties.Name="Export PR Review" Click="ExportPrReview_Click">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE8A5;"/>
                     </MenuFlyoutItem.Icon>
@@ -3048,6 +3204,17 @@
                         <FontIcon Glyph="&#xE898;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v2.1 (§5.6): offline wiki round-trip files + REST pull (MainWindow.V210Wiki.cs) -->
+                <MenuFlyoutSubItem x:Name="WikiRoundTripMenuSubItem" Text="Wiki Round-Trip" AutomationProperties.Name="Wiki Round-Trip">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE8AB;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <MenuFlyoutItem x:Name="WikiExportConfluenceMenuItem" Text="Export to Confluence Storage File (.xhtml)…" Tag="ConfluenceStorage" AutomationProperties.Name="Export to Confluence storage file" Click="WikiExportToFile_Click"/>
+                    <MenuFlyoutItem x:Name="WikiExportNotionMenuItem" Text="Export to Notion Blocks File (.json)…" Tag="NotionBlocks" AutomationProperties.Name="Export to Notion blocks file" Click="WikiExportToFile_Click"/>
+                    <MenuFlyoutItem x:Name="WikiExportJiraMenuItem" Text="Export to Jira ADF File (.json)…" Tag="JiraAdf" AutomationProperties.Name="Export to Jira ADF file" Click="WikiExportToFile_Click"/>
+                    <MenuFlyoutItem x:Name="WikiImportFromFileMenuItem" Text="Import from Wiki File…" AutomationProperties.Name="Import from wiki file" Click="WikiImportFromFile_Click"/>
+                    <MenuFlyoutItem x:Name="WikiPullCompareMenuItem" Text="Pull &amp; Compare" AutomationProperties.Name="Pull and compare with the wiki" Click="WikiPullCompare_Click"/>
+                </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem Text="Exit" Click="Exit_Click"/>
             </MenuBarItem>
@@ -3146,6 +3313,17 @@
                                       KeyboardAcceleratorTextOverride="Ctrl+Shift+B"
                                       AutomationProperties.Name="Workspace Explorer"
                                       Click="WorkspaceExplorerMenuItem_Click"/>
+                <!-- v2.1 Insights Dock (MainWindow.V210Insights.cs; Ctrl+Shift+Q handled in TryHandleV210Key) and the
+                     preview lint hotspots (MainWindow.V210Lint.cs, setting Lint.ShowHotspots) -->
+                <ToggleMenuFlyoutItem x:Name="InsightsDockMenuItem"
+                                      Text="Insights Dock"
+                                      KeyboardAcceleratorTextOverride="Ctrl+Shift+Q"
+                                      AutomationProperties.Name="Insights Dock"
+                                      Click="InsightsDockMenuItem_Click"/>
+                <ToggleMenuFlyoutItem x:Name="LintHotspotsToggleMenuItem"
+                                      Text="Show Lint Hotspots"
+                                      AutomationProperties.Name="Show Lint Hotspots"
+                                      Click="LintHotspotsToggleMenuItem_Click"/>
                 <!-- v1.8 Tool Drawer tabs (Ctrl+Shift+L / Ctrl+Shift+K, handled in MainWindow_PreviewKeyDown):
                      MainWindow.ToolDrawer.cs -->
                 <ToggleMenuFlyoutItem x:Name="StyleInspectorMenuItem"
@@ -3488,6 +3666,35 @@
                         <FontIcon Glyph="&#xE81C;"/>
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <!-- v2.1 Architecture Linter & Layout Health (MainWindow.V210Lint.cs; Shift+F7 / Alt+F7 handled in
+                     TryHandleV210Key). The F7 syntax checker above keeps its own item. -->
+                <MenuFlyoutSubItem x:Name="LintMenuSubItem" Text="Linter" AutomationProperties.Name="Linter">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;"/>
+                    </MenuFlyoutSubItem.Icon>
+                    <MenuFlyoutItem x:Name="LintCheckSyntaxMenuItem" Text="Check Syntax" KeyboardAcceleratorTextOverride="F7"
+                                    AutomationProperties.Name="Check Syntax" Click="CheckSyntax_Click"/>
+                    <MenuFlyoutItem x:Name="LintRunMenuItem" Text="Lint &amp; Health" KeyboardAcceleratorTextOverride="Shift+F7"
+                                    AutomationProperties.Name="Lint and Health" Click="LintRun_Click"/>
+                    <MenuFlyoutItem x:Name="LintWorkspaceMenuItem" Text="Lint Workspace"
+                                    AutomationProperties.Name="Lint Workspace" Click="LintWorkspace_Click"/>
+                    <MenuFlyoutItem x:Name="LintFixAllMenuItem" Text="Fix All Safe"
+                                    AutomationProperties.Name="Fix All Safe Problems" Click="LintFixAllButton_Click"/>
+                    <MenuFlyoutItem x:Name="LintCreateConfigMenuItem" Text="Create .mermaidlint.json"
+                                    AutomationProperties.Name="Create .mermaidlint.json" Click="LintCreateConfig_Click"/>
+                </MenuFlyoutSubItem>
+                <MenuFlyoutItem x:Name="CheckWorkspaceLinksMenuItem" Text="Check Workspace Links" KeyboardAcceleratorTextOverride="Alt+F7"
+                                AutomationProperties.Name="Check Workspace Links" Click="CheckWorkspaceLinks_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE71B;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="SaveLocalVersionMenuItem" Text="Save Local Version"
+                                AutomationProperties.Name="Save Local Version" Click="SaveLocalVersion_Click">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE74E;"/>
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator/>
                 <MenuFlyoutItem x:Name="WatchAutoExportMenuItem" Text="Watch &amp; Auto-Export…" Click="WatchAutoExport_Click">
                     <MenuFlyoutItem.Icon>
@@ -3613,6 +3820,7 @@
                         </MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="ToolbarExportWalkthroughHtmlMenuItem" Text="Interactive Walkthrough (HTML)…" AutomationProperties.Name="Export interactive walkthrough as HTML" Click="ExportWalkthroughHtml_Click"/>
                         <MenuFlyoutItem x:Name="ToolbarExportWalkthroughPngMenuItem" Text="Walkthrough PNG Sequence…" AutomationProperties.Name="Export walkthrough as PNG sequence" Click="ExportWalkthroughPng_Click"/>
+                        <MenuFlyoutItem x:Name="ToolbarExportWalkthroughPptxMenuItem" Text="Walkthrough PowerPoint…" AutomationProperties.Name="Export walkthrough as PowerPoint" Click="ExportWalkthroughPptx_Click"/>
                         <MenuFlyoutItem x:Name="ToolbarExportPackMenuItem" Text="Portable Markdown Pack…" Click="ExportPortablePack_Click">
                             <MenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xF012;"/>
@@ -5129,10 +5337,12 @@
                                        Background="Transparent"/>
 
                 <Grid Grid.Column="6">
-                    <!-- Row 0: the Diagram History bar (Ctrl+Shift+G, collapsed when closed); row 1: the preview -->
+                    <!-- Row 0: Diagram History bar; row 1: preview; rows 2–3: Insights Dock (MainWindow.V210Insights.cs) -->
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <!-- Diagram Inspector popover: shown at the clicked diagram element (MainWindow.Inspector.cs) -->
                     <FlyoutBase.AttachedFlyout>
@@ -5257,7 +5467,7 @@
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="12,8">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
                             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <FontIcon Glyph="&#xE81C;" FontSize="16"/>
                                 <TextBlock Text="Diagram History" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
@@ -5268,6 +5478,19 @@
                                     </StackPanel>
                                     <DropDownButton.Flyout>
                                         <Flyout Placement="BottomEdgeAlignedLeft">
+                                            <StackPanel Spacing="8" Width="420">
+                                            <!-- v2.1 empty / non-git states (MainWindow.V210History.cs) -->
+                                            <TextBlock x:Name="DiagramHistoryEmptyText"
+                                                       TextWrapping="Wrap"
+                                                       Visibility="Collapsed"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       AutomationProperties.LiveSetting="Polite"/>
+                                            <HyperlinkButton x:Name="DiagramHistorySaveVersionLink"
+                                                             Content="Save version now"
+                                                             Visibility="Collapsed"
+                                                             AutomationProperties.Name="Save a local version now"
+                                                             Click="DiagramHistorySaveVersion_Click"/>
                                             <ListView x:Name="DiagramHistoryTimelineList"
                                                       Width="420"
                                                       MaxHeight="420"
@@ -5289,11 +5512,40 @@
                                                     </DataTemplate>
                                                 </ListView.ItemTemplate>
                                             </ListView>
+                                            <TextBlock x:Name="DiagramHistoryLocalVersionsHeader"
+                                                       Text="Local versions"
+                                                       Visibility="Collapsed"
+                                                       Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                            <ListView x:Name="DiagramHistoryLocalVersionsList"
+                                                      MaxHeight="300"
+                                                      SelectionMode="Single"
+                                                      IsItemClickEnabled="True"
+                                                      Visibility="Collapsed"
+                                                      AutomationProperties.Name="Local versions saved by MermaidDiagram"
+                                                      ItemClick="DiagramHistoryLocalVersionsList_ItemClick">
+                                                <ListView.ItemTemplate>
+                                                    <DataTemplate x:DataType="viewmodels:LocalVersionItem">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,6" AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                                <TextBlock Text="{x:Bind KindText}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{x:Bind RelativeTimeText}"
+                                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ListView.ItemTemplate>
+                                            </ListView>
+                                            </StackPanel>
                                         </Flyout>
                                     </DropDownButton.Flyout>
                                 </DropDownButton>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ComboBox x:Name="DiagramHistoryRefComboBox" Header="History" MinWidth="140"
+                                          AutomationProperties.Name="Compare with a branch or tag"
+                                          SelectionChanged="DiagramHistoryRefComboBox_SelectionChanged"/>
                                 <ComboBox x:Name="DiagramHistoryBeforeComboBox" Header="Before" MinWidth="220"
                                           AutomationProperties.Name="Before version"
                                           SelectionChanged="DiagramHistorySide_SelectionChanged"/>
@@ -5327,6 +5579,51 @@
                                 </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                                <!-- v2.1 diff mode switch + Save version (MainWindow.V210History.cs); Click handlers, no Checked events -->
+                                <AppBarToggleButton x:Name="DiagramDiffSideBySideButton"
+                                                    Label="Side by side"
+                                                    IsCompact="True"
+                                                    AutomationProperties.Name="Side-by-side diff"
+                                                    ToolTipService.ToolTip="Side by side (S)"
+                                                    Click="DiagramDiffSideBySideButton_Click">
+                                    <AppBarToggleButton.Icon>
+                                        <FontIcon Glyph="&#xE8A9;"/>
+                                    </AppBarToggleButton.Icon>
+                                </AppBarToggleButton>
+                                <AppBarToggleButton x:Name="DiagramDiffOverlayButton"
+                                                    Label="Overlay"
+                                                    IsCompact="True"
+                                                    AutomationProperties.Name="Overlay diff"
+                                                    ToolTipService.ToolTip="Overlay (O)"
+                                                    Click="DiagramDiffOverlayButton_Click">
+                                    <AppBarToggleButton.Icon>
+                                        <FontIcon Glyph="&#xE81E;"/>
+                                    </AppBarToggleButton.Icon>
+                                </AppBarToggleButton>
+                                <Button x:Name="DiagramHistorySaveVersionButton"
+                                        AutomationProperties.Name="Save a local version"
+                                        ToolTipService.ToolTip="Save a local version of this file"
+                                        Click="DiagramHistorySaveVersion_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE74E;" FontSize="14"/>
+                                        <TextBlock Text="Save version"/>
+                                    </StackPanel>
+                                    <FlyoutBase.AttachedFlyout>
+                                        <Flyout x:Name="DiagramHistoryClearVersionsConfirmFlyout" Placement="BottomEdgeAlignedRight">
+                                            <StackPanel Width="300" Spacing="12">
+                                                <TextBlock Text="Delete every local version saved for this file? Git history is not affected." TextWrapping="Wrap"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                                    <Button x:Name="DiagramHistoryClearVersionsConfirmButton"
+                                                            Content="Delete"
+                                                            Style="{ThemeResource AccentButtonStyle}"
+                                                            AutomationProperties.Name="Confirm deleting local versions"
+                                                            Click="DiagramHistoryClearVersionsConfirm_Click"/>
+                                                    <Button Content="Cancel" Click="DiagramHistoryClearVersionsCancel_Click"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </FlyoutBase.AttachedFlyout>
+                                </Button>
                                 <SplitButton x:Name="DiagramHistoryRestoreButton"
                                              Content="Restore to Editor"
                                              AutomationProperties.Name="Restore this diagram to the editor"
@@ -5335,6 +5632,8 @@
                                         <MenuFlyout>
                                             <MenuFlyoutItem x:Name="DiagramHistoryRestoreDiagramMenuItem" Text="Restore this diagram" Click="DiagramHistoryRestore_Click"/>
                                             <MenuFlyoutItem x:Name="DiagramHistoryRestoreFileMenuItem" Text="Restore whole file" Click="DiagramHistoryRestoreFile_Click"/>
+                                            <MenuFlyoutSeparator/>
+                                            <MenuFlyoutItem x:Name="DiagramHistoryClearVersionsMenuItem" Text="Clear local versions…" AutomationProperties.Name="Clear local versions" Click="DiagramHistoryClearVersions_Click"/>
                                         </MenuFlyout>
                                     </SplitButton.Flyout>
                                     <FlyoutBase.AttachedFlyout>
@@ -5379,6 +5678,14 @@
                                                     <FontIcon Glyph="&#xE74E;"/>
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
+                                            <MenuFlyoutItem x:Name="DiagramHistoryPrReviewMenuItem"
+                                                            Text="Export PR Review (Markdown + PNG)…"
+                                                            AutomationProperties.Name="Export PR Review as Markdown and PNG"
+                                                            Click="ExportPrReview_Click">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE8A5;"/>
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
                                         </MenuFlyout>
                                     </SplitButton.Flyout>
                                 </SplitButton>
@@ -5395,6 +5702,21 @@
                                     <FontIcon Glyph="&#xE711;" FontSize="12"/>
                                 </Button>
                             </StackPanel>
+                            <!-- v2.1 PR review export results (MainWindow.V210History.cs) -->
+                            <InfoBar x:Name="DiffExportInfoBar"
+                                     Grid.Row="1"
+                                     Grid.ColumnSpan="3"
+                                     IsOpen="False"
+                                     IsClosable="True"
+                                     Margin="0,8,0,0"
+                                     AutomationProperties.Name="PR review export result">
+                                <InfoBar.Content>
+                                    <HyperlinkButton x:Name="DiffExportCopyMarkdownButton" Content="Copy Markdown" AutomationProperties.Name="Copy the review Markdown" Click="DiffExportCopyMarkdown_Click"/>
+                                </InfoBar.Content>
+                                <InfoBar.ActionButton>
+                                    <Button x:Name="DiffExportOpenFolderButton" Content="Open folder" AutomationProperties.Name="Open the review folder" Click="DiffExportOpenFolder_Click"/>
+                                </InfoBar.ActionButton>
+                            </InfoBar>
                         </Grid>
                     </Border>
 
@@ -5624,6 +5946,353 @@
                                       VerticalAlignment="Center"/>
                         </ToggleButton>
                     </StackPanel>
+
+                    <!-- v2.1 Insights Dock (MainWindow.V210Insights.cs): row 2 = drag handle, row 3 = the dock with the
+                         Problems (MainWindow.V210Lint.cs), Links (MainWindow.V210Workspace.cs) and Changes
+                         (MainWindow.V210History.cs) tabs. A grid row, never an overlay on the WebView2 (airspace) -->
+                    <Border x:Name="InsightsDockSplitter"
+                            Grid.Row="2"
+                            Height="6"
+                            Visibility="Collapsed"
+                            Background="{ThemeResource SubtleFillColorTransparentBrush}"
+                            ManipulationMode="TranslateY"
+                            ManipulationDelta="InsightsDockSplitter_ManipulationDelta"
+                            ManipulationCompleted="InsightsDockSplitter_ManipulationCompleted"
+                            AutomationProperties.Name="Resize the Insights Dock">
+                        <Border Width="40" Height="2" CornerRadius="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="{ThemeResource ControlStrongStrokeColorDefaultBrush}"/>
+                    </Border>
+                    <Border x:Name="InsightsDock"
+                            Grid.Row="3"
+                            Visibility="Collapsed"
+                            Height="260"
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            AutomationProperties.Name="Insights Dock">
+                        <Grid RowDefinitions="Auto,*">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Padding="8,2,8,0">
+                                <SelectorBar x:Name="InsightsTabSelector"
+                                             AutomationProperties.Name="Insights tabs"
+                                             SelectionChanged="InsightsTabSelector_SelectionChanged">
+                                    <SelectorBarItem x:Name="InsightsProblemsTabItem" Text="Problems" Tag="Problems" IsSelected="True"
+                                                     AutomationProperties.Name="Problems"/>
+                                    <SelectorBarItem x:Name="InsightsLinksTabItem" Text="Links" Tag="Links"
+                                                     AutomationProperties.Name="Links"/>
+                                    <SelectorBarItem x:Name="InsightsChangesTabItem" Text="Changes" Tag="Changes"
+                                                     AutomationProperties.Name="Changes"/>
+                                </SelectorBar>
+                                <ToggleButton x:Name="InsightsDockPinButton"
+                                              Grid.Column="1"
+                                              Padding="6"
+                                              VerticalAlignment="Center"
+                                              ToolTipService.ToolTip="Keep the dock open across tabs and files"
+                                              AutomationProperties.Name="Pin the Insights Dock"
+                                              Click="InsightsDockPinButton_Click">
+                                    <FontIcon Glyph="&#xE718;" FontSize="12"/>
+                                </ToggleButton>
+                                <Button x:Name="InsightsDockCloseButton"
+                                        Grid.Column="2"
+                                        Padding="6"
+                                        VerticalAlignment="Center"
+                                        ToolTipService.ToolTip="Close (Esc)"
+                                        AutomationProperties.Name="Close the Insights Dock"
+                                        Click="InsightsDockCloseButton_Click">
+                                    <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Problems: architecture linter + layout health (MainWindow.V210Lint.cs) -->
+                            <Grid x:Name="InsightsProblemsPanel" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*" Padding="8,4,8,8" RowSpacing="6">
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout x:Name="LintFixPreviewFlyout" Placement="Bottom">
+                                        <StackPanel Width="520" Spacing="8">
+                                            <TextBlock x:Name="LintFixPreviewTitleText" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
+                                            <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="Auto"
+                                                          AutomationProperties.Name="Fix preview">
+                                                <TextBlock x:Name="LintFixPreviewText"
+                                                           FontFamily="Consolas"
+                                                           FontSize="12"
+                                                           IsTextSelectionEnabled="True"
+                                                           AutomationProperties.Name="Fix preview (unified diff)"/>
+                                            </ScrollViewer>
+                                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                                <Button x:Name="LintFixApplyButton" Content="Apply" Style="{ThemeResource AccentButtonStyle}"
+                                                        AutomationProperties.Name="Apply the fix" Click="LintFixApply_Click"/>
+                                                <Button x:Name="LintFixCancelButton" Content="Cancel"
+                                                        AutomationProperties.Name="Cancel the fix" Click="LintFixCancel_Click"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                                <InfoBar x:Name="LintFixInfoBar" IsOpen="False" IsClosable="True"
+                                         AutomationProperties.Name="Linter result"/>
+                                <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LintHealthGradeText"
+                                                   Text="–"
+                                                   FontSize="28"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                   AutomationProperties.Name="Diagram health grade"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="LintHealthWordsText" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                            <TextBlock x:Name="LintHealthScoreText" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       AutomationProperties.LiveSetting="Polite"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                        <Grid ColumnDefinitions="90,*" ColumnSpacing="8">
+                                            <TextBlock Text="Structure" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                            <ProgressBar x:Name="LintStructureBar" Grid.Column="1" Maximum="40" Value="40" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Structure"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="90,*" ColumnSpacing="8">
+                                            <TextBlock Text="Complexity" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                            <ProgressBar x:Name="LintComplexityBar" Grid.Column="1" Maximum="30" Value="30" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Complexity"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="90,*" ColumnSpacing="8">
+                                            <TextBlock Text="Readability" Style="{ThemeResource CaptionTextBlockStyle}"/>
+                                            <ProgressBar x:Name="LintReadabilityBar" Grid.Column="1" Maximum="30" Value="30" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Readability"/>
+                                        </Grid>
+                                        <TextBlock x:Name="LintMetricsText" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                                    <ComboBox x:Name="LintSeverityFilterCombo" MinWidth="120"
+                                              AutomationProperties.Name="Severity filter"
+                                              SelectionChanged="LintSeverityFilterCombo_SelectionChanged">
+                                        <x:String>All</x:String>
+                                        <x:String>Errors</x:String>
+                                        <x:String>Warnings</x:String>
+                                        <x:String>Info</x:String>
+                                    </ComboBox>
+                                    <ComboBox x:Name="LintScopeCombo" MinWidth="150"
+                                              AutomationProperties.Name="Lint scope"
+                                              SelectionChanged="LintScopeCombo_SelectionChanged">
+                                        <x:String>Current diagram</x:String>
+                                        <x:String>Document</x:String>
+                                        <x:String>Workspace</x:String>
+                                    </ComboBox>
+                                    <Button x:Name="LintRunButton"
+                                            ToolTipService.ToolTip="Re-run the linter (Shift+F7)"
+                                            AutomationProperties.Name="Re-run the linter"
+                                            Click="LintRun_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                            <TextBlock Text="Re-run"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <SplitButton x:Name="LintFixAllButton"
+                                                 AutomationProperties.Name="Fix all safe problems"
+                                                 Click="LintFixAllButton_Click">
+                                        <TextBlock Text="Fix all safe"/>
+                                        <SplitButton.Flyout>
+                                            <MenuFlyout x:Name="LintFixAllFlyout" Placement="Bottom"/>
+                                        </SplitButton.Flyout>
+                                    </SplitButton>
+                                    <Button x:Name="LintConfigButton"
+                                            ToolTipService.ToolTip="Linter configuration (.mermaidlint.json)"
+                                            AutomationProperties.Name="Linter configuration">
+                                        <FontIcon Glyph="&#xE713;" FontSize="12"/>
+                                        <Button.Flyout>
+                                            <Flyout x:Name="LintConfigFlyout">
+                                                <StackPanel Width="320" Spacing="8">
+                                                    <TextBlock x:Name="LintConfigPathText" TextWrapping="Wrap"
+                                                               Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    <Button x:Name="LintCreateConfigButton" Content="Create .mermaidlint.json"
+                                                            AutomationProperties.Name="Create .mermaidlint.json" Click="LintCreateConfig_Click"/>
+                                                    <Button x:Name="LintOpenConfigButton" Content="Open config"
+                                                            AutomationProperties.Name="Open the linter config" Click="LintOpenConfig_Click"/>
+                                                </StackPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                                <Grid Grid.Row="3">
+                                    <ListView x:Name="LintProblemsList"
+                                              SelectionMode="Single"
+                                              IsItemClickEnabled="True"
+                                              AutomationProperties.Name="Problems"
+                                              ItemClick="LintProblemsList_ItemClick">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:LintProblemItem">
+                                                <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="8" Padding="0,2"
+                                                      AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                    <FontIcon Glyph="{x:Bind converters:V210Display.SeverityGlyph(Severity)}" FontSize="14" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind SeverityText}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind RuleId}" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind LocationText}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                                                    <HyperlinkButton Grid.Column="5" Content="Fix" Padding="4,0"
+                                                                     Visibility="{x:Bind converters:V210Display.VisibleWhen(HasFix)}"
+                                                                     AutomationProperties.Name="Preview the fix"
+                                                                     Click="LintProblemFix_Click"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <StackPanel x:Name="LintProblemsEmptyPanel" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LintProblemsEmptyText"
+                                                   Text="No problems found."
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <HyperlinkButton x:Name="LintEmptyOpenConfigButton"
+                                                         Content="Open config"
+                                                         HorizontalAlignment="Center"
+                                                         Visibility="Collapsed"
+                                                         AutomationProperties.Name="Open the linter config"
+                                                         Click="LintOpenConfig_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+
+                            <!-- Links: workspace link graph and broken references (MainWindow.V210Workspace.cs) -->
+                            <Grid x:Name="InsightsLinksPanel" Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*" Padding="8,4,8,8" RowSpacing="6" Visibility="Collapsed">
+                                <InfoBar x:Name="WorkspaceExportInfoBar" IsOpen="False" IsClosable="True"
+                                         AutomationProperties.Name="Workspace export result">
+                                    <InfoBar.Content>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                                            <HyperlinkButton x:Name="WorkspaceExportOpenReportButton" Content="Open report"
+                                                             AutomationProperties.Name="Open the export report" Click="WorkspaceExportOpenReport_Click"/>
+                                            <HyperlinkButton x:Name="WorkspaceExportOpenFolderButton" Content="Open folder"
+                                                             AutomationProperties.Name="Open the export folder" Click="WorkspaceExportOpenFolder_Click"/>
+                                        </StackPanel>
+                                    </InfoBar.Content>
+                                </InfoBar>
+                                <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock x:Name="WorkspaceGraphSummaryText"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <Button x:Name="WorkspaceLinksRefreshButton" Grid.Column="1"
+                                            ToolTipService.ToolTip="Rebuild the link graph (Alt+F7)"
+                                            AutomationProperties.Name="Refresh workspace links"
+                                            Click="WorkspaceLinksRefresh_Click">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="12"/>
+                                    </Button>
+                                    <Button x:Name="WorkspaceBatchExportButton" Grid.Column="2"
+                                            Content="Export workspace…"
+                                            AutomationProperties.Name="Export workspace"
+                                            Click="WorkspaceBatchExport_Click"/>
+                                </Grid>
+                                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox x:Name="WorkspaceLinksFilterBox"
+                                             PlaceholderText="Filter links"
+                                             AutomationProperties.Name="Filter links"
+                                             TextChanged="WorkspaceLinksFilterBox_TextChanged"/>
+                                    <ComboBox x:Name="WorkspaceLinksScopeCombo" Grid.Column="1" MinWidth="170"
+                                              AutomationProperties.Name="Link scope"
+                                              SelectionChanged="WorkspaceLinksScopeCombo_SelectionChanged">
+                                        <x:String>All</x:String>
+                                        <x:String>Broken</x:String>
+                                        <x:String>Cycles</x:String>
+                                        <x:String>Backlinks of current file</x:String>
+                                    </ComboBox>
+                                </Grid>
+                                <Grid Grid.Row="3">
+                                    <ListView x:Name="WorkspaceLinksList"
+                                              SelectionMode="Single"
+                                              IsItemClickEnabled="True"
+                                              AutomationProperties.Name="Workspace links"
+                                              ItemClick="WorkspaceLinksList_ItemClick">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:WorkspaceLinkItem">
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Padding="0,2"
+                                                      AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                    <FontIcon Glyph="{x:Bind converters:V210Display.SeverityGlyph(Severity)}" FontSize="14" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind LocationText}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind RuleId}" FontFamily="Consolas" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <StackPanel x:Name="WorkspaceLinksEmptyPanel" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock x:Name="WorkspaceLinksEmptyText"
+                                                   Text="Open a folder to see links across documents"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   AutomationProperties.LiveSetting="Polite"/>
+                                        <Button x:Name="WorkspaceLinksOpenFolderButton"
+                                                Content="Open Folder…"
+                                                HorizontalAlignment="Center"
+                                                AutomationProperties.Name="Open Folder"
+                                                Click="OpenFolder_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+
+                            <!-- Changes: structural diff of the History comparison (MainWindow.V210History.cs) -->
+                            <Grid x:Name="InsightsChangesPanel" Grid.Row="1" RowDefinitions="Auto,*" Padding="8,4,8,8" RowSpacing="6" Visibility="Collapsed">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock x:Name="DiffChangesSummaryText"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <ComboBox x:Name="DiffChangesFilterCombo" Grid.Column="1" MinWidth="130"
+                                              AutomationProperties.Name="Change filter"
+                                              SelectionChanged="DiffChangesFilterCombo_SelectionChanged">
+                                        <x:String>All</x:String>
+                                        <x:String>Added</x:String>
+                                        <x:String>Removed</x:String>
+                                        <x:String>Modified</x:String>
+                                    </ComboBox>
+                                    <Button x:Name="DiffChangesExportButton" Grid.Column="2"
+                                            Content="Export PR Review…"
+                                            AutomationProperties.Name="Export PR Review"
+                                            Click="DiffChangesExport_Click"/>
+                                </Grid>
+                                <Grid Grid.Row="1">
+                                    <ListView x:Name="DiffChangesList"
+                                              SelectionMode="Single"
+                                              IsItemClickEnabled="True"
+                                              AutomationProperties.Name="Structural changes"
+                                              ItemClick="DiffChangesList_ItemClick">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="viewmodels:DiffChangeItem">
+                                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Padding="0,2"
+                                                      AutomationProperties.Name="{x:Bind AccessibleName}">
+                                                    <FontIcon Glyph="{x:Bind converters:V210Display.ChangeGlyph(ChangeKind)}" FontSize="14" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ChangeText}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{x:Bind ElementText}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{x:Bind DetailText}" TextTrimming="CharacterEllipsis"
+                                                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind LineText}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <TextBlock x:Name="DiffChangesEmptyText"
+                                               Text="Open History (Ctrl+Shift+G) to compare versions."
+                                               TextWrapping="Wrap"
+                                               TextAlignment="Center"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                </Grid>
+                            </Grid>
+                        </Grid>
+                    </Border>
                 </Grid>
 
                 <!-- Properties Panel (New Visual Builder) -->
@@ -7266,6 +7935,37 @@
                                         </FlyoutBase.AttachedFlyout>
                                     </Button>
                                 </Grid>
+                                <!-- v2.1 wiki round-trip (MainWindow.V210Wiki.cs) -->
+                                <DropDownButton x:Name="WikiRoundTripButton" AutomationProperties.Name="Wiki round-trip">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8AB;" FontSize="14"/>
+                                        <TextBlock Text="Round-trip"/>
+                                    </StackPanel>
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="Bottom">
+                                            <MenuFlyoutItem x:Name="WikiDrawerPullMenuItem" Text="Pull &amp; compare" AutomationProperties.Name="Pull and compare with the wiki" Click="WikiPullCompare_Click"/>
+                                            <MenuFlyoutSubItem x:Name="WikiDrawerExportSubItem" Text="Export to file">
+                                                <MenuFlyoutItem Text="Confluence storage (.xhtml)…" Tag="ConfluenceStorage" Click="WikiExportToFile_Click"/>
+                                                <MenuFlyoutItem Text="Notion blocks (.json)…" Tag="NotionBlocks" Click="WikiExportToFile_Click"/>
+                                                <MenuFlyoutItem Text="Jira ADF (.json)…" Tag="JiraAdf" Click="WikiExportToFile_Click"/>
+                                            </MenuFlyoutSubItem>
+                                            <MenuFlyoutItem x:Name="WikiDrawerImportMenuItem" Text="Import from file…" AutomationProperties.Name="Import from wiki file" Click="WikiImportFromFile_Click"/>
+                                            <MenuFlyoutSubItem x:Name="WikiDrawerCopySubItem" Text="Copy as">
+                                                <MenuFlyoutItem Text="Confluence storage" Tag="ConfluenceStorage" Click="WikiCopyAs_Click"/>
+                                                <MenuFlyoutItem Text="Notion JSON" Tag="NotionBlocks" Click="WikiCopyAs_Click"/>
+                                                <MenuFlyoutItem Text="Jira ADF" Tag="JiraAdf" Click="WikiCopyAs_Click"/>
+                                            </MenuFlyoutSubItem>
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                                <InfoBar x:Name="WikiSyncInfoBar"
+                                         IsOpen="False"
+                                         IsClosable="True"
+                                         AutomationProperties.Name="Wiki round-trip result">
+                                    <InfoBar.ActionButton>
+                                        <Button x:Name="WikiSyncRetryButton" Content="Retry" AutomationProperties.Name="Retry the wiki action" Click="WikiSyncRetry_Click"/>
+                                    </InfoBar.ActionButton>
+                                </InfoBar>
                                 <TextBlock x:Name="PublishStatusText"
                                            TextWrapping="Wrap"
                                            Style="{ThemeResource CaptionTextBlockStyle}"
@@ -7310,6 +8010,29 @@
                                Text="Mermaid Diagram"
                                FontSize="12"
                                VerticalAlignment="Center"/>
+                    <!-- v2.1: diagram health chip (MainWindow.V210Lint.cs) and broken-link chip (MainWindow.V210Workspace.cs);
+                         collapsed until there is something to show; click opens the Insights Dock tab -->
+                    <HyperlinkButton x:Name="LintHealthStatusButton"
+                                     Padding="6,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     ToolTipService.ToolTip="Diagram health"
+                                     AutomationProperties.Name="Diagram health"
+                                     Click="LintHealthStatusButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE9D9;" FontSize="12"/>
+                            <TextBlock x:Name="LintHealthStatusText" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </HyperlinkButton>
+                    <HyperlinkButton x:Name="WorkspaceLinkStatusButton"
+                                     Padding="6,0"
+                                     VerticalAlignment="Center"
+                                     Visibility="Collapsed"
+                                     ToolTipService.ToolTip="Broken workspace links"
+                                     AutomationProperties.Name="Broken workspace links"
+                                     Click="WorkspaceLinkStatusButton_Click">
+                        <TextBlock x:Name="WorkspaceLinkStatusText" FontSize="12" VerticalAlignment="Center"/>
+                    </HyperlinkButton>
                     <!-- Mermaid syntax error in the active document: click to jump to the line
                          (MainWindow.Diagnostics.cs) -->
                     <HyperlinkButton x:Name="DiagnosticIndicatorButton"

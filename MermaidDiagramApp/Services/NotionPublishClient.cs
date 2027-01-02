@@ -19,7 +19,7 @@ namespace MermaidDiagramApp.Services
     /// (over 100 chunks is refused, C17). The page children are read (≤ 10 pages of 100); found → both
     /// blocks are PATCHed, otherwise the pair is appended in one request. Never throws from the async methods.
     /// </summary>
-    internal sealed class NotionPublishClient : PublishHttpClientBase
+    internal sealed class NotionPublishClient : PublishHttpClientBase, IWikiPullClient
     {
         public const string ApiBase = "https://api.notion.com/v1";
         public const string VersionHeader = "Notion-Version";
@@ -336,6 +336,8 @@ namespace MermaidDiagramApp.Services
                 return null;
             }
             var source = request.MermaidSource.Replace("\r\n", "\n", StringComparison.Ordinal);
+            // v2.1: opt-in round-trip header as the first line of the code block
+            if (profile.RoundTripMetadata) source = WikiPublishRoundTrip.ComposeSource(request);
             var chunks = Chunk(source);
             if (chunks.Count > MaxChunks)
             {
@@ -346,6 +348,70 @@ namespace MermaidDiagramApp.Services
             error = PublishTargetValidator.ValidateSource(request.MermaidSource);
             return error == null ? (profile, chunks) : null;
         }
+
+        #region Pull (v2.1)
+
+        /// <inheritdoc />
+        public async Task<WikiPullResult> PullAsync(PublishTargetProfile profile, string secret, PublishFileState? state, CancellationToken ct)
+        {
+            var known = Secrets(secret);
+            WikiPullResult PullFail(PublishErrorKind kind, string message) =>
+                new(false, kind, Clean(message, known), null, WikiFormat.NotionBlocks, null, null, null, null);
+            try
+            {
+                var validation = PublishTargetValidator.ValidateProfile(profile);
+                if (!validation.IsValid) return PullFail(PublishErrorKind.InvalidConfig, validation.Error!);
+                var p = validation.Normalized!;
+                if (p.Provider != PublishProviderKind.Notion) return PullFail(PublishErrorKind.InvalidConfig, "The target doesn't match this publisher.");
+                if (string.IsNullOrWhiteSpace(secret)) return PullFail(PublishErrorKind.MissingToken, $"Add a token for {p.Name} first.");
+                secret = secret.Trim();
+                known = Secrets(secret);
+                var pageId = p.PageId!;
+
+                // ≤ 10 pages of 100 children, concatenated into one {"results":[…]} document for the adapter
+                var all = new JsonArray();
+                DateTimeOffset? lastEdited = null;
+                string? cursor = null;
+                for (var page = 0; page < MaxPages; page++)
+                {
+                    using var list = CreateRequest(HttpMethod.Get, ChildrenUrl(pageId, cursor), Headers(secret));
+                    var response = await SendAsync(list, known, ct).ConfigureAwait(false);
+                    if (!response.Success) return PullFail(response.Kind, Describe(response));
+
+                    using var document = JsonDocument.Parse(response.Body);
+                    var root = document.RootElement;
+                    if (!TryGet(root, "results", JsonValueKind.Array, out var results))
+                        return PullFail(PublishErrorKind.UnexpectedResponse, "Notion returned an unexpected block list.");
+                    foreach (var block in results.EnumerateArray())
+                    {
+                        all.Add(JsonNode.Parse(block.GetRawText()));
+                        if (GetString(block, "type") == "code"
+                            && DateTimeOffset.TryParse(GetString(block, "last_edited_time"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var edited)
+                            && (lastEdited == null || edited > lastEdited))
+                        {
+                            lastEdited = edited.ToUniversalTime();
+                        }
+                    }
+                    var hasMore = TryGet(root, "has_more", JsonValueKind.True, out _);
+                    cursor = GetString(root, "next_cursor");
+                    if (!hasMore || string.IsNullOrEmpty(cursor)) break;
+                }
+
+                var raw = new JsonObject { ["results"] = all }.ToJsonString(BodyOptions);
+                return new WikiPullResult(true, PublishErrorKind.None, $"Read {all.Count} blocks from the Notion page.", raw, WikiFormat.NotionBlocks,
+                    null, pageId, lastEdited, null);
+            }
+            catch (Exception ex) when (IsShapeException(ex))
+            {
+                return PullFail(PublishErrorKind.UnexpectedResponse, "Notion returned an unexpected response.");
+            }
+            catch (Exception ex)
+            {
+                return PullFail(PublishErrorKind.UnexpectedResponse, $"The pull failed: {ex.Message}");
+            }
+        }
+
+        #endregion
 
         // Concatenated plain text of a block's rich_text.
         private static string PlainText(JsonElement block, string type)

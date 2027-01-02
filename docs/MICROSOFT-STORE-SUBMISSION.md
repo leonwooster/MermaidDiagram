@@ -161,6 +161,7 @@ App Cert Kit UI on the sideload bundle). The script fails when `OVERALL_RESULT` 
    - Description: "Edit Mermaid diagrams and Markdown with a live preview. Export SVG, PNG, PDF, Word, PowerPoint and
      slide decks, convert to and from draw.io, extend the editor with sandboxed plugins, and publish to Confluence,
      GitHub and Notion."
+   - What's new in 2.1.0: visual git diff and diagram history (side-by-side / overlay, local versions, PR review export), Insights Dock, architecture linter with health score, multi-file workspace links and export, walkthroughs to PowerPoint, Confluence / Notion / Jira round-trip.
    - What's new in 1.9.0: plugins and the Plugin Manager, Command Palette, two-way draw.io conversion, Microsoft Store edition.
    - At least 4 screenshots at 1920×1080, light and dark (editor + preview, Plugin Manager, draw.io export, Markdown document).
    - Store logos: `docs/store/StoreLogo-300.png` (300×300), box art `docs/store/BoxArt-1080.png` / `BoxArt-2160.png`.
@@ -172,11 +173,14 @@ App Cert Kit UI on the sideload bundle). The script fails when `OVERALL_RESULT` 
 8. **Packages**: upload `MermaidDiagramApp_<ver>_x64_arm64.msixupload`. Partner Center validates the identity against
    the reserved name; a mismatch means the build ran without `-IdentityName/-Publisher`.
 
+   The complete v2.1 submission kit (listing text, product features, privacy policy in Markdown and HTML, Partner Center
+   checklist with the IARC answers, screenshot plan and capture scripts) lives in [`store/`](../store/).
+
 ## Updating
 
 1. Bump the version at every sync point: `MermaidDiagramApp.csproj` (`Version`, `AssemblyVersion`, `FileVersion`),
    `Package.appxmanifest` (`Identity Version="x.y.z.0"`), `installer\MermaidDiagramApp.iss` (`MyAppVersion`),
-   `AppUpdateService.FallbackCurrentVersion`, the readme "What's new" and the user guide section.
+   `AppUpdateService.FallbackCurrentVersion`, `AppVersionInfo.FallbackVersion`, `MermaidDiagramCli\MermaidDiagramCli.csproj`, the readme "What's new" and the user guide section.
    `VersionConsistencyTests` and the script's preflight refuse mismatches.
 2. Build with the Partner Center identity, run WACK on a sideload copy, then create a **new submission** in Partner
    Center and upload the new `.msixupload`.

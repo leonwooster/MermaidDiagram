@@ -361,6 +361,22 @@ namespace MermaidDiagramApp
             services.AddSingleton(_ => new WalkthroughController());
             services.AddSingleton<Func<IPlantUmlHostEnvironment, PlantUmlHostService>>(_ => environment => new PlantUmlHostService(environment));
 
+            // v2.1 (spec §10.2): git history + local versions (MainWindow.V210History.cs), workspace link graph
+            // (MainWindow.V210Workspace.cs), architecture linter (MainWindow.V210Lint.cs), Insights Dock settings and the
+            // wiki round-trip adapters (MainWindow.V210Wiki.cs). Local versions live under IAppStoragePaths
+            // (standalone Data\diagram-versions, Store edition LocalState\diagram-versions).
+            services.AddSingleton(_ => new GitRepositoryService(new ProcessGitCommandRunner()));
+            services.AddSingleton(_ => new LocalVersionStore(AppStoragePaths.Current.EnsureFolder(AppStoragePaths.Current.GetDataFile(LocalVersionStore.FolderName))));
+            services.AddSingleton(sp => new WorkspaceLinkGraphService(
+                sp.GetRequiredService<WorkspaceExplorerService>(),
+                sp.GetRequiredService<SubDiagramNavigationService>(),
+                sp.GetRequiredService<CrossFileLinkResolverService>()));
+            services.AddSingleton(_ => new LintEngine());
+            services.AddSingleton(_ => new InsightsSettingsService());
+            services.AddSingleton(_ => new ConfluenceRoundTripAdapter());
+            services.AddSingleton(_ => new NotionRoundTripAdapter());
+            services.AddSingleton(_ => new JiraAdfRoundTripAdapter());
+
             // ViewModel
             services.AddTransient<ViewModels.MainWindowViewModel>();
 

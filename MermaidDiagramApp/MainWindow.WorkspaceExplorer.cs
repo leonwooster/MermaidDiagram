@@ -551,6 +551,14 @@ namespace MermaidDiagramApp
                 return;
             }
 
+            // v2.1 [[wiki]] links resolve through the workspace link graph (MainWindow.V210Workspace.cs); the wiki:
+            // scheme never reaches CrossFileLinkResolverService (which would block it)
+            if (link.Href != null && link.Href.StartsWith("wiki:", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = HandleWikiNavigateLinkAsync(link.Href);
+                return;
+            }
+
             // Resolution is done by CrossFileLinkResolverService against the active file and the workspace root
             CrossFileLinkResolverService resolver = CrossFileLinkResolver;
             _ = HandleExternalOrWorkspaceLinkAsync(link.Href, link.Source, resolver, link.NodeId, link.DiagramIndex);

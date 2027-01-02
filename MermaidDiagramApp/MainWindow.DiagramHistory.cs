@@ -105,15 +105,14 @@ namespace MermaidDiagramApp
                 var location = await GitDiagramHistory.LocateAsync(filePath, cts.Token);
                 if (!diskCompare)
                 {
+                    // v2.1: without Git history the bar compares local versions (MainWindow.V210History.cs)
                     if (location == null)
                     {
-                        ShowToast("This file isn't in a Git repository");
-                        return;
+                        ShowToast("This file isn't in a Git repository: showing local versions");
                     }
-                    if (!location.IsTracked)
+                    else if (!location.IsTracked)
                     {
-                        ShowToast("This file has no commits yet");
-                        return;
+                        ShowToast("This file has no commits yet: showing local versions");
                     }
                 }
 
@@ -140,6 +139,9 @@ namespace MermaidDiagramApp
                     var now = DateTimeOffset.Now;
                     _diagramHistoryCommits = commits.Select(c => GitCommitItem.FromCommit(c, now)).ToList();
                 }
+                if (cts.IsCancellationRequested || !_isDiagramHistoryOpen) return;
+
+                await LoadDiagramHistoryV210StateAsync(filePath, location, cts.Token);
                 if (cts.IsCancellationRequested || !_isDiagramHistoryOpen) return;
 
                 DiagramHistoryTimelineList.ItemsSource = _diagramHistoryCommits;
@@ -169,7 +171,7 @@ namespace MermaidDiagramApp
         /// <summary>The newest commit whose content differs from the working tree (usually HEAD).</summary>
         private async Task<string?> FindDefaultBeforeTagAsync(CancellationToken ct)
         {
-            if (_diagramHistoryCommits.Count == 0) return null;
+            if (_diagramHistoryCommits.Count == 0) return FindDefaultLocalVersionTag();
             var working = CodeEditor.Text ?? string.Empty;
             foreach (var commit in _diagramHistoryCommits.Take(DiagramHistoryDefaultSearchDepth))
             {
@@ -198,6 +200,7 @@ namespace MermaidDiagramApp
                 {
                     DiagramHistoryAfterComboBox.Items.Add(new ComboBoxItem { Content = commit.PickerText, Tag = commit.Hash });
                 }
+                AppendV210HistoryComboItems(DiagramHistoryAfterComboBox, includeRef: false);
 
                 DiagramHistoryBeforeComboBox.Items.Clear();
                 if (includeDiskInBefore) DiagramHistoryBeforeComboBox.Items.Add(new ComboBoxItem { Content = "Saved file on disk", Tag = DiagramHistoryAfterDisk });
@@ -205,6 +208,7 @@ namespace MermaidDiagramApp
                 {
                     DiagramHistoryBeforeComboBox.Items.Add(new ComboBoxItem { Content = commit.PickerText, Tag = commit.Hash });
                 }
+                AppendV210HistoryComboItems(DiagramHistoryBeforeComboBox, includeRef: true);
 
                 SelectComboTag(DiagramHistoryAfterComboBox, afterTag);
                 SelectComboTag(DiagramHistoryBeforeComboBox, beforeTag);
@@ -235,6 +239,12 @@ namespace MermaidDiagramApp
             }
 
             if (_diagramHistoryTextCache.TryGetValue(tag, out var cached)) return cached;
+            if (IsV210HistoryTag(tag))
+            {
+                var versionText = await GetV210HistoryTextAsync(tag, ct);
+                _diagramHistoryTextCache[tag] = versionText;
+                return versionText;
+            }
             var commit = _diagramHistoryCommits.FirstOrDefault(c => c.Hash == tag);
             if (commit == null || _diagramHistoryLocation == null) return null;
             var text = await GitDiagramHistory.GetFileAtCommitAsync(_diagramHistoryLocation.RepositoryRoot, commit.Hash, commit.PathAtCommit, ct);
@@ -246,6 +256,7 @@ namespace MermaidDiagramApp
         {
             if (tag == DiagramHistoryWorking) return "Working tree";
             if (tag == DiagramHistoryAfterDisk) return "Saved file";
+            if (IsV210HistoryTag(tag)) return DescribeV210HistorySide(tag!);
             return _diagramHistoryCommits.FirstOrDefault(c => c.Hash == tag)?.ShortLabel ?? "(none)";
         }
 
@@ -335,7 +346,8 @@ namespace MermaidDiagramApp
             if (!_isWebViewReady || PreviewBrowser?.CoreWebView2 == null) return;
 
             var title = pair?.Title ?? "Diagram";
-            var payload = "{" +
+            var structural = UpdateDiagramDiffChanges(pair);
+            var payload = BuildV210DiffPayload(structural, title, DescribeDiagramHistorySide(beforeTag), DescribeDiagramHistorySide(afterTag)) ?? "{" +
                 $"\"title\":{JsonSerializer.Serialize(title)}," +
                 $"\"before\":{{\"code\":{JsonSerializer.Serialize(pair?.BeforeCode)},\"label\":{JsonSerializer.Serialize(DescribeDiagramHistorySide(beforeTag))}}}," +
                 $"\"after\":{{\"code\":{JsonSerializer.Serialize(pair?.AfterCode)},\"label\":{JsonSerializer.Serialize(DescribeDiagramHistorySide(afterTag))}}}," +
@@ -504,7 +516,9 @@ namespace MermaidDiagramApp
             }
 
             _diagramHistoryRestoreWholeFile = wholeFile;
-            var version = beforeTag == DiagramHistoryAfterDisk ? "the saved file" : _diagramHistoryCommits.FirstOrDefault(c => c.Hash == beforeTag)?.ShortHash ?? beforeTag;
+            var version = beforeTag == DiagramHistoryAfterDisk ? "the saved file"
+                : IsV210HistoryTag(beforeTag) ? DescribeDiagramHistorySide(beforeTag)
+                : _diagramHistoryCommits.FirstOrDefault(c => c.Hash == beforeTag)?.ShortHash ?? beforeTag;
             DiagramHistoryRestoreConfirmText.Text = wholeFile
                 ? $"Replace the whole editor text with the version from {version}? You can undo with Ctrl+Z."
                 : $"Replace diagram {(pair!.Index + 1)} in the editor with the version from {version}? You can undo with Ctrl+Z.";
@@ -522,6 +536,11 @@ namespace MermaidDiagramApp
             try
             {
                 var beforeTag = SelectedComboTag(DiagramHistoryBeforeComboBox);
+                // v2.1: a local version of the current text first, so a restore can always be undone from History
+                if (!string.IsNullOrEmpty(_diagramHistoryFilePath))
+                {
+                    CaptureLocalVersion(_diagramHistoryFilePath, CodeEditor.Text ?? string.Empty, LocalVersionReason.BeforeRestore);
+                }
                 if (_diagramHistoryRestoreWholeFile)
                 {
                     var text = await GetDiagramHistoryTextAsync(beforeTag, CancellationToken.None);
@@ -546,6 +565,7 @@ namespace MermaidDiagramApp
                 _logger.LogError($"Diagram History restore failed: {ex.Message}", ex);
                 ShowToast("The restore could not be applied");
             }
+            ScheduleLint();
         }
 
         /// <summary>Replaces the whole editor text as one selection replacement (one undo step). Never saves.</summary>
@@ -758,7 +778,7 @@ namespace MermaidDiagramApp
             null => "none",
             DiagramHistoryWorking => "working",
             DiagramHistoryAfterDisk => "saved",
-            _ => _diagramHistoryCommits.FirstOrDefault(c => c.Hash == tag)?.ShortHash ?? "commit"
+            _ => _diagramHistoryCommits.FirstOrDefault(c => c.Hash == tag)?.ShortHash ?? V210HistoryFileNamePart(tag)
         };
 
         private void DiagramHistoryClose_Click(object sender, RoutedEventArgs e)
@@ -794,6 +814,7 @@ namespace MermaidDiagramApp
             DiagramHistoryTimelineList.ItemsSource = null;
             _diagramHistoryTextCache.Clear();
             _diagramHistoryDiff = null;
+            ClearDiagramDiffChanges();
 
             try
             {

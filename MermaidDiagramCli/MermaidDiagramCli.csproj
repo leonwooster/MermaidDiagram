@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>mermaid-diagram-cli</AssemblyName>
+    <RootNamespace>MermaidDiagramCli</RootNamespace>
+    <Nullable>enable</Nullable>
+    <!-- Same as the app: linked files carry explicit usings; ImplicitUsings would add System.Net.Http etc. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Directory.Build.props forces Platform=x64; the CLI is portable IL and runs on linux/mac CI too -->
+    <Platforms>AnyCPU;x64</Platforms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- keep in sync with MermaidDiagramApp.csproj (V210EngineIsolationTests + VersionConsistency) -->
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mermaid-diagram-cli</ToolCommandName>
+    <PackageId>MermaidDiagram.Cli</PackageId>
+    <IsPackable>true</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- 1) every v2.1 engine file (guaranteed net8.0-pure by V210EngineIsolationTests) -->
+    <Compile Include="..\MermaidDiagramApp\Services\Engine\**\*.cs" LinkBase="Engine" />
+  </ItemGroup>
+  <!-- 2) the existing pure services the engine depends on: explicit manifest, one file per line (spec Appendix A) -->
+  <Import Project="CoreFiles.props" />
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="0.44.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\MermaidDiagramApp\Assets\mermaid.min.js" Link="assets\mermaid.min.js" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="tools\net8.0\any\assets\" />
+    <None Include="..\MermaidDiagramApp\Assets\mermaid-version.txt" Link="assets\mermaid-version.txt" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="tools\net8.0\any\assets\" />
+    <None Include="..\MermaidDiagramApp\Assets\mermaidlint.schema.json" Link="assets\mermaidlint.schema.json" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="tools\net8.0\any\assets\" />
+  </ItemGroup>
+</Project>

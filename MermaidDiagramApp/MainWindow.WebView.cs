@@ -577,6 +577,36 @@ namespace MermaidDiagramApp
                     HandlePluginWebMessage(message, _lastWebMessageJson);
                     break;
 
+                // v2.1 visual diff (MainWindow.V210History.cs) and lint hotspots (MainWindow.V210Lint.cs); the readers take
+                // the raw JSON (the WebMessage reader can't parse the nested filter object)
+                case WebMessageTypes.DiagramDiffModeChanged:
+                {
+                    var diffMode = V210WebMessages.ReadDiagramDiffModeChanged(_lastWebMessageJson);
+                    if (diffMode != null) DispatcherQueue.TryEnqueue(() => OnDiagramDiffModeChanged(diffMode));
+                    break;
+                }
+
+                case WebMessageTypes.DiagramDiffFilterChanged:
+                {
+                    var diffFilter = V210WebMessages.ReadDiagramDiffFilterChanged(_lastWebMessageJson);
+                    if (diffFilter != null) DispatcherQueue.TryEnqueue(() => OnDiagramDiffFilterChanged(diffFilter));
+                    break;
+                }
+
+                case WebMessageTypes.DiagramDiffElementClick:
+                {
+                    var diffClick = V210WebMessages.ReadDiagramDiffElementClick(_lastWebMessageJson);
+                    if (diffClick != null) DispatcherQueue.TryEnqueue(() => OnDiagramDiffElementClick(diffClick));
+                    break;
+                }
+
+                case WebMessageTypes.LintHotspotClick:
+                {
+                    var hotspot = V210WebMessages.ReadLintHotspotClick(_lastWebMessageJson);
+                    if (hotspot != null) DispatcherQueue.TryEnqueue(() => OnLintHotspotClick(hotspot));
+                    break;
+                }
+
                 case WebMessageTypes.Legacy:
                     HandleLegacyWebMessage(message.Text);
                     break;
@@ -683,6 +713,9 @@ namespace MermaidDiagramApp
                 // Edit > Copy Diagram needs a rendered diagram; errors from older renders no longer apply
                 UpdateDiagramCopyCommands(mode == "mermaid" || (message.GetInt32("diagrams") ?? 0) > 0);
                 ClearDiagnosticsFromOlderRenders(renderId.Value);
+                // v2.1: lint hotspots + broken-link markers are re-applied after each render (MainWindow.V210Lint/Workspace.cs)
+                OnRenderCompleteForLint();
+                _ = PushBrokenLinkMarkersAsync();
                 var cached = message.GetBoolean("cached") ? " (cached)" : string.Empty;
                 _logger.LogDebug($"Render {renderId} completed in {mode} mode{cached}");
             }
@@ -844,6 +877,19 @@ namespace MermaidDiagramApp
                     DispatcherQueue.TryEnqueue(() => CheckSyntax_Click(this, new RoutedEventArgs()));
                     break;
 
+                // v2.1 (MainWindow.V210Insights.cs): Lint & Health, Check Workspace Links, Insights Dock
+                case "F7" when key.ShiftKey && !key.CtrlKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(RunLintAndShowProblems);
+                    break;
+
+                case "F7" when key.AltKey && !key.CtrlKey && !key.ShiftKey:
+                    DispatcherQueue.TryEnqueue(CheckWorkspaceLinks);
+                    break;
+
+                case "Q" when key.CtrlKey && key.ShiftKey && !key.AltKey:
+                    DispatcherQueue.TryEnqueue(ToggleInsightsDock);
+                    break;
+
                 case "F8" when noModifiers:
                     DispatcherQueue.TryEnqueue(CyclePanelLayout);
                     break;
@@ -985,6 +1031,10 @@ namespace MermaidDiagramApp
             else if (TryExitDiagramHistoryOnEscape())
             {
                 // Git Diagram Diff & Timeline closed (MainWindow.DiagramHistory.cs)
+            }
+            else if (TryCloseInsightsDockOnEscape())
+            {
+                // v2.1 Insights Dock closed while it had focus (MainWindow.V210Insights.cs)
             }
             else if (_isPresentationMode)
             {

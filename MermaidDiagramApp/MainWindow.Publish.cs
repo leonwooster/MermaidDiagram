@@ -627,6 +627,7 @@ namespace MermaidDiagramApp
                 PublishAttachmentFormatCombo.SelectedIndex = profile?.AttachmentFormat == PublishAttachmentFormat.Png ? 1 : 0;
                 PublishIncludeSourceCheckBox.IsChecked = profile?.IncludeSource ?? true;
                 PublishIncludeMetadataCheckBox.IsChecked = profile?.IncludeMetadata ?? true;
+                LoadPublishV210Fields(profile);
             }
             finally
             {
@@ -659,6 +660,7 @@ namespace MermaidDiagramApp
             var confluence = kind is PublishProviderKind.ConfluenceCloud or PublishProviderKind.ConfluenceServer;
             var github = kind == PublishProviderKind.GitHubPullRequest;
             var notion = kind == PublishProviderKind.Notion;
+            var jira = kind == PublishProviderKind.JiraCloud;
 
             PublishBaseUrlBox.Visibility = notion ? Visibility.Collapsed : Visibility.Visible;
             PublishBaseUrlBox.Header = github ? "API base URL" : "Base URL";
@@ -666,11 +668,12 @@ namespace MermaidDiagramApp
             {
                 PublishProviderKind.GitHubPullRequest => PublishTargetValidator.DefaultGitHubApiBase,
                 PublishProviderKind.ConfluenceServer => "https://confluence.acme.local",
+                PublishProviderKind.JiraCloud => "https://acme.atlassian.net",
                 _ => "https://acme.atlassian.net/wiki"
             };
-            PublishPageIdBox.Visibility = github ? Visibility.Collapsed : Visibility.Visible;
+            PublishPageIdBox.Visibility = github || jira ? Visibility.Collapsed : Visibility.Visible;
             PublishPageIdBox.Header = notion ? "Notion page ID or page URL" : "Confluence page ID or page URL";
-            PublishEmailBox.Visibility = kind == PublishProviderKind.ConfluenceCloud ? Visibility.Visible : Visibility.Collapsed;
+            PublishEmailBox.Visibility = kind is PublishProviderKind.ConfluenceCloud or PublishProviderKind.JiraCloud ? Visibility.Visible : Visibility.Collapsed;
             PublishGitHubFieldsPanel.Visibility = github ? Visibility.Visible : Visibility.Collapsed;
             PublishImageTemplateBox.Visibility = github ? Visibility.Visible : Visibility.Collapsed;
             PublishAttachmentFormatCombo.Visibility = confluence ? Visibility.Visible : Visibility.Collapsed;
@@ -681,8 +684,10 @@ namespace MermaidDiagramApp
                 PublishProviderKind.ConfluenceCloud => "Atlassian API token (with the e-mail above). Stored encrypted for your Windows account; never shown again.",
                 PublishProviderKind.ConfluenceServer => "Confluence Personal Access Token. Stored encrypted for your Windows account; never shown again.",
                 PublishProviderKind.GitHubPullRequest => "GitHub fine-grained PAT with Pull requests: Read and write (or classic repo). Stored encrypted; never shown again.",
+                PublishProviderKind.JiraCloud => "Atlassian API token (with the e-mail above). Stored encrypted for your Windows account; never shown again.",
                 _ => "Notion internal integration secret (share the page with the integration). Stored encrypted; never shown again."
             };
+            UpdatePublishV210Fields(kind);
         }
 
         /// <summary>The form as a profile (the id is kept when editing, new otherwise).</summary>
@@ -696,8 +701,8 @@ namespace MermaidDiagramApp
             return new PublishTargetProfile(_editingPublishProfileId ?? PublishTargetValidator.NewProfileId(), PublishProfileNameBox.Text?.Trim() ?? string.Empty, kind)
             {
                 BaseUrl = kind == PublishProviderKind.Notion ? null : baseUrl,
-                PageId = kind == PublishProviderKind.GitHubPullRequest ? null : PublishPageIdBox.Text?.Trim(),
-                Email = kind == PublishProviderKind.ConfluenceCloud ? PublishEmailBox.Text?.Trim() : null,
+                PageId = kind is PublishProviderKind.GitHubPullRequest or PublishProviderKind.JiraCloud ? null : PublishPageIdBox.Text?.Trim(),
+                Email = kind is PublishProviderKind.ConfluenceCloud or PublishProviderKind.JiraCloud ? PublishEmailBox.Text?.Trim() : null,
                 Repository = kind == PublishProviderKind.GitHubPullRequest ? PublishRepositoryBox.Text?.Trim() : null,
                 PullRequestNumber = kind == PublishProviderKind.GitHubPullRequest ? prNumber : null,
                 ImageUrlTemplate = kind == PublishProviderKind.GitHubPullRequest && !string.IsNullOrWhiteSpace(PublishImageTemplateBox.Text)
@@ -705,7 +710,11 @@ namespace MermaidDiagramApp
                     : null,
                 AttachmentFormat = PublishAttachmentFormatCombo.SelectedIndex == 1 ? PublishAttachmentFormat.Png : PublishAttachmentFormat.Svg,
                 IncludeSource = PublishIncludeSourceCheckBox.IsChecked != false,
-                IncludeMetadata = PublishIncludeMetadataCheckBox.IsChecked != false
+                IncludeMetadata = PublishIncludeMetadataCheckBox.IsChecked != false,
+                // v2.1 (MainWindow.V210Wiki.cs)
+                IssueKey = kind == PublishProviderKind.JiraCloud ? PublishIssueKeyBox.Text?.Trim().ToUpperInvariant() : null,
+                JiraTarget = kind == PublishProviderKind.JiraCloud ? SelectedJiraTarget() : JiraPublishTarget.Comment,
+                RoundTripMetadata = WikiAdapterRegistry.FormatFor(kind) != null && PublishRoundTripCheckBox.IsChecked == true
             };
         }
 

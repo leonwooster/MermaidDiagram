@@ -69,6 +69,9 @@ public static class V170Display
         BrokenLinkReason.BlockedScheme => "Blocked link type",
         BrokenLinkReason.UnsupportedFileType => "Unsupported file type",
         BrokenLinkReason.InvalidPath => "Invalid path",
+        BrokenLinkReason.DiagramIdNotFound => "Diagram id not found",
+        BrokenLinkReason.AmbiguousWikiLink => "Ambiguous wiki link",
+        BrokenLinkReason.CyclicReference => "Cyclic reference",
         _ => "Broken link"
     };
 

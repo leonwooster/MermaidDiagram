@@ -49,6 +49,7 @@ namespace MermaidDiagramApp.Services
         private static readonly Regex NotionHex = new(@"^[0-9a-fA-F]{32}$", Options, RegexTimeout);
         private static readonly Regex NotionDashed = new(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", Options, RegexTimeout);
         private static readonly Regex NotionTrailingId = new(@"([0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$", Options, RegexTimeout);
+        private static readonly Regex IssueKeyPattern = new(@"^[A-Z][A-Z0-9_]{1,9}-\d{1,9}$", Options, RegexTimeout);
         private static readonly Regex MarkerIdPattern = new(@"^[a-z0-9]{12}$", Options, RegexTimeout);
         private static readonly Regex ProfileIdPattern = new(@"^p-[a-z0-9]{6,12}$", Options, RegexTimeout);
         private static readonly Regex NumericLabel = new(@"^(?:0[xX][0-9a-fA-F]*|[0-9]+)$", Options, RegexTimeout);
@@ -118,6 +119,19 @@ namespace MermaidDiagramApp.Services
                         normalized = normalized with { BaseUrl = baseUrl, Repository = profile.Repository!.Trim(), ImageUrlTemplate = template };
                         break;
                     }
+                    case PublishProviderKind.JiraCloud:
+                    {
+                        var urlError = ValidateBaseUrl(profile.BaseUrl, profile.Provider, warnings, out var baseUrl);
+                        if (urlError != null) return Fail(urlError, warnings);
+                        if (!TryNormalizeIssueKey(profile.IssueKey, out var issueKey))
+                            return Fail("Enter the Jira issue key, for example ARCH-42.", warnings);
+                        var emailError = ValidateEmail(profile.Email);
+                        if (emailError != null) return Fail(emailError, warnings);
+                        if (!Enum.IsDefined(profile.JiraTarget)) return Fail("Unknown Jira target.", warnings);
+                        if (!Enum.IsDefined(profile.AttachmentFormat)) return Fail("Unknown attachment format.", warnings);
+                        normalized = normalized with { BaseUrl = baseUrl, IssueKey = issueKey, Email = profile.Email!.Trim(), PageId = null };
+                        break;
+                    }
                     case PublishProviderKind.Notion:
                     {
                         if (!TryNormalizeNotionPageId(profile.PageId, out var notionId))
@@ -137,6 +151,24 @@ namespace MermaidDiagramApp.Services
         private static PublishValidationResult Fail(string error, List<string> warnings) => new(false, error, warnings, null);
 
         private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+        /// <summary>v2.1: a Jira issue key such as <c>ARCH-42</c> (trimmed, upper-cased; <c>^[A-Z][A-Z0-9_]{1,9}-\d{1,9}$</c>).</summary>
+        public static bool TryNormalizeIssueKey(string? value, out string issueKey)
+        {
+            issueKey = string.Empty;
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            var candidate = value.Trim().ToUpperInvariant();
+            try
+            {
+                if (!IssueKeyPattern.IsMatch(candidate)) return false;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+            issueKey = candidate;
+            return true;
+        }
 
         /// <summary>1–60 characters, no control characters, unique (case-insensitive) among <paramref name="otherNames"/>.</summary>
         public static string? ValidateName(string? name, IEnumerable<string?>? otherNames = null)
@@ -174,6 +206,14 @@ namespace MermaidDiagramApp.Services
             if (error != null) return error;
 
             var host = uri!.IdnHost.ToLowerInvariant();
+            if (kind == PublishProviderKind.JiraCloud)
+            {
+                // v2.1: Jira Cloud needs a real host name (no IP literals; loopback/private ranges are refused above)
+                if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 || IPAddress.TryParse(host.Trim('[', ']'), out _))
+                    return "Use the Jira site's host name (for example https://example.atlassian.net), not an IP address.";
+                if (!host.EndsWith(".atlassian.net", StringComparison.Ordinal))
+                    warnings.Add($"Jira Cloud sites usually end with .atlassian.net; your token will be sent to {host}.");
+            }
             if (kind == PublishProviderKind.ConfluenceCloud && !host.EndsWith(".atlassian.net", StringComparison.Ordinal))
                 warnings.Add($"Confluence Cloud sites usually end with .atlassian.net; your token will be sent to {host}.");
             if (kind == PublishProviderKind.GitHubPullRequest && host != "api.github.com")

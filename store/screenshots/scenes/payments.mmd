@@ -1,0 +1,7 @@
+flowchart TD
+  %% @id checkout-flow
+  Cart[Cart total] --> Authorize[Authorize card]
+  Authorize --> Risk{Risk check}
+  Risk -->|pass| Capture[Capture payment]
+  Risk -->|review| Manual[Manual review]
+  Capture --> Receipt[Send receipt]

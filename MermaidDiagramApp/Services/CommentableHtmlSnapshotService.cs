@@ -63,7 +63,7 @@ namespace MermaidDiagramApp.Services
         /// <summary>Document title of sealed snapshots (the real title is encrypted).</summary>
         public const string SealedDocumentTitle = "Protected review snapshot";
 
-        private const string DefaultAppVersion = "2.0.2";
+        private const string DefaultAppVersion = "2.1.0";
         private const string DataBlockOpenPrefix = "<script type=\"application/json\" id=\"";
         private const string ScriptClose = "</script>";
 

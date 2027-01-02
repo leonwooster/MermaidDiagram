@@ -211,6 +211,18 @@ public static class WebMessageTypes
     /// <summary>v2.0 state canvas: delete one transition. docId, diagramIndex, family, from, to, occ.</summary>
     public const string CanvasStateDeleteTransition = "canvasStateDeleteTransition";
 
+    /// <summary>v2.1 visual diff: the user switched Side-by-Side / Overlay. mode.</summary>
+    public const string DiagramDiffModeChanged = "diagramDiffModeChanged";
+
+    /// <summary>v2.1 visual diff: the filter chips changed. filter {added, removed, modified, unchanged}.</summary>
+    public const string DiagramDiffFilterChanged = "diagramDiffFilterChanged";
+
+    /// <summary>v2.1 visual diff: an element was clicked. key, side, line?.</summary>
+    public const string DiagramDiffElementClick = "diagramDiffElementClick";
+
+    /// <summary>v2.1 lint hotspots: a badge was clicked. docId, diagramIndex, ruleId, key.</summary>
+    public const string LintHotspotClick = "lintHotspotClick";
+
     /// <summary>
     /// A plain (non-JSON) string message such as the legacy "MermaidReady" or "F11_PRESSED".
     /// The raw text is available through <see cref="WebMessage.Text"/>.

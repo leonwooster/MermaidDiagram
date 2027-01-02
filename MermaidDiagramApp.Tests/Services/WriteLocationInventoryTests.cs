@@ -54,7 +54,8 @@ public class WriteLocationInventoryTests
     [Fact]
     public void GetTempPath_OnlyInAppStoragePaths()
     {
-        AssertOnlyIn(new Regex(@"Path\.GetTempPath\("), "AppStoragePaths.cs");
+        // v2.1: the standalone CLI (Engine/Cli, never hosted by the app) can't link AppStoragePaths (C1)
+        AssertOnlyIn(new Regex(@"Path\.GetTempPath\("), "AppStoragePaths.cs", "CliEnvironment.cs");
     }
 
     [Fact]

@@ -149,6 +149,23 @@ namespace MermaidDiagramApp
                 ["File.ExportWalkthroughHtml"] = () => _ = ExportWalkthroughAsync(png: false),
                 ["File.ExportWalkthroughPng"] = () => _ = ExportWalkthroughAsync(png: true),
                 ["Plugins.Marketplace"] = () => _ = OpenPluginManagerAsync(PluginManagerTab.Marketplace),
+
+                // v2.1 (spec §7.4): MainWindow.V210Insights/Lint/Workspace.cs (H1) and V210History/Pptx/Wiki.cs
+                ["Tools.LintDiagram"] = RunLintAndShowProblems,
+                ["Tools.LintWorkspace"] = () => _ = LintWorkspaceAsync(),
+                ["Tools.LintFixAll"] = PlanAllSafeLintFixes,
+                ["Tools.CreateLintConfig"] = () => _ = CreateLintConfigAsync(),
+                ["Tools.CheckWorkspaceLinks"] = CheckWorkspaceLinks,
+                ["Tools.SaveLocalVersion"] = () => _ = SaveLocalVersionNowAsync(),
+                ["View.InsightsDock"] = ToggleInsightsDock,
+                ["View.DiffSideBySide"] = () => ToggleDiagramHistoryWithMode("side"),
+                ["View.DiffOverlay"] = () => ToggleDiagramHistoryWithMode("overlay"),
+                ["File.ExportPrReview"] = () => _ = ExportPrReviewAsync(),
+                ["File.WorkspaceBatchExport"] = () => _ = ShowWorkspaceExportDialogAsync(),
+                ["File.ExportWalkthroughPptx"] = () => _ = ExportWalkthroughPptxAsync(),
+                ["File.ExportWiki"] = () => _ = ExportDiagramToWikiFileAsync(),
+                ["File.ImportFromWiki"] = () => _ = ImportDiagramFromWikiFileAsync(),
+                ["File.WikiPullCompare"] = () => _ = WikiPullAndCompareAsync(),
             };
 
             // Store edition (C8): the Store manages updates, so the entry only exists in the standalone edition
@@ -169,6 +186,8 @@ namespace MermaidDiagramApp
             "Ai.FixError" => () => HasActiveSyntaxError,
             "Tools.RefreshImportedDiagram" => ActiveDiagramHasImportMetadata,
             "View.StartWalkthrough" or "Tools.GenerateWalkthroughSteps" or "File.ExportWalkthroughHtml" or "File.ExportWalkthroughPng" => ActiveDocumentHasDiagram,
+            "File.ExportWalkthroughPptx" or "File.ExportWiki" or "Tools.LintFixAll" => ActiveDocumentHasDiagram,
+            "Tools.LintWorkspace" or "Tools.CheckWorkspaceLinks" or "File.WorkspaceBatchExport" => () => !string.IsNullOrEmpty(_workspaceRoot),
             _ => null
         };
 
@@ -178,6 +197,8 @@ namespace MermaidDiagramApp
             "View.DrillBack" or "View.DrillForward" or "View.DrillUp" => "Drill into a sub-diagram first.",
             _ when id.StartsWith("Tools.SmartLayout.", StringComparison.Ordinal) => "Open a document with a diagram first.",
             "View.StartWalkthrough" or "Tools.GenerateWalkthroughSteps" or "File.ExportWalkthroughHtml" or "File.ExportWalkthroughPng" => "Open a document with a diagram first.",
+            "File.ExportWalkthroughPptx" or "File.ExportWiki" or "Tools.LintFixAll" => "Open a document with a diagram first.",
+            "Tools.LintWorkspace" or "Tools.CheckWorkspaceLinks" or "File.WorkspaceBatchExport" => "Open a folder first.",
             _ => null
         };
 

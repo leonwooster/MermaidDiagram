@@ -31,6 +31,7 @@ public class V180DisplayTests
     [InlineData(PublishProviderKind.ConfluenceServer, "Confluence Server/DC")]
     [InlineData(PublishProviderKind.GitHubPullRequest, "GitHub PR")]
     [InlineData(PublishProviderKind.Notion, "Notion")]
+    [InlineData(PublishProviderKind.JiraCloud, "Jira Cloud")]
     public void ProviderLabel_NamesEveryProvider(PublishProviderKind kind, string expected)
     {
         Assert.Equal(expected, V180Display.ProviderLabel(kind));

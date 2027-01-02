@@ -39,6 +39,7 @@ public static class V180Display
         PublishProviderKind.ConfluenceServer => "Confluence Server/DC",
         PublishProviderKind.GitHubPullRequest => "GitHub PR",
         PublishProviderKind.Notion => "Notion",
+        PublishProviderKind.JiraCloud => "Jira Cloud",
         _ => kind.ToString()
     };
 

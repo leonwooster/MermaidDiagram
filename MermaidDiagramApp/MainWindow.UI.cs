@@ -242,6 +242,11 @@ namespace MermaidDiagramApp
                 {
                     e.Handled = true;
                 }
+                else if (TryCloseInsightsDockOnEscape())
+                {
+                    // v2.1: the Insights Dock closes after walkthrough / presentation / diff
+                    e.Handled = true;
+                }
                 else if (TryExitFocusModeOnEscape())
                 {
                     e.Handled = true;
@@ -542,6 +547,13 @@ namespace MermaidDiagramApp
             // Ctrl+Shift+L/K/U: Tool Drawer (Style / Icons / Publish); Ctrl+Shift+H: LAN Co-Edit;
             // Alt+Left/Right/Up: sub-diagram Back / Forward / Up while a drill trail is active (v1.8)
             if (TryHandleV180Key(e))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            // Shift+F7: Lint & Health; Alt+F7: Check Workspace Links; Ctrl+Shift+Q: Insights Dock (v2.1, MainWindow.V210Insights.cs)
+            if (TryHandleV210Key(e))
             {
                 e.Handled = true;
                 return;

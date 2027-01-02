@@ -40,11 +40,35 @@ namespace MermaidDiagramApp.Services
 
         private static readonly Regex CommitHashPattern = new(@"^[0-9a-f]{7,40}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-        private readonly GitWorkspaceStatusService _git;
+        private readonly Func<string, CancellationToken, string[], Task<(int ExitCode, string Output)?>> _run;
 
         public GitDiagramHistoryService(string gitExecutable = "git", TimeSpan? timeout = null)
         {
-            _git = new GitWorkspaceStatusService(gitExecutable, timeout is { } t && t > TimeSpan.Zero ? t : DefaultTimeout);
+            var git = new GitWorkspaceStatusService(gitExecutable, timeout is { } t && t > TimeSpan.Zero ? t : DefaultTimeout);
+            _run = (cwd, ct, args) => git.RunGitAsync(cwd, ct, args);
+        }
+
+        /// <summary>
+        /// v2.1 (C4): runs git through <paramref name="runner"/> so tests can fake it. Each command gets
+        /// <paramref name="timeout"/> (default <see cref="DefaultTimeout"/>); a timed-out command reads as "git failed".
+        /// </summary>
+        public GitDiagramHistoryService(IGitCommandRunner runner, TimeSpan? timeout = null)
+        {
+            if (runner == null) throw new ArgumentNullException(nameof(runner));
+            var limit = timeout is { } t && t > TimeSpan.Zero ? t : DefaultTimeout;
+            _run = async (cwd, ct, args) =>
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(limit);
+                try
+                {
+                    return await runner.RunAsync(cwd, cts.Token, args).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return null;
+                }
+            };
         }
 
         #region Validation and parsing (pure)
@@ -152,7 +176,7 @@ namespace MermaidDiagramApp.Services
             var directory = fullPath == null ? null : Path.GetDirectoryName(fullPath);
             if (fullPath == null || string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return null;
 
-            var topLevel = await _git.RunGitAsync(directory, ct, "rev-parse", "--show-toplevel").ConfigureAwait(false);
+            var topLevel = await _run(directory, ct, new[] { "rev-parse", "--show-toplevel" }).ConfigureAwait(false);
             if (topLevel is not { ExitCode: 0 }) return null;
 
             var root = GitWorkspaceStatusService.TryNormalizePath(topLevel.Value.Output.Trim());
@@ -162,7 +186,7 @@ namespace MermaidDiagramApp.Services
             if (relativePath == null) return null;
             if (!IsSafeRelativePath(relativePath)) return new GitFileLocation(root, relativePath, false);
 
-            var tracked = await _git.RunGitAsync(root, ct, "ls-files", "--error-unmatch", "--", relativePath).ConfigureAwait(false);
+            var tracked = await _run(root, ct, new[] { "ls-files", "--error-unmatch", "--", relativePath }).ConfigureAwait(false);
             return new GitFileLocation(root, relativePath, tracked is { ExitCode: 0 });
         }
 
@@ -178,9 +202,11 @@ namespace MermaidDiagramApp.Services
             if (location is not { IsTracked: true } || !IsSafeRelativePath(location.RelativePath)) return Array.Empty<GitCommitInfo>();
 
             var count = ClampMaxCount(maxCount).ToString(CultureInfo.InvariantCulture);
-            var log = await _git.RunGitAsync(location.RepositoryRoot, ct,
+            var log = await _run(location.RepositoryRoot, ct, new[]
+            {
                 "-c", "core.quotePath=false", "log", "--follow", "--max-count=" + count, LogFormat, "--name-only",
-                "--", location.RelativePath).ConfigureAwait(false);
+                "--", location.RelativePath
+            }).ConfigureAwait(false);
             if (log is not { ExitCode: 0 }) return Array.Empty<GitCommitInfo>();
 
             return ParseLogOutput(log.Value.Output, location.RelativePath);
@@ -201,7 +227,7 @@ namespace MermaidDiagramApp.Services
 
             // The argument starts with a validated hex id (or HEAD), so git can't read it as an option
             var path = relativePathAtCommit.Replace('\\', '/');
-            var result = await _git.RunGitAsync(root, ct, "show", "--no-textconv", commitHash + ":" + path).ConfigureAwait(false);
+            var result = await _run(root, ct, new[] { "show", "--no-textconv", commitHash + ":" + path }).ConfigureAwait(false);
             if (result is not { ExitCode: 0 }) return null;
 
             var text = result.Value.Output;

@@ -40,6 +40,7 @@ namespace MermaidDiagramApp.Services
                 PublishProviderKind.ConfluenceCloud or PublishProviderKind.ConfluenceServer => new ConfluencePublishClient(kind, handler, timeout),
                 PublishProviderKind.GitHubPullRequest => new GitHubPrPublishClient(handler, timeout),
                 PublishProviderKind.Notion => new NotionPublishClient(handler, timeout),
+                PublishProviderKind.JiraCloud => new JiraPublishClient(handler, timeout),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), "Unknown publish provider."),
             };
         }
@@ -49,5 +50,15 @@ namespace MermaidDiagramApp.Services
         /// redirected host (a 3xx answer becomes <see cref="PublishErrorKind.UnexpectedResponse"/>).
         /// </summary>
         public static HttpMessageHandler CreateDefaultHandler() => new HttpClientHandler { AllowAutoRedirect = false };
+
+        /// <summary>
+        /// v2.1: the wiki pull client for <paramref name="kind"/> (Confluence, Notion, Jira Cloud); null for GitHub.
+        /// Pull never writes remotely.
+        /// </summary>
+        public static IWikiPullClient? CreatePullClient(PublishProviderKind kind, HttpMessageHandler handler, TimeSpan? timeout = null)
+        {
+            if (handler == null) throw new ArgumentNullException(nameof(handler));
+            return kind == PublishProviderKind.GitHubPullRequest ? null : Create(kind, handler, timeout) as IWikiPullClient;
+        }
     }
 }

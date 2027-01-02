@@ -1,0 +1,42 @@
+# MermaidDiagram for Bitbucket Pipelines: validate, lint, link-check and export docs/.
+# Copy to bitbucket-pipelines.yml at the repository root. The CLI never connects to the network.
+image: mcr.microsoft.com/dotnet/sdk:8.0
+
+definitions:
+  caches:
+    nugetpackages: ~/.nuget/packages
+  steps:
+    - step: &diagrams
+        name: Mermaid diagrams
+        caches:
+          - nugetpackages
+        script:
+          - dotnet build MermaidDiagramCli/MermaidDiagramCli.csproj -c Release -p:Platform=AnyCPU
+          - export MDD_CLI="$(find MermaidDiagramCli/bin -name mermaid-diagram-cli.dll -path '*Release*' | head -n 1)"
+          - dotnet "$MDD_CLI" validate docs
+          # JSON report kept as an artifact (see README for Code Insights)
+          - dotnet "$MDD_CLI" lint docs --format json --output mermaid-lint.json --fail-on error
+          - dotnet "$MDD_CLI" workspace-check docs
+          - dotnet "$MDD_CLI" batch-export docs --formats html,md --output site
+        artifacts:
+          - mermaid-lint.json
+          - site/**
+
+pipelines:
+  default:
+    - step: *diagrams
+  pull-requests:
+    '**':
+      - step: *diagrams
+      - step:
+          name: Diagram diff against the destination branch
+          caches:
+            - nugetpackages
+          script:
+            # The fetch happens in the pipeline; the CLI itself never touches the network.
+            - git fetch origin "${BITBUCKET_PR_DESTINATION_BRANCH}"
+            - dotnet build MermaidDiagramCli/MermaidDiagramCli.csproj -c Release -p:Platform=AnyCPU
+            - export MDD_CLI="$(find MermaidDiagramCli/bin -name mermaid-diagram-cli.dll -path '*Release*' | head -n 1)"
+            - dotnet "$MDD_CLI" diff "git:origin/${BITBUCKET_PR_DESTINATION_BRANCH}" --file docs/architecture.md docs/architecture.md --format md --output diagram-review.md
+          artifacts:
+            - diagram-review.md

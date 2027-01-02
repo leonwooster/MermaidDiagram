@@ -45,6 +45,9 @@ namespace MermaidDiagramApp.Services
         /// <summary>In-app download and install from the plugin marketplace (v2.0 C17: Store policy 10.2.2 forbids it when packaged).</summary>
         public bool AllowsMarketplaceInstall => !IsPackaged;     // C17
 
+        /// <summary>v2.1: optional wiki REST pull/push (Confluence, Notion, Jira Cloud) with the user's own tokens. True in both editions; a policy switch.</summary>
+        public bool AllowsWikiRestSync { get; init; } = true;
+
         /// <summary>About dialog / Plugin Manager label.</summary>
         public string EditionLabel => IsPackaged ? "Microsoft Store edition" : "Standalone edition";
 

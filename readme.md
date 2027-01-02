@@ -14,6 +14,15 @@ Create a modern Windows desktop application using WinUI3 that allows users to wr
 - **[Software Design Document](./docs/SOFTWARE_DESIGN.md)**: Details the application's architecture, components, and key design decisions.
 - **[User Guide](./docs/USER_GUIDE.md)**: Provides instructions on how to use the application's features.
 
+## What's new in 2.1.0
+
+- **Visual Git Diff & Diagram History** – the History bar (`Ctrl+Shift+G`) compares commits, branches, tags and **Local Versions** (saved automatically on every save, or with **Save version**; works outside git too) in **Side-by-Side** or **Overlay** mode with synchronized pan/zoom and Added / Removed / Modified filters. The new **Changes** tab lists every node, edge and subgraph change; **Export PR Review…** writes Markdown with a metrics table, change tables and PNG visual diffs.
+- **Insights Dock** (`Ctrl+Shift+Q`) – a collapsible panel under the preview with **Problems**, **Links** and **Changes** tabs.
+- **Architecture Linter & Layout Health** – **Tools > Linter > Lint & Health** (`Shift+F7`) finds cycles, orphan nodes, dense subgraphs, high fan-in/fan-out, edge-crossing hotspots, naming issues and more (19 rules), shows a health grade (`Health B · 84` in the status bar) and preview hotspots, and offers one-undo **Fix all safe**. Configure it per repository with `.mermaidlint.json`.
+- **Multi-File Docs Workspace** – `[[wiki links]]`, `%% @id` diagram anchors, backlinks, broken-link and cycle checks across a folder (**Tools > Check Workspace Links**, `Alt+F7`), and **File > Export Workspace…** (SVG/PNG, `INDEX.md`, a self-contained HTML bundle, PowerPoint).
+- **PowerPoint & Wiki round-trip** – **File > Export > Walkthrough as PowerPoint…** (SVG with PNG fallback, callouts, step badges, speaker notes). **Jira Cloud** joins Confluence, Notion and GitHub as a publish target, and **File > Wiki Round-Trip** exports, imports and pull-compares diagrams losslessly through a one-line `%% mdd-wiki` header.
+- **`mermaid-diagram-cli`** – a cross-platform command-line tool (`validate`, `lint`, `diff`, `workspace-check`, `batch-export`, `version`) with text, JSON and SARIF 2.1.0 output and exit codes 0 / 1 / 2 for CI. Templates for GitHub Actions, Bitbucket and Azure Pipelines are in `examples/ci/`; the Microsoft Store submission kit is in `store/`.
+
 ## What's new in 2.0.2
 
 - **No more blank band above the menu bar** – 2.0.1 showed an empty white strip (about 60 pixels) at the top of the window. Hidden notification bars (Mermaid and app updates, plugin permission requests, draw.io status) still reserved their spacing while closed. Closed notification bars now take no space anywhere in the app (main window, dialogs and panels), and look the same as before when they appear.

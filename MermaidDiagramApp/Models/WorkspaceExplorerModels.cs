@@ -5,7 +5,7 @@ using MermaidDiagramApp.Services;
 namespace MermaidDiagramApp.Models
 {
     /// <summary>How a cross-file link was written in the source document.</summary>
-    public enum CrossFileLinkSyntax { MarkdownInline, MarkdownReference, MermaidClick }
+    public enum CrossFileLinkSyntax { MarkdownInline, MarkdownReference, MermaidClick, ClickHref, LinkDirective, ParentDirective, FrontMatterSubdiagram, WikiLink }
 
     /// <summary>
     /// A link found in a workspace document by <see cref="WorkspaceExplorerService.ExtractLinks"/>.
@@ -21,10 +21,19 @@ namespace MermaidDiagramApp.Models
 
         /// <summary>Mermaid click links: the node id.</summary>
         public string? NodeId { get; init; }
+
+        /// <summary>v2.1: the <c>#diagram-id</c> fragment when it names a <c>%% @id</c> anchor.</summary>
+        public string? DiagramId { get; init; }
+
+        /// <summary>v2.1: display label (wiki link <c>[[target|label]]</c>, <c>%% @link</c> title).</summary>
+        public string? Label { get; init; }
+
+        /// <summary>v2.1: written as a <c>[[wiki]]</c> link.</summary>
+        public bool IsWikiLink { get; init; }
     }
 
     /// <summary>Why a link is reported in the Broken Links strip.</summary>
-    public enum BrokenLinkReason { FileNotFound, OutsideWorkspace, AnchorNotFound, DiagramNotFound, LineOutOfRange, BlockedScheme, UnsupportedFileType, InvalidPath }
+    public enum BrokenLinkReason { FileNotFound, OutsideWorkspace, AnchorNotFound, DiagramNotFound, LineOutOfRange, BlockedScheme, UnsupportedFileType, InvalidPath, DiagramIdNotFound, AmbiguousWikiLink, CyclicReference }
 
     /// <summary>A broken or blocked link with a plain-words message ("File not found: adr/0009.md").</summary>
     public sealed record BrokenLinkDiagnostic(string SourceRelativePath, string SourceFullPath, int Line, int Column, string Target, BrokenLinkReason Reason, string Message);

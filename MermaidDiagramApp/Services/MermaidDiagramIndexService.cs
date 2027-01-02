@@ -153,7 +153,7 @@ namespace MermaidDiagramApp.Services
             if (string.IsNullOrWhiteSpace(text)) return entries;
 
             var fileName = file.Name;
-            if (BatchExportService.IsMermaidPath(file.FullPath))
+            if (MermaidFileKinds.IsMermaidPath(file.FullPath))
             {
                 var title = FindTitleInCode(text) ?? $"{fileName} #1";
                 entries.Add(new DiagramIndexEntry(file.FullPath, file.RelativePath, 1, 1, DetectDiagramType(text), title, null));

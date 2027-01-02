@@ -279,8 +279,7 @@ namespace MermaidDiagramApp.Services
         public static bool IsExportablePath(string? path) =>
             !string.IsNullOrEmpty(path) && ExportableExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-        public static bool IsMermaidPath(string? path) =>
-            !string.IsNullOrEmpty(path) && MermaidExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+        public static bool IsMermaidPath(string? path) => MermaidFileKinds.IsMermaidPath(path);
 
         #endregion
 

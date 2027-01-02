@@ -281,6 +281,9 @@ namespace MermaidDiagramApp
                 InitializePlugins();
                 InitializeCommandPaletteAndDrawio();
 
+                // v2.1 Insights Dock: Problems / Links / Changes, lint hotspots (MainWindow.V210Insights.cs)
+                InitializeInsightsDock();
+
                 // XamlRoot is now available, so command-line files may show dialogs. They load
                 // into the editor right away, in parallel with the WebView2 initialization below.
                 _contentLoadedTcs.TrySetResult();

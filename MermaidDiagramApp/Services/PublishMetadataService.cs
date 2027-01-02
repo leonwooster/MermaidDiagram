@@ -230,6 +230,10 @@ namespace MermaidDiagramApp.Services
             var formatText = Str(item, "attachmentFormat");
             if (formatText != null && formatText.Length > 0 && char.IsLetter(formatText[0]) && Enum.TryParse<PublishAttachmentFormat>(formatText, true, out var parsed) && Enum.IsDefined(parsed)) format = parsed;
 
+            var jiraTarget = JiraPublishTarget.Comment;
+            var jiraTargetText = Str(item, "jiraTarget");
+            if (jiraTargetText != null && jiraTargetText.Length > 0 && char.IsLetter(jiraTargetText[0]) && Enum.TryParse<JiraPublishTarget>(jiraTargetText, true, out var parsedTarget) && Enum.IsDefined(parsedTarget)) jiraTarget = parsedTarget;
+
             int? pr = null;
             if (item.TryGetProperty("pullRequestNumber", out var prElement) && prElement.ValueKind == JsonValueKind.Number && prElement.TryGetInt32(out var prValue) && prValue > 0) pr = prValue;
 
@@ -244,6 +248,9 @@ namespace MermaidDiagramApp.Services
                 AttachmentFormat = format,
                 IncludeSource = Bool(item, "includeSource") ?? true,
                 IncludeMetadata = Bool(item, "includeMetadata") ?? true,
+                IssueKey = Limit(Str(item, "issueKey"), 32),
+                JiraTarget = jiraTarget,
+                RoundTripMetadata = Bool(item, "roundTripMetadata") ?? false,
             };
         }
 
@@ -590,6 +597,10 @@ namespace MermaidDiagramApp.Services
                     writer.WriteString("attachmentFormat", p.AttachmentFormat.ToString());
                     writer.WriteBoolean("includeSource", p.IncludeSource);
                     writer.WriteBoolean("includeMetadata", p.IncludeMetadata);
+                    // v2.1: written only when used, so existing files stay byte-identical
+                    WriteOptional(writer, "issueKey", p.IssueKey);
+                    if (p.Provider == PublishProviderKind.JiraCloud) writer.WriteString("jiraTarget", p.JiraTarget.ToString());
+                    if (p.RoundTripMetadata) writer.WriteBoolean("roundTripMetadata", true);
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
